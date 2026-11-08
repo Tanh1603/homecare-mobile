@@ -1,0 +1,149 @@
+package com.tanh.homecare_mobile.feature.customer.household
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class HouseholdUiState(
+    val isLoading: Boolean = false,
+    val households: List<HouseholdDto> = emptyList(),
+    val selectedHousehold: HouseholdDto? = null,
+    val devices: List<DeviceDto> = emptyList(),
+    val selectedDevice: DeviceDto? = null,
+    val warranties: List<WarrantyDto> = emptyList(),
+    val careRecords: List<CareRecordDto> = emptyList(),
+    val maintenanceSchedules: List<MaintenanceScheduleDto> = emptyList(),
+    val errorMessage: String? = null
+)
+
+class HouseholdViewModel(
+    private val repository: HouseholdRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(HouseholdUiState(isLoading = true))
+    val uiState: StateFlow<HouseholdUiState> = _uiState.asStateFlow()
+
+    init {
+        loadHouseholds()
+    }
+
+    fun loadHouseholds() {
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        viewModelScope.launch {
+            val res = repository.listHouseholds()
+            res.fold(
+                onSuccess = { list ->
+                    val currentSelected = _uiState.value.selectedHousehold
+                    val nextSelected = list.firstOrNull { it.id == currentSelected?.id }
+                        ?: list.firstOrNull()
+
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            households = list,
+                            selectedHousehold = nextSelected
+                        )
+                    }
+
+                    if (nextSelected != null) {
+                        loadDevices(nextSelected.id)
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun selectHousehold(household: HouseholdDto) {
+        _uiState.update { it.copy(selectedHousehold = household) }
+        loadDevices(household.id)
+    }
+
+    fun createHousehold(name: String, address: String, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.createHousehold(name, address)
+            res.fold(
+                onSuccess = { newHome ->
+                    loadHouseholds()
+                    onComplete()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun loadDevices(householdId: String) {
+        viewModelScope.launch {
+            val res = repository.listDevices(householdId)
+            res.fold(
+                onSuccess = { devList ->
+                    _uiState.update { it.copy(devices = devList) }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun createDevice(
+        householdId: String,
+        name: String,
+        deviceType: String,
+        brand: String,
+        model: String,
+        serialNumber: String?,
+        purchaseDate: String?,
+        onSuccess: (DeviceDto) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val req = CreateDeviceRequest(
+                householdId = householdId,
+                name = name,
+                deviceType = deviceType,
+                brand = brand,
+                model = model,
+                serialNumber = serialNumber,
+                purchaseDate = purchaseDate
+            )
+            val res = repository.createDevice(req)
+            res.fold(
+                onSuccess = { created ->
+                    loadDevices(householdId)
+                    onSuccess(created)
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun loadDeviceDetail(deviceId: String) {
+        viewModelScope.launch {
+            val devRes = repository.getDevice(deviceId)
+            val dev = devRes.getOrNull()
+
+            val wRes = repository.getDeviceWarranties(deviceId)
+            val crRes = repository.getDeviceCareRecords(deviceId)
+            val msRes = repository.getDeviceMaintenanceSchedules(deviceId)
+
+            _uiState.update {
+                it.copy(
+                    selectedDevice = dev,
+                    warranties = wRes.getOrDefault(emptyList()),
+                    careRecords = crRes.getOrDefault(emptyList()),
+                    maintenanceSchedules = msRes.getOrDefault(emptyList())
+                )
+            }
+        }
+    }
+}

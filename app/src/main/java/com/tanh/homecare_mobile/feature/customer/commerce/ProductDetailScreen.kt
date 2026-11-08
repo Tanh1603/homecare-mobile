@@ -1,0 +1,459 @@
+package com.tanh.homecare_mobile.feature.customer.commerce
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
+import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
+import com.tanh.homecare_mobile.ui.theme.HcReturnBlueLight
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenLight
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProductDetailScreen(
+    productId: String,
+    repository: CommerceRepository,
+    cartManager: CartManager,
+    onBackClick: () -> Unit,
+    onNavigateToCart: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var product by remember { mutableStateOf<ProductDto?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var selectedQuantity by remember { mutableIntStateOf(1) }
+    var conflictProduct by remember { mutableStateOf<ProductDto?>(null) }
+
+    LaunchedEffect(productId) {
+        isLoading = true
+        errorMessage = null
+        val res = repository.getProductDetail(productId)
+        res.fold(
+            onSuccess = {
+                product = it
+                isLoading = false
+            },
+            onFailure = {
+                errorMessage = it.message ?: "Không thể tải chi tiết sản phẩm"
+                isLoading = false
+            }
+        )
+    }
+
+    if (conflictProduct != null) {
+        AlertDialog(
+            onDismissRequest = { conflictProduct = null },
+            title = { Text("Đổi cửa hàng mua sắm?") },
+            text = {
+                Text(
+                    "Giỏ hàng của bạn đang có sản phẩm từ một cửa hàng khác. " +
+                            "HomeCare chỉ hỗ trợ thanh toán mỗi đơn hàng từ một cửa hàng. " +
+                            "Bạn có muốn xóa giỏ cũ để thêm sản phẩm này không?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val prd = conflictProduct ?: return@Button
+                        conflictProduct = null
+                        cartManager.clearAndAdd(prd, selectedQuantity)
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Đã thay thế giỏ hàng và thêm sản phẩm")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Xóa giỏ cũ & Thêm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { conflictProduct = null }) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Chi tiết sản phẩm", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onNavigateToCart) {
+                        Icon(Icons.Default.ShoppingCart, contentDescription = "Giỏ hàng")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        bottomBar = {
+            product?.let { prd ->
+                Surface(
+                    shadowElevation = 8.dp,
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            onClick = {
+                                when (val result = cartManager.addProduct(prd, selectedQuantity)) {
+                                    is AddCartResult.Success -> {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
+                                        }
+                                    }
+                                    is AddCartResult.DifferentMerchantConflict -> {
+                                        conflictProduct = prd
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Thêm vào giỏ")
+                        }
+
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            onClick = {
+                                when (val result = cartManager.addProduct(prd, selectedQuantity)) {
+                                    is AddCartResult.Success -> {
+                                        onNavigateToCart()
+                                    }
+                                    is AddCartResult.DifferentMerchantConflict -> {
+                                        conflictProduct = prd
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Mua ngay", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = modifier
+    ) { paddingValues ->
+        when {
+            isLoading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+            errorMessage != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(errorMessage ?: "", color = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = {
+                            // Retry
+                        }) {
+                            Text("Thử lại")
+                        }
+                    }
+                }
+            }
+            product != null -> {
+                val prd = product!!
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    // Placeholder Ảnh sản phẩm
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = prd.name.take(2).uppercase(),
+                            fontSize = 64.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                        )
+                    }
+
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = prd.formattedPrice,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Text(
+                            text = prd.name,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // Thông tin Cửa hàng bán
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .padding(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Storefront,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = prd.merchantName ?: "Cửa hàng đối tác",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "Đã xác thực giấy phép kinh doanh",
+                                    fontSize = 12.sp,
+                                    color = Color.Gray
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(16.dp))
+
+                        // Chính sách hậu mãi 2 nhánh (After-Sales Policy Cards)
+                        Text(
+                            text = "Chính sách hậu mãi & Đảm bảo",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+
+                        Spacer(Modifier.height(8.dp))
+
+                        if (prd.hasWarranty) {
+                            Card(
+                                shape = RoundedCornerShape(HcRadius.md),
+                                colors = CardDefaults.cardColors(containerColor = HcWarrantyGreenBg),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(
+                                        Icons.Default.Security,
+                                        contentDescription = null,
+                                        tint = HcWarrantyGreenLight,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = "Bảo hành tự động ${prd.warrantyMonths} tháng",
+                                            fontWeight = FontWeight.Bold,
+                                            color = HcWarrantyGreen,
+                                            fontSize = 14.sp
+                                        )
+                                        Text(
+                                            text = "Thiết bị lớn kích hoạt bảo hành điện tử ngay khi đơn hàng hoàn tất (ORDER_AUTO_ACTIVATED). Đặt thợ bảo hành 0 ₫ bất cứ lúc nào.",
+                                            fontSize = 12.sp,
+                                            color = HcWarrantyGreenLight
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+
+                        if (prd.isReturnable) {
+                            Card(
+                                shape = RoundedCornerShape(HcRadius.md),
+                                colors = CardDefaults.cardColors(containerColor = HcReturnBlueBg),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.AssignmentReturn,
+                                        contentDescription = null,
+                                        tint = HcReturnBlueLight,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = "Đổi trả miễn phí ${prd.returnWindowDays} ngày",
+                                            fontWeight = FontWeight.Bold,
+                                            color = HcReturnBlue,
+                                            fontSize = 14.sp
+                                        )
+                                        Text(
+                                            text = "Vật tư phụ tùng hỗ trợ đổi trả nếu lỗi sản xuất hoặc sai quy cách trong ${prd.returnWindowDays} ngày.",
+                                            fontSize = 12.sp,
+                                            color = HcReturnBlueLight
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(16.dp))
+
+                        // Bộ chọn số lượng
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Số lượng", fontWeight = FontWeight.Medium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { if (selectedQuantity > 1) selectedQuantity-- },
+                                    enabled = selectedQuantity > 1
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = "Giảm")
+                                }
+                                Text(
+                                    text = "$selectedQuantity",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                )
+                                IconButton(
+                                    onClick = { if (selectedQuantity < prd.availableQty) selectedQuantity++ },
+                                    enabled = selectedQuantity < prd.availableQty
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Tăng")
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Còn ${prd.availableQty} sản phẩm có sẵn",
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+
+                        Spacer(Modifier.height(24.dp))
+
+                        // Mô tả sản phẩm
+                        Text("Mô tả sản phẩm", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = prd.description ?: "Chưa có mô tả chi tiết từ nhà bán hàng.",
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(Modifier.height(40.dp))
+                    }
+                }
+            }
+        }
+    }
+}
