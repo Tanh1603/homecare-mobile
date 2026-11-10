@@ -64,12 +64,13 @@ data class WorkUpdateDto(
     val createdAt: String? = null
 ) {
     val displayKindVi: String
-        get() = when (kind) {
-            "ARRIVED" -> "Kỹ thuật viên đã đến nhà"
-            "DIAGNOSED" -> "Đã chẩn đoán nguyên nhân sự cố"
-            "IN_PROGRESS" -> "Đang tiến hành sửa chữa / bảo dưỡng"
-            "COMPLETED" -> "Đã hoàn tất công việc"
-            else -> "Cập nhật tiến độ"
+        get() = when (kind.uppercase()) {
+            "ARRIVED" -> "1. Đã đến địa chỉ khách hàng"
+            "DIAGNOSED" -> "2. Đã chẩn đoán & Báo giá vật tư"
+            "STARTED", "IN_PROGRESS" -> "3. Đang tiến hành sửa chữa / bảo dưỡng"
+            "NOTE" -> "Ghi chú kỹ thuật bổ sung"
+            "COMPLETED" -> "4. Đã nghiệm thu & Hoàn tất"
+            else -> "Cập nhật tiến độ ($kind)"
         }
 }
 

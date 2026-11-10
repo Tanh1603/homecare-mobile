@@ -31,13 +31,19 @@ class MainActivity : ComponentActivity() {
         val authRepository = AuthRepository(tokenSessionManager = tokenSessionManager)
         val authViewModel = AuthViewModel(authRepository)
 
-        // 2. Resolve start destination based on existing token
+        // 2. Resolve start destination based on existing token and current App Flavor
         val existingToken = tokenSessionManager.getAccessToken()
-        val startDestination = when (JwtRoleParser.resolveDestination(existingToken)) {
-            RoleDestination.CUSTOMER_APP -> AppRoutes.CUSTOMER_HOME
-            RoleDestination.TECHNICIAN_APP -> AppRoutes.TECHNICIAN_HOME
-            RoleDestination.WEB_ONLY_GATE -> AppRoutes.WEB_ONLY_GATE
-            RoleDestination.UNAUTHENTICATED -> AppRoutes.LOGIN
+        val startDestination = if (existingToken.isNullOrBlank()) {
+            AppRoutes.LOGIN
+        } else if (!JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)) {
+            if (BuildConfig.APP_FLAVOR == "TECHNICIAN") AppRoutes.WEB_ONLY_GATE else AppRoutes.CUSTOMER_ROLE_GATE
+        } else {
+            when (JwtRoleParser.resolveDestination(existingToken)) {
+                RoleDestination.CUSTOMER_APP -> AppRoutes.CUSTOMER_HOME
+                RoleDestination.TECHNICIAN_APP -> AppRoutes.TECHNICIAN_HOME
+                RoleDestination.WEB_ONLY_GATE -> AppRoutes.WEB_ONLY_GATE
+                RoleDestination.UNAUTHENTICATED -> AppRoutes.LOGIN
+            }
         }
 
         setContent {

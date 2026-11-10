@@ -61,6 +61,24 @@ import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryLis
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
+import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.feature.technician.TechnicianDependencies
+import com.tanh.homecare_mobile.feature.technician.TechnicianMainScaffold
+import com.tanh.homecare_mobile.feature.technician.ScheduleWindowDto
+import com.tanh.homecare_mobile.feature.technician.auth.TechLoginScreen
+import com.tanh.homecare_mobile.feature.technician.auth.TechForgotPasswordScreen
+import com.tanh.homecare_mobile.feature.technician.auth.TechRoleGateScreen
+import com.tanh.homecare_mobile.feature.technician.jobs.TechJobDashboardScreen
+import com.tanh.homecare_mobile.feature.technician.jobs.TechJobDetailScreen
+import com.tanh.homecare_mobile.feature.technician.jobs.TechJobTimelineScreen
+import com.tanh.homecare_mobile.feature.technician.jobs.TechWorkExecutionSheet
+import com.tanh.homecare_mobile.feature.technician.schedule.TechScheduleCalendarScreen
+import com.tanh.homecare_mobile.feature.technician.schedule.TechScheduleEditorSheet
+import com.tanh.homecare_mobile.feature.technician.history.TechServiceHistoryScreen
+import com.tanh.homecare_mobile.feature.technician.profile.TechNotificationInboxScreen
+import com.tanh.homecare_mobile.feature.technician.profile.TechProfileScreen
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.runBlocking
 
@@ -86,8 +104,12 @@ object AppRoutes {
     const val CUSTOMER_REVIEW = "customer_review"
     const val CUSTOMER_NOTIFICATIONS = "customer_notifications"
     const val TECHNICIAN_HOME = "technician_home"
+    const val TECHNICIAN_JOB_DETAIL = "technician_job_detail"
+    const val TECHNICIAN_TIMELINE = "technician_timeline"
+    const val TECHNICIAN_NOTIFICATIONS = "technician_notifications"
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavGraph(
     navController: NavHostController,
@@ -102,31 +124,44 @@ fun AppNavGraph(
     val activityViewModel = remember { CustomerDependencies.provideActivityViewModel() }
     val cartManager = CustomerDependencies.cartManager
 
+    val techJobViewModel = remember { TechnicianDependencies.provideJobViewModel() }
+    val techScheduleViewModel = remember { TechnicianDependencies.provideScheduleViewModel() }
+
     val cartItems by cartManager.items.collectAsState()
 
     LaunchedEffect(Unit) {
         authViewModel.navEvents.collectLatest { event ->
             when (event) {
                 is AuthNavEvent.NavigateToHome -> {
-                    when (event.destination) {
-                        RoleDestination.CUSTOMER_APP -> {
-                            navController.navigate(AppRoutes.CUSTOMER_HOME) {
-                                popUpTo(0) { inclusive = true }
-                            }
+                    if (BuildConfig.APP_FLAVOR == "TECHNICIAN" && event.destination != RoleDestination.TECHNICIAN_APP) {
+                        navController.navigate(AppRoutes.WEB_ONLY_GATE) {
+                            popUpTo(0) { inclusive = true }
                         }
-                        RoleDestination.TECHNICIAN_APP -> {
-                            navController.navigate(AppRoutes.TECHNICIAN_HOME) {
-                                popUpTo(0) { inclusive = true }
-                            }
+                    } else if (BuildConfig.APP_FLAVOR == "CUSTOMER" && event.destination != RoleDestination.CUSTOMER_APP) {
+                        navController.navigate(AppRoutes.CUSTOMER_ROLE_GATE) {
+                            popUpTo(0) { inclusive = true }
                         }
-                        RoleDestination.WEB_ONLY_GATE -> {
-                            navController.navigate(AppRoutes.WEB_ONLY_GATE) {
-                                popUpTo(0) { inclusive = true }
+                    } else {
+                        when (event.destination) {
+                            RoleDestination.CUSTOMER_APP -> {
+                                navController.navigate(AppRoutes.CUSTOMER_HOME) {
+                                    popUpTo(0) { inclusive = true }
+                                }
                             }
-                        }
-                        RoleDestination.UNAUTHENTICATED -> {
-                            navController.navigate(AppRoutes.LOGIN) {
-                                popUpTo(0) { inclusive = true }
+                            RoleDestination.TECHNICIAN_APP -> {
+                                navController.navigate(AppRoutes.TECHNICIAN_HOME) {
+                                    popUpTo(0) { inclusive = true }
+                                }
+                            }
+                            RoleDestination.WEB_ONLY_GATE -> {
+                                navController.navigate(AppRoutes.WEB_ONLY_GATE) {
+                                    popUpTo(0) { inclusive = true }
+                                }
+                            }
+                            RoleDestination.UNAUTHENTICATED -> {
+                                navController.navigate(AppRoutes.LOGIN) {
+                                    popUpTo(0) { inclusive = true }
+                                }
                             }
                         }
                     }
@@ -148,11 +183,18 @@ fun AppNavGraph(
         startDestination = startDestination
     ) {
         composable(AppRoutes.LOGIN) {
-            LoginScreen(
-                viewModel = authViewModel,
-                onNavigateToRegister = { navController.navigate(AppRoutes.REGISTER) },
-                onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) }
-            )
+            if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
+                TechLoginScreen(
+                    viewModel = authViewModel,
+                    onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) }
+                )
+            } else {
+                LoginScreen(
+                    viewModel = authViewModel,
+                    onNavigateToRegister = { navController.navigate(AppRoutes.REGISTER) },
+                    onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) }
+                )
+            }
         }
 
         composable(AppRoutes.REGISTER) {
@@ -185,22 +227,40 @@ fun AppNavGraph(
         }
 
         composable(AppRoutes.FORGOT_PASSWORD) {
-            VerifyAndForgotScreen(
-                initialMode = VerifyMode.FORGOT_PASSWORD,
-                viewModel = authViewModel,
-                onNavigateToLogin = { navController.popBackStack() }
-            )
+            if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
+                TechForgotPasswordScreen(
+                    viewModel = authViewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            } else {
+                VerifyAndForgotScreen(
+                    initialMode = VerifyMode.FORGOT_PASSWORD,
+                    viewModel = authViewModel,
+                    onNavigateToLogin = { navController.popBackStack() }
+                )
+            }
         }
 
         composable(AppRoutes.WEB_ONLY_GATE) {
-            WebOnlyRoleGateScreen(
-                onLogout = {
-                    runBlocking { tokenSessionManager.clearSession() }
-                    navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(0) { inclusive = true }
+            if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
+                TechRoleGateScreen(
+                    onLogout = {
+                        runBlocking { tokenSessionManager.clearSession() }
+                        navController.navigate(AppRoutes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
                     }
-                }
-            )
+                )
+            } else {
+                WebOnlyRoleGateScreen(
+                    onLogout = {
+                        runBlocking { tokenSessionManager.clearSession() }
+                        navController.navigate(AppRoutes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                )
+            }
         }
 
         composable(AppRoutes.CUSTOMER_ROLE_GATE) {
@@ -577,12 +637,144 @@ fun AppNavGraph(
         }
 
         composable(AppRoutes.TECHNICIAN_HOME) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Technician Workspace (Sẽ hoàn thiện ở Phase MOB-3)",
-                    style = MaterialTheme.typography.titleMedium
+            var activeExecutionBookingId by remember { mutableStateOf<String?>(null) }
+            var activeExecutionKind by remember { mutableStateOf("ARRIVED") }
+            var activeEditScheduleWindow by remember { mutableStateOf<ScheduleWindowDto?>(null) }
+            var isScheduleEditorOpen by remember { mutableStateOf(false) }
+
+            val executionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val scheduleSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val techUiState by techJobViewModel.uiState.collectAsState()
+            val schedUiState by techScheduleViewModel.uiState.collectAsState()
+
+            TechnicianMainScaffold(
+                isShiftOnline = techUiState.isShiftOnline,
+                onToggleShiftOnline = { techJobViewModel.toggleShiftOnline() },
+                unreadNotificationCount = 1,
+                onNavigateToNotifications = {
+                    navController.navigate(AppRoutes.TECHNICIAN_NOTIFICATIONS)
+                }
+            ) { selectedTab ->
+                when (selectedTab) {
+                    0 -> TechJobDashboardScreen(
+                        viewModel = techJobViewModel,
+                        onNavigateToJobDetail = { bookingId ->
+                            navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")
+                        },
+                        onStartJobDirectly = { bookingId ->
+                            activeExecutionBookingId = bookingId
+                            activeExecutionKind = "ARRIVED"
+                        }
+                    )
+                    1 -> TechScheduleCalendarScreen(
+                        viewModel = techScheduleViewModel,
+                        onOpenScheduleEditor = { window ->
+                            activeEditScheduleWindow = window
+                            isScheduleEditorOpen = true
+                        }
+                    )
+                    2 -> TechServiceHistoryScreen(
+                        viewModel = techJobViewModel,
+                        onNavigateToJobDetail = { bookingId ->
+                            navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")
+                        },
+                        onNavigateToTimeline = { bookingId ->
+                            navController.navigate("${AppRoutes.TECHNICIAN_TIMELINE}/$bookingId")
+                        }
+                    )
+                    3 -> TechProfileScreen(
+                        onLogout = {
+                            runBlocking { tokenSessionManager.clearSession() }
+                            navController.navigate(AppRoutes.LOGIN) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                if (activeExecutionBookingId != null) {
+                    TechWorkExecutionSheet(
+                        sheetState = executionSheetState,
+                        bookingId = activeExecutionBookingId!!,
+                        actionKind = activeExecutionKind,
+                        isLoading = techUiState.isLoading,
+                        onDismiss = { activeExecutionBookingId = null },
+                        onSubmit = { kind, note, extraCost ->
+                            techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost) {
+                                activeExecutionBookingId = null
+                            }
+                        }
+                    )
+                }
+
+                if (isScheduleEditorOpen) {
+                    TechScheduleEditorSheet(
+                        sheetState = scheduleSheetState,
+                        initialWindow = activeEditScheduleWindow,
+                        isLoading = schedUiState.isLoading,
+                        onDismiss = { isScheduleEditorOpen = false },
+                        onSave = { window ->
+                            techScheduleViewModel.addOrUpdateSchedule(window) {
+                                isScheduleEditorOpen = false
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        composable(
+            route = "${AppRoutes.TECHNICIAN_JOB_DETAIL}/{bookingId}",
+            arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
+            var activeSheetKind by remember { mutableStateOf<String?>(null) }
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val techUiState by techJobViewModel.uiState.collectAsState()
+
+            TechJobDetailScreen(
+                bookingId = bookingId,
+                viewModel = techJobViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenExecutionSheet = { kind -> activeSheetKind = kind },
+                onNavigateToTimeline = { bId -> navController.navigate("${AppRoutes.TECHNICIAN_TIMELINE}/$bId") }
+            )
+
+            if (activeSheetKind != null) {
+                TechWorkExecutionSheet(
+                    sheetState = sheetState,
+                    bookingId = bookingId,
+                    actionKind = activeSheetKind!!,
+                    isLoading = techUiState.isLoading,
+                    onDismiss = { activeSheetKind = null },
+                    onSubmit = { kind, note, extraCost ->
+                        techJobViewModel.updateProgress(bookingId, kind, note, extraCost) {
+                            activeSheetKind = null
+                        }
+                    }
                 )
             }
+        }
+
+        composable(
+            route = "${AppRoutes.TECHNICIAN_TIMELINE}/{bookingId}",
+            arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
+            TechJobTimelineScreen(
+                bookingId = bookingId,
+                viewModel = techJobViewModel,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.TECHNICIAN_NOTIFICATIONS) {
+            TechNotificationInboxScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToJobDetail = { bookingId ->
+                    navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")
+                }
+            )
         }
     }
 }
