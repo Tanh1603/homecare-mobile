@@ -40,7 +40,7 @@ object HomeCareApiClient {
             .writeTimeout(30, TimeUnit.SECONDS)
             .addInterceptor(CorrelationAndIdempotencyInterceptor(tokenSessionManager))
             .addInterceptor(loggingInterceptor)
-            .authenticator(TokenAuthenticator(tokenSessionManager, baseUrl, json))
+            .authenticator(TokenAuthenticator(tokenSessionManager))
             .build()
 
         val contentType = "application/json".toMediaType()

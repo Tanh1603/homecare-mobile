@@ -20,6 +20,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/api/v1/\"")
+        val supabaseUrl = (System.getenv("SUPABASE_URL") ?: (project.findProperty("SUPABASE_URL") as? String)) ?: "https://placeholder.supabase.co"
+        val supabaseAnonKey = (System.getenv("SUPABASE_ANON_KEY") ?: (project.findProperty("SUPABASE_ANON_KEY") as? String)) ?: "placeholder-anon-key"
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
     }
 
     flavorDimensions += "role"
@@ -80,6 +84,10 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.browser)
+
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.auth)
+    implementation(libs.ktor.client.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

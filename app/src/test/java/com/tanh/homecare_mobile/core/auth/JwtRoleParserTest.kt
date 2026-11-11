@@ -1,13 +1,14 @@
 package com.tanh.homecare_mobile.core.auth
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
 
 class JwtRoleParserTest {
 
-    private fun createFakeJwt(roles: List<String>): String {
+    private fun createLegacyJwt(roles: List<String>): String {
         val header = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"RS256","typ":"JWT"}""".toByteArray())
         val rolesJson = roles.joinToString(prefix = "[\"", separator = "\",\"", postfix = "\"]")
         val payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
@@ -17,9 +18,31 @@ class JwtRoleParserTest {
         return "$header.$payload.$signature"
     }
 
+    private fun createSupabaseJwt(userRoles: List<String>, permissions: List<String> = emptyList()): String {
+        val header = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray())
+        val rolesJson = userRoles.joinToString(prefix = "[\"", separator = "\",\"", postfix = "\"]")
+        val permissionsJson = permissions.joinToString(prefix = "[\"", separator = "\",\"", postfix = "\"]")
+        val payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            """{"sub":"b2f67a21-1234-5678-90ab-cdef12345678","email":"customer@homecare.com","user_roles":$rolesJson,"permissions":$permissionsJson}""".toByteArray()
+        )
+        val signature = Base64.getUrlEncoder().withoutPadding().encodeToString("fake-sig".toByteArray())
+        return "$header.$payload.$signature"
+    }
+
     @Test
-    fun extractsRolesCorrectlyFromJwt() {
-        val jwt = createFakeJwt(listOf("CUSTOMER", "default-roles-homecare"))
+    fun extractsRolesCorrectlyFromSupabaseJwt() {
+        val jwt = createSupabaseJwt(listOf("CUSTOMER"), listOf("booking:read", "household:read"))
+        val roles = JwtRoleParser.extractRoles(jwt)
+        assertTrue(roles.contains("CUSTOMER"))
+
+        val permissions = JwtRoleParser.extractPermissions(jwt)
+        assertTrue(permissions.contains("booking:read"))
+        assertTrue(permissions.contains("household:read"))
+    }
+
+    @Test
+    fun extractsRolesCorrectlyFromLegacyJwt() {
+        val jwt = createLegacyJwt(listOf("CUSTOMER", "default-roles-homecare"))
         val roles = JwtRoleParser.extractRoles(jwt)
         assertTrue(roles.contains("CUSTOMER"))
         assertTrue(roles.contains("default-roles-homecare"))
@@ -27,43 +50,46 @@ class JwtRoleParserTest {
 
     @Test
     fun customerRoleResolvesToCustomerDestination() {
-        val jwt = createFakeJwt(listOf("CUSTOMER"))
+        val jwt = createSupabaseJwt(listOf("CUSTOMER"))
         val destination = JwtRoleParser.resolveDestination(jwt)
         assertEquals(RoleDestination.CUSTOMER_APP, destination)
     }
 
     @Test
     fun technicianRoleResolvesToTechnicianDestination() {
-        val jwt = createFakeJwt(listOf("TECHNICIAN"))
+        val jwt = createSupabaseJwt(listOf("TECHNICIAN"))
         val destination = JwtRoleParser.resolveDestination(jwt)
         assertEquals(RoleDestination.TECHNICIAN_APP, destination)
     }
 
     @Test
     fun webOnlyRolesResolveToWebOnlyGate() {
-        val adminJwt = createFakeJwt(listOf("ADMIN"))
+        val adminJwt = createSupabaseJwt(listOf("ADMIN"))
         assertEquals(RoleDestination.WEB_ONLY_GATE, JwtRoleParser.resolveDestination(adminJwt))
 
-        val providerJwt = createFakeJwt(listOf("PROVIDER"))
+        val orgJwt = createSupabaseJwt(listOf("ORGANIZATION"))
+        assertEquals(RoleDestination.WEB_ONLY_GATE, JwtRoleParser.resolveDestination(orgJwt))
+
+        val providerJwt = createLegacyJwt(listOf("PROVIDER"))
         assertEquals(RoleDestination.WEB_ONLY_GATE, JwtRoleParser.resolveDestination(providerJwt))
 
-        val merchantJwt = createFakeJwt(listOf("MERCHANT"))
+        val merchantJwt = createLegacyJwt(listOf("MERCHANT"))
         assertEquals(RoleDestination.WEB_ONLY_GATE, JwtRoleParser.resolveDestination(merchantJwt))
     }
 
     @Test
     fun flavorRoleGateValidationEnforcesRoleIsolation() {
         // Customer flavor allows only CUSTOMER role
-        val customerJwt = createFakeJwt(listOf("CUSTOMER"))
-        val technicianJwt = createFakeJwt(listOf("TECHNICIAN"))
-        val providerJwt = createFakeJwt(listOf("PROVIDER"))
+        val customerJwt = createSupabaseJwt(listOf("CUSTOMER"))
+        val technicianJwt = createSupabaseJwt(listOf("TECHNICIAN"))
+        val orgJwt = createSupabaseJwt(listOf("ORGANIZATION"))
 
         assertTrue(JwtRoleParser.isAllowedForFlavor("CUSTOMER", customerJwt))
-        org.junit.Assert.assertFalse(JwtRoleParser.isAllowedForFlavor("CUSTOMER", technicianJwt))
-        org.junit.Assert.assertFalse(JwtRoleParser.isAllowedForFlavor("CUSTOMER", providerJwt))
+        assertFalse(JwtRoleParser.isAllowedForFlavor("CUSTOMER", technicianJwt))
+        assertFalse(JwtRoleParser.isAllowedForFlavor("CUSTOMER", orgJwt))
 
         // Technician flavor allows only TECHNICIAN role
         assertTrue(JwtRoleParser.isAllowedForFlavor("TECHNICIAN", technicianJwt))
-        org.junit.Assert.assertFalse(JwtRoleParser.isAllowedForFlavor("TECHNICIAN", customerJwt))
+        assertFalse(JwtRoleParser.isAllowedForFlavor("TECHNICIAN", customerJwt))
     }
 }

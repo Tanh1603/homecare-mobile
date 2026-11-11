@@ -4,10 +4,21 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ApiEnvelope<T>(
+    val success: Boolean? = null,
+    val code: Int? = null,
+    val errorCode: String? = null,
+    val message: String? = null,
     val data: T? = null,
     val meta: ApiMeta? = null,
-    val error: ApiError? = null
-)
+    val error: ApiError? = null,
+    val errors: List<FieldError> = emptyList(),
+    val timestamp: String? = null,
+    val traceId: String? = null
+) {
+    fun resolveErrorCode(): String? = errorCode ?: error?.code
+
+    fun resolveErrorMessage(): String? = message ?: error?.message
+}
 
 @Serializable
 data class ApiMeta(

@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.core.network
 
+import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -18,9 +19,10 @@ class CorrelationAndIdempotencyInterceptor(
             requestBuilder.header("X-Correlation-Id", UUID.randomUUID().toString())
         }
 
-        // 2. Attach Authorization Bearer token if not explicitly present
+        // 2. Attach Authorization Bearer token from Supabase Session or fallback TokenSessionManager
         if (originalRequest.header("Authorization").isNullOrBlank()) {
-            val token = tokenSessionManager?.getAccessToken()
+            val token = runCatching { HomeCareSupabaseClient.auth.currentAccessTokenOrNull() }.getOrNull()
+                ?: tokenSessionManager?.getAccessToken()
             if (!token.isNullOrBlank()) {
                 requestBuilder.header("Authorization", "Bearer $token")
             }

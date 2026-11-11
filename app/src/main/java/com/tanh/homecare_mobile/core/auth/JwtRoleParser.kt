@@ -15,7 +15,18 @@ enum class RoleDestination {
 private data class JwtPayload(
     val sub: String? = null,
     val email: String? = null,
+    val user_roles: List<String>? = null,
+    val roles: List<String>? = null,
+    val permissions: List<String>? = null,
+    val app_metadata: AppMetadata? = null,
     val realm_access: RealmAccess? = null
+)
+
+@Serializable
+private data class AppMetadata(
+    val user_roles: List<String>? = null,
+    val roles: List<String>? = null,
+    val permissions: List<String>? = null
 )
 
 @Serializable
@@ -36,7 +47,33 @@ object JwtRoleParser {
             val payloadBytes = Base64.getUrlDecoder().decode(parts[1])
             val payloadString = String(payloadBytes, Charsets.UTF_8)
             val parsed = json.decodeFromString<JwtPayload>(payloadString)
-            parsed.realm_access?.roles ?: emptyList()
+
+            val roles = LinkedHashSet<String>()
+            parsed.user_roles?.let { roles.addAll(it) }
+            parsed.roles?.let { roles.addAll(it) }
+            parsed.app_metadata?.user_roles?.let { roles.addAll(it) }
+            parsed.app_metadata?.roles?.let { roles.addAll(it) }
+            parsed.realm_access?.roles?.let { roles.addAll(it) }
+            roles.toList()
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun extractPermissions(token: String?): List<String> {
+        if (token.isNullOrBlank()) return emptyList()
+        val parts = token.split(".")
+        if (parts.size < 2) return emptyList()
+
+        return try {
+            val payloadBytes = Base64.getUrlDecoder().decode(parts[1])
+            val payloadString = String(payloadBytes, Charsets.UTF_8)
+            val parsed = json.decodeFromString<JwtPayload>(payloadString)
+
+            val permissions = LinkedHashSet<String>()
+            parsed.permissions?.let { permissions.addAll(it) }
+            parsed.app_metadata?.permissions?.let { permissions.addAll(it) }
+            permissions.toList()
         } catch (e: Exception) {
             emptyList()
         }
@@ -50,8 +87,8 @@ object JwtRoleParser {
         if (roles.contains("TECHNICIAN")) return RoleDestination.TECHNICIAN_APP
         if (roles.contains("CUSTOMER")) return RoleDestination.CUSTOMER_APP
 
-        // If only web roles (ADMIN, PROVIDER, MERCHANT)
-        val webRoles = setOf("ADMIN", "PROVIDER", "MERCHANT")
+        // If only web roles (ADMIN, ORGANIZATION, PROVIDER, MERCHANT)
+        val webRoles = setOf("ADMIN", "ORGANIZATION", "PROVIDER", "MERCHANT")
         if (roles.any { it in webRoles }) {
             return RoleDestination.WEB_ONLY_GATE
         }
