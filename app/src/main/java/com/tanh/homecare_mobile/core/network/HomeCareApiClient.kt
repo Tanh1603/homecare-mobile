@@ -1,0 +1,97 @@
+package com.tanh.homecare_mobile.core.network
+
+import android.content.Context
+import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.core.auth.TokenSessionManager
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.TimeUnit
+
+object HomeCareApiClient {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        encodeDefaults = true
+    }
+
+    private var retrofit: Retrofit? = null
+
+    fun initialize(context: Context, baseUrl: String = BuildConfig.API_BASE_URL) {
+        if (retrofit != null) return
+
+        val tokenSessionManager = TokenSessionManager.getInstance(context)
+
+        val loggingInterceptor = HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
+        }
+
+        val okHttpClient = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .addInterceptor(HostFallbackInterceptor())
+            .addInterceptor(CorrelationAndIdempotencyInterceptor(tokenSessionManager))
+            .addInterceptor(loggingInterceptor)
+            .authenticator(TokenAuthenticator(tokenSessionManager))
+            .build()
+
+        val contentType = "application/json".toMediaType()
+
+        retrofit = Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(okHttpClient)
+            .addConverterFactory(json.asConverterFactory(contentType))
+            .build()
+    }
+
+    fun getRetrofit(): Retrofit {
+        return retrofit ?: throw IllegalStateException(
+            "HomeCareApiClient must be initialized with Context before use"
+        )
+    }
+
+    inline fun <reified T> createService(): T {
+        return getRetrofit().create(T::class.java)
+    }
+}
+
+private class HostFallbackInterceptor : okhttp3.Interceptor {
+    override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        val originalUrl = request.url
+        try {
+            return chain.proceed(request)
+        } catch (e: Exception) {
+            val isConnectionProblem = e is java.net.SocketTimeoutException ||
+                    e is java.net.ConnectException ||
+                    e is java.net.UnknownHostException
+            if (isConnectionProblem) {
+                val currentHost = originalUrl.host
+                val fallbackHost = when (currentHost) {
+                    "10.0.2.2" -> "127.0.0.1"
+                    "127.0.0.1", "localhost" -> "10.0.2.2"
+                    else -> null
+                }
+                if (fallbackHost != null) {
+                    val fallbackUrl = originalUrl.newBuilder()
+                        .host(fallbackHost)
+                        .build()
+                    val fallbackRequest = request.newBuilder()
+                        .url(fallbackUrl)
+                        .build()
+                    return chain.proceed(fallbackRequest)
+                }
+            }
+            throw e
+        }
+    }
+}

@@ -1,0 +1,129 @@
+package com.tanh.homecare_mobile.feature.customer.service_booking
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ServiceOfferingDto(
+    val id: String,
+    val providerId: String,
+    val providerName: String? = null,
+    val name: String,
+    val category: String, // AIR_CONDITIONER, REFRIGERATOR, WASHING_MACHINE, WATER_PURIFIER, ELECTRICAL, PLUMBING
+    val description: String? = null,
+    val basePrice: Long = 0L,
+    val estimatedDurationMinutes: Int = 60,
+    val active: Boolean = true
+) {
+    val formattedPrice: String
+        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", basePrice)
+
+    val categoryVi: String
+        get() = when (category) {
+            "AIR_CONDITIONER" -> "Máy lạnh"
+            "REFRIGERATOR" -> "Tủ lạnh"
+            "WASHING_MACHINE" -> "Máy giặt"
+            "WATER_PURIFIER" -> "Lọc nước"
+            "ELECTRICAL" -> "Điện gia dụng"
+            "PLUMBING" -> "Đường ống nước"
+            else -> "Dịch vụ chung"
+        }
+}
+
+@Serializable
+data class ProviderDto(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val city: String? = "TP. Hồ Chí Minh",
+    val phone: String? = null,
+    val ratingAvg: Double = 5.0,
+    val status: String = "ACTIVE"
+)
+
+@Serializable
+data class CreateBookingRequest(
+    val serviceId: String,
+    val deviceId: String? = null,
+    val deviceType: String? = null,
+    val preferredStart: String? = null,
+    val preferredEnd: String? = null,
+    val address: String,
+    val notes: String? = null,
+    val bookingType: String = "STANDARD", // STANDARD, WARRANTY_CLAIM, EMERGENCY
+    val warrantyId: String? = null,
+    val preferredProviderId: String? = null
+)
+
+@Serializable
+data class WorkUpdateDto(
+    val id: String,
+    val bookingId: String,
+    val technicianProfileId: String? = null,
+    val kind: String, // ARRIVED, DIAGNOSED, IN_PROGRESS, COMPLETED
+    val note: String? = null,
+    val createdAt: String? = null
+) {
+    val displayKindVi: String
+        get() = when (kind.uppercase()) {
+            "ARRIVED" -> "1. Đã đến địa chỉ khách hàng"
+            "DIAGNOSED" -> "2. Đã chẩn đoán & Báo giá vật tư"
+            "STARTED", "IN_PROGRESS" -> "3. Đang tiến hành sửa chữa / bảo dưỡng"
+            "NOTE" -> "Ghi chú kỹ thuật bổ sung"
+            "COMPLETED" -> "4. Đã nghiệm thu & Hoàn tất"
+            else -> "Cập nhật tiến độ ($kind)"
+        }
+}
+
+@Serializable
+data class BookingHistoryDto(
+    val id: String,
+    val fromStatus: String? = null,
+    val toStatus: String,
+    val actorId: String? = null,
+    val reason: String? = null,
+    val occurredAt: String? = null
+)
+
+@Serializable
+data class BookingDto(
+    val id: String,
+    val requesterProfileId: String? = null,
+    val serviceId: String,
+    val serviceName: String? = null,
+    val providerId: String? = null,
+    val bookingType: String = "STANDARD",
+    val warrantyId: String? = null,
+    val deviceId: String? = null,
+    val deviceType: String? = null,
+    val assignedTechnicianId: String? = null,
+    val assignedTechnicianProfileId: String? = null,
+    val assignedTechnicianName: String? = null,
+    val preferredStart: String? = null,
+    val preferredEnd: String? = null,
+    val address: String,
+    val notes: String? = null,
+    val status: String, // PENDING, CONFIRMED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
+    val allocationStatus: String? = null, // UNALLOCATED, ALLOCATED, REJECTED
+    val quotedPrice: Long = 0L,
+    val createdAt: String? = null,
+    val history: List<BookingHistoryDto> = emptyList(),
+    val workUpdates: List<WorkUpdateDto> = emptyList()
+) {
+    val isWarrantyClaim: Boolean
+        get() = bookingType == "WARRANTY_CLAIM"
+
+    val formattedPrice: String
+        get() = if (isWarrantyClaim) "0 ₫ (Bảo hành chính hãng)"
+        else String.format(java.util.Locale.GERMANY, "%,d ₫", quotedPrice)
+
+    val statusVi: String
+        get() = when (status) {
+            "PENDING" -> "Đang tìm thợ kỹ thuật..."
+            "CONFIRMED" -> "Đã xác nhận đặt lịch"
+            "ASSIGNED" -> "Đã phân công thợ kỹ thuật"
+            "IN_PROGRESS" -> "Đang thực hiện công việc"
+            "COMPLETED" -> "Đã hoàn thành"
+            "CANCELLED" -> "Đã hủy"
+            else -> status
+        }
+}
