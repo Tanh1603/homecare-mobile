@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -30,6 +32,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +57,16 @@ fun AddApplianceScreen(
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val uiState by viewModel.uiState.collectAsState()
+    var isSubmitting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.errorMessage) {
+        uiState.errorMessage?.let { msg ->
+            isSubmitting = false
+            snackbarHostState.showSnackbar("Lỗi: $msg")
+            viewModel.clearError()
+        }
+    }
 
     var name by remember { mutableStateOf("") }
     var brand by remember { mutableStateOf("") }
@@ -185,6 +199,7 @@ fun AddApplianceScreen(
             Spacer(Modifier.height(16.dp))
 
             Button(
+                enabled = !isSubmitting,
                 onClick = {
                     if (name.isBlank() || brand.isBlank() || model.isBlank()) {
                         scope.launch {
@@ -193,6 +208,7 @@ fun AddApplianceScreen(
                         return@Button
                     }
 
+                    isSubmitting = true
                     viewModel.createDevice(
                         householdId = householdId,
                         name = name.trim(),
@@ -202,6 +218,7 @@ fun AddApplianceScreen(
                         serialNumber = serialNumber.trim().ifEmpty { null },
                         purchaseDate = purchaseDate.trim().ifEmpty { null },
                         onSuccess = { created ->
+                            isSubmitting = false
                             onDeviceCreated(created.id)
                         }
                     )
@@ -211,7 +228,17 @@ fun AddApplianceScreen(
                     .fillMaxWidth()
                     .height(50.dp)
             ) {
-                Text("Lưu thiết bị vào ngôi nhà", fontWeight = FontWeight.Bold)
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Đang lưu thiết bị...")
+                } else {
+                    Text("Lưu thiết bị vào ngôi nhà", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

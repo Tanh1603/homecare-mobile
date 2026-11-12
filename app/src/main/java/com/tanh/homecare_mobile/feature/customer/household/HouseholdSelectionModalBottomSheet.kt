@@ -164,6 +164,7 @@ fun HouseholdSelectionModalBottomSheet(
 
 @Composable
 fun CreateHouseholdDialog(
+    isSubmitting: Boolean = false,
     onDismissRequest: () -> Unit,
     onConfirm: (name: String, address: String) -> Unit,
     modifier: Modifier = Modifier
@@ -173,7 +174,7 @@ fun CreateHouseholdDialog(
     var isError by remember { mutableStateOf(false) }
 
     AlertDialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (!isSubmitting) onDismissRequest() },
         title = { Text("Thêm ngôi nhà mới", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -191,6 +192,7 @@ fun CreateHouseholdDialog(
                     },
                     label = { Text("Tên gợi nhớ (VD: Nhà riêng, Chung cư S2)") },
                     singleLine = true,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 )
@@ -202,6 +204,7 @@ fun CreateHouseholdDialog(
                         isError = false
                     },
                     label = { Text("Địa chỉ chi tiết (Số nhà, đường, quận/huyện)") },
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 )
@@ -218,6 +221,7 @@ fun CreateHouseholdDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isSubmitting,
                 onClick = {
                     if (name.isBlank() || address.isBlank()) {
                         isError = true
@@ -226,11 +230,24 @@ fun CreateHouseholdDialog(
                     }
                 }
             ) {
-                Text("Lưu ngôi nhà")
+                if (isSubmitting) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = Color.White,
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Đang lưu...")
+                } else {
+                    Text("Lưu ngôi nhà")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismissRequest
+            ) {
                 Text("Hủy")
             }
         },

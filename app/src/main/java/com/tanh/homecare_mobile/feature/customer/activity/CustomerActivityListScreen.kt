@@ -95,6 +95,16 @@ fun CustomerActivityListScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
+            } else if (uiState.errorMessage != null && uiState.bookings.isEmpty() && uiState.orders.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                    HcEmptyState(
+                        icon = Icons.Default.Build,
+                        title = "Không thể tải dữ liệu",
+                        description = uiState.errorMessage ?: "Vui lòng kiểm tra kết nối mạng backend.",
+                        actionLabel = "Thử tải lại",
+                        onActionClick = { viewModel.loadAll() }
+                    )
+                }
             } else {
                 when (selectedTab) {
                     0 -> BookingsTabContent(

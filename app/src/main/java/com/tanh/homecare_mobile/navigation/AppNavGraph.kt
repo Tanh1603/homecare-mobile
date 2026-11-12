@@ -18,7 +18,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -127,6 +130,7 @@ fun AppNavGraph(
     val techJobViewModel = remember { TechnicianDependencies.provideJobViewModel() }
     val techScheduleViewModel = remember { TechnicianDependencies.provideScheduleViewModel() }
 
+    val coroutineScope = rememberCoroutineScope()
     val cartItems by cartManager.items.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -245,7 +249,7 @@ fun AppNavGraph(
             if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
                 TechRoleGateScreen(
                     onLogout = {
-                        runBlocking { tokenSessionManager.clearSession() }
+                        coroutineScope.launch { tokenSessionManager.clearSession() }
                         navController.navigate(AppRoutes.LOGIN) {
                             popUpTo(0) { inclusive = true }
                         }
@@ -254,7 +258,7 @@ fun AppNavGraph(
             } else {
                 WebOnlyRoleGateScreen(
                     onLogout = {
-                        runBlocking { tokenSessionManager.clearSession() }
+                        coroutineScope.launch { tokenSessionManager.clearSession() }
                         navController.navigate(AppRoutes.LOGIN) {
                             popUpTo(0) { inclusive = true }
                         }
@@ -268,7 +272,7 @@ fun AppNavGraph(
             CustomerRoleGateScreen(
                 roles = roles,
                 onLogout = {
-                    runBlocking { tokenSessionManager.clearSession() }
+                    coroutineScope.launch { tokenSessionManager.clearSession() }
                     navController.navigate(AppRoutes.LOGIN) {
                         popUpTo(0) { inclusive = true }
                     }
@@ -357,31 +361,18 @@ fun AppNavGraph(
                         )
                     }
                     CustomerTab.PROFILE -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Tài khoản khách hàng", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                Spacer(Modifier.height(8.dp))
-                                Text("Phiên bản HomeCare Super-App v1.0.0", color = Color.Gray, fontSize = 13.sp)
-                                Spacer(Modifier.height(24.dp))
-                                Button(
-                                    onClick = {
-                                        runBlocking { tokenSessionManager.clearSession() }
-                                        navController.navigate(AppRoutes.LOGIN) {
-                                            popUpTo(0) { inclusive = true }
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null)
-                                    Spacer(Modifier.height(6.dp))
-                                    Text("Đăng xuất tài khoản")
+                        CustomerProfileScreen(
+                            tokenSessionManager = tokenSessionManager,
+                            onNavigateToLogin = {
+                                navController.navigate(AppRoutes.LOGIN) {
+                                    popUpTo(0) { inclusive = true }
                                 }
-                            }
-                        }
+                            },
+                            onNavigateToDevices = { currentTab = CustomerTab.DEVICES },
+                            onNavigateToServices = { currentTab = CustomerTab.SERVICES },
+                            onNavigateToNotifications = { navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS) },
+                            onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) }
+                        )
                     }
                 }
             }
@@ -684,7 +675,7 @@ fun AppNavGraph(
                     )
                     3 -> TechProfileScreen(
                         onLogout = {
-                            runBlocking { tokenSessionManager.clearSession() }
+                            coroutineScope.launch { tokenSessionManager.clearSession() }
                             navController.navigate(AppRoutes.LOGIN) {
                                 popUpTo(0) { inclusive = true }
                             }

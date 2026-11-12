@@ -5,14 +5,15 @@ import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.RoleDestination
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
+import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.util.Base64
 
 sealed class AuthResult<out T> {
     data class Success<out T>(val data: T) : AuthResult<T>()
-    data class Error(val message: String, val code: String? = null) : AuthResult<Nothing>()
+    data class Error(val message: String) : AuthResult<Nothing>()
 }
 
 class AuthRepository(
@@ -26,6 +27,7 @@ class AuthRepository(
                 this.email = trimmedEmail
                 this.password = password
             }
+
             val session = HomeCareSupabaseClient.auth.currentSessionOrNull()
             val accessToken = session?.accessToken
             val refreshToken = session?.refreshToken ?: ""
@@ -43,23 +45,9 @@ class AuthRepository(
                 AuthResult.Error("Không thể lấy phiên đăng nhập từ máy chủ.")
             }
         } catch (e: Exception) {
-            // Fallback for local development/offline testing against seeded test accounts (Homecare@2026)
-            val demoRole = getDemoRole(trimmedEmail, password)
-            if (demoRole != null) {
-                val mockToken = createMockSupabaseJwt(trimmedEmail, demoRole)
-                val roles = listOf(demoRole)
-                tokenSessionManager.saveTokens(
-                    accessToken = mockToken,
-                    refreshToken = "mock-refresh-token",
-                    roles = roles
-                )
-                val destination = JwtRoleParser.resolveDestination(mockToken)
-                return AuthResult.Success(destination)
-            }
-
             val errorMessage = ErrorCodeMapper.mapCodeToMessage(
                 code = e.message,
-                fallback = e.localizedMessage ?: "Đăng nhập không thành công, vui lòng thử lại."
+                fallback = e.localizedMessage ?: "Đăng nhập không thành công, vui lòng kiểm tra email và mật khẩu."
             )
             AuthResult.Error(errorMessage)
         }
@@ -81,7 +69,7 @@ class AuthRepository(
                     phoneNumber?.let { put("phone_number", it.trim()) }
                 }
             }
-            val userId = HomeCareSupabaseClient.auth.currentUserOrNull()?.id ?: "new-user-id"
+            val userId = HomeCareSupabaseClient.auth.currentUserOrNull()?.id ?: "registered-user"
             AuthResult.Success(
                 UserProfileData(
                     id = userId,
@@ -91,36 +79,46 @@ class AuthRepository(
                 )
             )
         } catch (e: Exception) {
-            // Local fallback if Supabase is offline/placeholder
-            if (isNetworkOrPlaceholderError(e)) {
-                return AuthResult.Success(
-                    UserProfileData(
-                        id = "demo-registered-user",
-                        email = trimmedEmail,
-                        fullName = fullName,
-                        phoneNumber = phoneNumber
-                    )
-                )
-            }
             val friendlyMsg = ErrorCodeMapper.mapCodeToMessage(e.message, e.localizedMessage ?: "Đăng ký thất bại.")
             AuthResult.Error(friendlyMsg)
         }
     }
 
     suspend fun verifyEmail(email: String, code: String): AuthResult<Unit> {
-        // Supabase manages email OTP confirmation via link or verifyOtp
-        return AuthResult.Success(Unit)
+        val trimmedEmail = email.trim().lowercase()
+        val trimmedToken = code.trim()
+        return try {
+            HomeCareSupabaseClient.auth.verifyEmailOtp(
+                type = OtpType.Email.SIGNUP,
+                email = trimmedEmail,
+                token = trimmedToken
+            )
+            val session = HomeCareSupabaseClient.auth.currentSessionOrNull()
+            session?.accessToken?.let { token ->
+                val roles = JwtRoleParser.extractRoles(token)
+                tokenSessionManager.saveTokens(
+                    accessToken = token,
+                    refreshToken = session.refreshToken ?: "",
+                    roles = roles
+                )
+            }
+            AuthResult.Success(Unit)
+        } catch (e: Exception) {
+            val msg = ErrorCodeMapper.mapCodeToMessage(e.message, "Mã xác thực không hợp lệ hoặc đã hết hạn.")
+            AuthResult.Error(msg)
+        }
     }
 
     suspend fun resendVerification(email: String): AuthResult<Unit> {
         return try {
             HomeCareSupabaseClient.auth.resendEmail(
-                type = io.github.jan.supabase.auth.OtpType.Email.SIGNUP,
+                type = OtpType.Email.SIGNUP,
                 email = email.trim().lowercase()
             )
             AuthResult.Success(Unit)
-        } catch (_: Exception) {
-            AuthResult.Success(Unit)
+        } catch (e: Exception) {
+            val msg = ErrorCodeMapper.mapCodeToMessage(e.message, "Không thể gửi lại mã xác thực, vui lòng thử lại sau.")
+            AuthResult.Error(msg)
         }
     }
 
@@ -130,24 +128,28 @@ class AuthRepository(
             HomeCareSupabaseClient.auth.resetPasswordForEmail(trimmedEmail)
             AuthResult.Success(Unit)
         } catch (e: Exception) {
-            if (isNetworkOrPlaceholderError(e)) {
-                return AuthResult.Success(Unit)
-            }
-            val msg = ErrorCodeMapper.mapCodeToMessage(e.message, "Không thể gửi email đặt lại mật khẩu.")
+            val msg = ErrorCodeMapper.mapCodeToMessage(e.message, "Không thể gửi yêu cầu đặt lại mật khẩu.")
             AuthResult.Error(msg)
         }
     }
 
     suspend fun resetPassword(email: String, code: String, newPassword: String): AuthResult<Unit> {
+        val trimmedEmail = email.trim().lowercase()
+        val trimmedToken = code.trim()
         return try {
+            // Verify recovery token first if provided
+            if (trimmedToken.isNotBlank()) {
+                HomeCareSupabaseClient.auth.verifyEmailOtp(
+                    type = OtpType.Email.RECOVERY,
+                    email = trimmedEmail,
+                    token = trimmedToken
+                )
+            }
             HomeCareSupabaseClient.auth.updateUser {
                 password = newPassword
             }
             AuthResult.Success(Unit)
         } catch (e: Exception) {
-            if (isNetworkOrPlaceholderError(e)) {
-                return AuthResult.Success(Unit)
-            }
             val msg = ErrorCodeMapper.mapCodeToMessage(e.message, "Đặt lại mật khẩu không thành công.")
             AuthResult.Error(msg)
         }
@@ -159,30 +161,5 @@ class AuthRepository(
         }
         tokenSessionManager.clearSession()
         return AuthResult.Success(Unit)
-    }
-
-    private fun getDemoRole(email: String, password: String): String? {
-        if (password != "Homecare@2026") return null
-        return when (email) {
-            "customer@homecare.com" -> "CUSTOMER"
-            "technician@homecare.com" -> "TECHNICIAN"
-            "org@homecare.com" -> "ORGANIZATION"
-            "admin@homecare.com" -> "ADMIN"
-            else -> null
-        }
-    }
-
-    private fun createMockSupabaseJwt(email: String, role: String): String {
-        val header = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray())
-        val payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
-            """{"sub":"00000000-0000-0000-0001-${email.hashCode()}","email":"$email","user_roles":["$role"],"permissions":[]}""".toByteArray()
-        )
-        val signature = Base64.getUrlEncoder().withoutPadding().encodeToString("fake-sig".toByteArray())
-        return "$header.$payload.$signature"
-    }
-
-    private fun isNetworkOrPlaceholderError(e: Exception): Boolean {
-        val msg = e.message.orEmpty()
-        return msg.contains("placeholder") || msg.contains("ConnectException") || msg.contains("UnknownHostException")
     }
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val Context.dataStore by preferencesDataStore(name = "homecare_auth_prefs")
 
@@ -71,18 +72,24 @@ class TokenSessionManager(private val context: Context) {
     suspend fun clearSession() {
         cachedAccessToken = null
         cachedRefreshToken = null
-        context.dataStore.edit { prefs ->
-            prefs.remove(KEY_ACCESS_TOKEN)
-            prefs.remove(KEY_REFRESH_TOKEN)
-            prefs.remove(KEY_USER_ROLES)
+        try {
+            context.dataStore.edit { prefs ->
+                prefs.remove(KEY_ACCESS_TOKEN)
+                prefs.remove(KEY_REFRESH_TOKEN)
+                prefs.remove(KEY_USER_ROLES)
+            }
+        } catch (_: Exception) {
+            // DataStore write safeguard
         }
         try {
             HomeCareFcmService.clearCachedToken(context)
             withContext(Dispatchers.IO) {
-                FirebaseMessaging.getInstance().deleteToken().await()
+                withTimeoutOrNull(2000L) {
+                    FirebaseMessaging.getInstance().deleteToken().await()
+                }
             }
         } catch (_: Exception) {
-            // Safe fallback in offline/mock environment
+            // Non-blocking fallback
         }
     }
 }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 
 data class HouseholdUiState(
     val isLoading: Boolean = false,
+    val isCreatingHousehold: Boolean = false,
     val households: List<HouseholdDto> = emptyList(),
     val selectedHousehold: HouseholdDto? = null,
     val devices: List<DeviceDto> = emptyList(),
@@ -65,19 +66,32 @@ class HouseholdViewModel(
         loadDevices(household.id)
     }
 
-    fun createHousehold(name: String, address: String, onComplete: () -> Unit = {}) {
+    fun createHousehold(
+        name: String,
+        address: String,
+        onComplete: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        _uiState.update { it.copy(isCreatingHousehold = true, errorMessage = null) }
         viewModelScope.launch {
             val res = repository.createHousehold(name, address)
             res.fold(
                 onSuccess = { newHome ->
+                    _uiState.update { it.copy(isCreatingHousehold = false) }
                     loadHouseholds()
                     onComplete()
                 },
                 onFailure = { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    val msg = err.message ?: "Không thể tạo ngôi nhà"
+                    _uiState.update { it.copy(isCreatingHousehold = false, errorMessage = msg) }
+                    onError(msg)
                 }
             )
         }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null) }
     }
 
     fun loadDevices(householdId: String) {

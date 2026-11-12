@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,13 +35,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
+import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
-import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 data class TechNotificationItem(
     val id: String,
@@ -56,28 +54,10 @@ data class TechNotificationItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TechNotificationInboxScreen(
+    notifications: List<TechNotificationItem> = emptyList(),
     onNavigateBack: () -> Unit,
     onNavigateToJobDetail: (bookingId: String) -> Unit
 ) {
-    val sampleNotifications = listOf(
-        TechNotificationItem(
-            id = "notif-1",
-            title = "Phân công việc mới #BK-9042",
-            body = "Hệ thống AI vừa phân công đơn sửa chữa Máy lạnh Daikin tại Quận 1 cho bạn.",
-            bookingId = "booking-1",
-            isRead = false,
-            createdAt = "5 phút trước"
-        ),
-        TechNotificationItem(
-            id = "notif-2",
-            title = "Cập nhật ca trực tuần này",
-            body = "Quản trị viên Trung tâm bảo hành đã duyệt lịch đăng ký ca trực của bạn.",
-            bookingId = null,
-            isRead = true,
-            createdAt = "Hôm qua"
-        )
-    )
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -89,40 +69,30 @@ fun TechNotificationInboxScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
-        },
-        containerColor = MaterialTheme.colorScheme.background
+        }
     ) { paddingValues ->
-        if (sampleNotifications.isEmpty()) {
+        if (notifications.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsNone,
-                        contentDescription = null,
-                        tint = HcLightTextSecondary,
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Spacer(modifier = Modifier.height(HcSpacing.sm))
-                    Text(
-                        text = "Không có thông báo mới.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = HcLightTextSecondary
-                    )
-                }
+                HcEmptyState(
+                    title = "Không có thông báo mới",
+                    description = "Bạn chưa có thông báo điều phối ca trực hoặc lệnh phân công mới.",
+                    icon = Icons.Default.Notifications
+                )
             }
         } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(HcSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(sampleNotifications, key = { it.id }) { notif ->
+                items(notifications, key = { it.id }) { notif ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -131,52 +101,58 @@ fun TechNotificationInboxScreen(
                                     onNavigateToJobDetail(notif.bookingId)
                                 }
                             },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (!notif.isRead) {
+                                HcBrandSecondary.copy(alpha = 0.08f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        ),
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(HcSpacing.md),
+                                .padding(14.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (notif.bookingId != null) HcBrandAccent.copy(alpha = 0.15f) else HcBrandSecondary.copy(alpha = 0.15f)
-                                    ),
+                                    .background(if (!notif.isRead) HcBrandSecondary else Color(0xFFE2E8F0)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (notif.bookingId != null) Icons.AutoMirrored.Filled.Assignment else Icons.Default.Notifications,
+                                    imageVector = Icons.AutoMirrored.Filled.Assignment,
                                     contentDescription = null,
-                                    tint = if (notif.bookingId != null) HcBrandAccent else HcBrandSecondary,
+                                    tint = if (!notif.isRead) Color.White else Color(0xFF64748B),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(HcSpacing.md))
+                            Spacer(modifier = Modifier.width(12.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = notif.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (!notif.isRead) FontWeight.Bold else FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = notif.body,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = HcLightTextSecondary
+                                    fontWeight = if (!notif.isRead) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
+                                    text = notif.body,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 16.sp
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
                                     text = notif.createdAt,
-                                    fontSize = 11.sp,
-                                    color = HcLightTextSecondary
+                                    fontSize = 10.sp,
+                                    color = Color.Gray
                                 )
                             }
                         }

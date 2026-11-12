@@ -48,6 +48,7 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabasePublishableKey\"")
+        manifestPlaceholders["appName"] = "HomeCare"
     }
 
     flavorDimensions += "role"
@@ -56,12 +57,14 @@ android {
             dimension = "role"
             applicationIdSuffix = ".customer"
             versionNameSuffix = "-customer"
+            manifestPlaceholders["appName"] = "HomeCare"
             buildConfigField("String", "APP_FLAVOR", "\"CUSTOMER\"")
         }
         create("technician") {
             dimension = "role"
             applicationIdSuffix = ".technician"
             versionNameSuffix = "-technician"
+            manifestPlaceholders["appName"] = "HomeCare Thợ"
             buildConfigField("String", "APP_FLAVOR", "\"TECHNICIAN\"")
         }
     }

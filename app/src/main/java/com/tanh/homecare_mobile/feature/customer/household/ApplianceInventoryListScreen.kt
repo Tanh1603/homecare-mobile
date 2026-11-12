@@ -37,7 +37,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,9 +70,17 @@ fun ApplianceInventoryListScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val sheetState = rememberModalBottomSheetState()
+    val snackbarHostState = remember { SnackbarHostState() }
     var showHouseholdSheet by remember { mutableStateOf(false) }
     var showCreateHouseholdDialog by remember { mutableStateOf(false) }
     var selectedCategoryFilter by remember { mutableStateOf("ALL") }
+
+    LaunchedEffect(uiState.errorMessage) {
+        uiState.errorMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearError()
+        }
+    }
 
     if (showHouseholdSheet) {
         HouseholdSelectionModalBottomSheet(
@@ -88,15 +99,28 @@ fun ApplianceInventoryListScreen(
 
     if (showCreateHouseholdDialog) {
         CreateHouseholdDialog(
-            onDismissRequest = { showCreateHouseholdDialog = false },
+            isSubmitting = uiState.isCreatingHousehold,
+            onDismissRequest = {
+                if (!uiState.isCreatingHousehold) {
+                    showCreateHouseholdDialog = false
+                }
+            },
             onConfirm = { name, address ->
-                showCreateHouseholdDialog = false
-                viewModel.createHousehold(name, address)
+                viewModel.createHousehold(
+                    name = name,
+                    address = address,
+                    onComplete = {
+                        showCreateHouseholdDialog = false
+                    }
+                )
             }
         )
     }
 
-    Scaffold(modifier = modifier) { paddingValues ->
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier = modifier
+    ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

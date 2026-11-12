@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.components.HcEmptyState
 
 data class CustomerNotificationItem(
     val id: String,
@@ -55,44 +56,10 @@ data class CustomerNotificationItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationInboxScreen(
+    notifications: List<CustomerNotificationItem> = emptyList(),
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sampleNotifications = listOf(
-        CustomerNotificationItem(
-            id = "notif-01",
-            type = "WARRANTY",
-            title = "Bảo hành tự kích hoạt thành công!",
-            body = "Thiết bị 'Điều hòa Daikin Inverter' trong đơn hàng #ORD-8899 đã được kích hoạt bảo hành điện tử chính hãng 12 tháng (ORDER_AUTO_ACTIVATED).",
-            timeAgo = "10 phút trước",
-            isRead = false
-        ),
-        CustomerNotificationItem(
-            id = "notif-02",
-            type = "BOOKING",
-            title = "Đã phân công thợ kỹ thuật",
-            body = "Kỹ thuật viên Nguyễn Văn Bình đã nhận lịch bảo dưỡng điều hòa tại Nhà riêng Q7. Dự kiến có mặt lúc 14:00.",
-            timeAgo = "1 giờ trước",
-            isRead = false
-        ),
-        CustomerNotificationItem(
-            id = "notif-03",
-            type = "ORDER",
-            title = "Thanh toán VNPAY thành công",
-            body = "Đơn hàng #ORD-8899 đã được thanh toán thành công 370.000 ₫ qua cổng VNPAY.",
-            timeAgo = "Hôm qua",
-            isRead = true
-        ),
-        CustomerNotificationItem(
-            id = "notif-04",
-            type = "PROMO",
-            title = "Ưu đãi bảo dưỡng định kỳ đầu mùa hè",
-            body = "Giảm 20% gói vệ sinh điều hòa và kiểm tra lốc máy cho tất cả khách hàng HomeCare trong tuần này.",
-            timeAgo = "3 ngày trước",
-            isRead = true
-        )
-    )
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -107,104 +74,112 @@ fun NotificationInboxScreen(
         },
         modifier = modifier
     ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(sampleNotifications, key = { it.id }) { item ->
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (!item.isRead) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        }
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.Top
+        if (notifications.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                HcEmptyState(
+                    title = "Hộp thư rỗng",
+                    description = "Bạn chưa có thông báo mới nào từ hệ thống HomeCare.",
+                    icon = Icons.Default.Notifications
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(notifications, key = { it.id }) { item ->
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (!item.isRead) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when (item.type) {
-                                        "WARRANTY" -> Color(0xFFE8F5E9)
-                                        "BOOKING" -> Color(0xFFE3F2FD)
-                                        "ORDER" -> Color(0xFFFFF3E0)
-                                        else -> Color(0xFFF3E5F5)
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Icon(
-                                imageVector = when (item.type) {
-                                    "WARRANTY" -> Icons.Default.Security
-                                    "BOOKING" -> Icons.Default.Build
-                                    "ORDER" -> Icons.Default.ShoppingBag
-                                    else -> Icons.Default.CardGiftcard
-                                },
-                                contentDescription = null,
-                                tint = when (item.type) {
-                                    "WARRANTY" -> Color(0xFF2E7D32)
-                                    "BOOKING" -> Color(0xFF1565C0)
-                                    "ORDER" -> Color(0xFFE65100)
-                                    else -> Color(0xFF7B1FA2)
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Spacer(Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(getNotifBadgeBg(item.type)),
+                                contentAlignment = Alignment.Center
                             ) {
+                                Icon(
+                                    imageVector = getNotifIcon(item.type),
+                                    contentDescription = null,
+                                    tint = getNotifIconTint(item.type),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.title,
                                     fontWeight = if (!item.isRead) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontSize = 14.sp
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                                if (!item.isRead) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
-                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = item.body,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 16.sp
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = item.timeAgo,
+                                    fontSize = 10.sp,
+                                    color = Color.Gray
+                                )
                             }
-
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = item.body,
-                                fontSize = 12.sp,
-                                color = Color.DarkGray,
-                                lineHeight = 17.sp
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = item.timeAgo,
-                                fontSize = 11.sp,
-                                color = Color.Gray
-                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun getNotifIcon(type: String) = when (type.uppercase()) {
+    "WARRANTY" -> Icons.Default.Security
+    "BOOKING" -> Icons.Default.Build
+    "ORDER" -> Icons.Default.ShoppingBag
+    "PROMO" -> Icons.Default.CardGiftcard
+    else -> Icons.Default.CheckCircle
+}
+
+private fun getNotifBadgeBg(type: String) = when (type.uppercase()) {
+    "WARRANTY" -> Color(0xFFDCFCE7)
+    "BOOKING" -> Color(0xFFE0F2FE)
+    "ORDER" -> Color(0xFFFEF3C7)
+    "PROMO" -> Color(0xFFFCE7F3)
+    else -> Color(0xFFF1F5F9)
+}
+
+private fun getNotifIconTint(type: String) = when (type.uppercase()) {
+    "WARRANTY" -> Color(0xFF16A34A)
+    "BOOKING" -> Color(0xFF0284C7)
+    "ORDER" -> Color(0xFFD97706)
+    "PROMO" -> Color(0xFFDB2777)
+    else -> Color(0xFF64748B)
 }

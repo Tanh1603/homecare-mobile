@@ -62,6 +62,7 @@ import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.ui.components.HcBannerCarousel
+import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
@@ -270,6 +271,38 @@ fun SuperAppHomeScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator(color = HcBrandPrimary)
+                    }
+                }
+            } else if (!uiState.isLoading && uiState.errorMessage != null && uiState.products.isEmpty()) {
+                item(span = { GridItemSpan(2) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        HcEmptyState(
+                            title = "Không thể kết nối máy chủ",
+                            description = "Không thể tải danh sách sản phẩm (${uiState.errorMessage}). Vui lòng kiểm tra backend.",
+                            actionLabel = "Thử kết nối lại",
+                            onActionClick = { viewModel.refresh() },
+                            icon = Icons.Filled.Build
+                        )
+                    }
+                }
+            } else if (!uiState.isLoading && uiState.products.isEmpty()) {
+                item(span = { GridItemSpan(2) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        HcEmptyState(
+                            title = "Chưa có sản phẩm phù hợp",
+                            description = "Hiện chưa có linh kiện hoặc thiết bị trong danh mục này. Hãy thử chọn danh mục khác.",
+                            icon = Icons.Filled.Build
+                        )
                     }
                 }
             }

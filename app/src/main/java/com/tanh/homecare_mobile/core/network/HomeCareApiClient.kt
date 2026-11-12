@@ -35,9 +35,10 @@ object HomeCareApiClient {
         }
 
         val okHttpClient = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .addInterceptor(HostFallbackInterceptor())
             .addInterceptor(CorrelationAndIdempotencyInterceptor(tokenSessionManager))
             .addInterceptor(loggingInterceptor)
             .authenticator(TokenAuthenticator(tokenSessionManager))
@@ -60,5 +61,37 @@ object HomeCareApiClient {
 
     inline fun <reified T> createService(): T {
         return getRetrofit().create(T::class.java)
+    }
+}
+
+private class HostFallbackInterceptor : okhttp3.Interceptor {
+    override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
+        val request = chain.request()
+        val originalUrl = request.url
+        try {
+            return chain.proceed(request)
+        } catch (e: Exception) {
+            val isConnectionProblem = e is java.net.SocketTimeoutException ||
+                    e is java.net.ConnectException ||
+                    e is java.net.UnknownHostException
+            if (isConnectionProblem) {
+                val currentHost = originalUrl.host
+                val fallbackHost = when (currentHost) {
+                    "10.0.2.2" -> "127.0.0.1"
+                    "127.0.0.1", "localhost" -> "10.0.2.2"
+                    else -> null
+                }
+                if (fallbackHost != null) {
+                    val fallbackUrl = originalUrl.newBuilder()
+                        .host(fallbackHost)
+                        .build()
+                    val fallbackRequest = request.newBuilder()
+                        .url(fallbackUrl)
+                        .build()
+                    return chain.proceed(fallbackRequest)
+                }
+            }
+            throw e
+        }
     }
 }
