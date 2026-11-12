@@ -1,17 +1,26 @@
 package com.tanh.homecare_mobile
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
 import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.RoleDestination
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.core.notification.HomeCareFcmService
 import com.tanh.homecare_mobile.feature.auth.AuthRepository
 import com.tanh.homecare_mobile.feature.auth.AuthViewModel
 import com.tanh.homecare_mobile.navigation.AppNavGraph
@@ -20,19 +29,39 @@ import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
 
 class MainActivity : ComponentActivity() {
 
+    private val pendingDeepLinkRoute = mutableStateOf<String?>(null)
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Permission result handled
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // 1. Initialize API Client
+        // 1. Initialize FCM Notification Channel early
+        HomeCareFcmService.createNotificationChannel(this)
+
+        // 2. Request POST_NOTIFICATIONS runtime permission on Android 13+ (TIRAMISU)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        // 3. Initialize API Client
         HomeCareApiClient.initialize(applicationContext)
 
         val tokenSessionManager = TokenSessionManager.getInstance(applicationContext)
         val authRepository = AuthRepository(tokenSessionManager = tokenSessionManager)
         val authViewModel = AuthViewModel(authRepository)
 
-        // 2. Resolve start destination based on existing token and current App Flavor
+        // 4. Resolve start destination based on existing token and current App Flavor
         val existingToken = tokenSessionManager.getAccessToken()
+        val isLoggedIn = !existingToken.isNullOrBlank() && JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)
+
         val startDestination = if (existingToken.isNullOrBlank()) {
             AppRoutes.LOGIN
         } else if (!JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)) {
@@ -46,10 +75,26 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // 5. Extract Deep Link Intent from Notification Click
+        pendingDeepLinkRoute.value = resolveDeepLinkRoute(intent, isLoggedIn)
+
         setContent {
             HomecaremobileTheme(dynamicColor = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val navController = rememberNavController()
+
+                    LaunchedEffect(pendingDeepLinkRoute.value) {
+                        val route = pendingDeepLinkRoute.value
+                        if (!route.isNullOrBlank()) {
+                            try {
+                                navController.navigate(route)
+                            } catch (_: Exception) {
+                                // Route resolution safety guard
+                            }
+                            pendingDeepLinkRoute.value = null
+                        }
+                    }
+
                     AppNavGraph(
                         navController = navController,
                         authViewModel = authViewModel,
@@ -58,6 +103,46 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val tokenSessionManager = TokenSessionManager.getInstance(applicationContext)
+        val existingToken = tokenSessionManager.getAccessToken()
+        val isLoggedIn = !existingToken.isNullOrBlank() && JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)
+        pendingDeepLinkRoute.value = resolveDeepLinkRoute(intent, isLoggedIn)
+    }
+
+    private fun resolveDeepLinkRoute(intent: Intent?, isLoggedIn: Boolean): String? {
+        if (!isLoggedIn || intent == null) return null
+
+        val bookingId = intent.getStringExtra("bookingId") ?: intent.getStringExtra("booking_id")
+        val orderId = intent.getStringExtra("orderId") ?: intent.getStringExtra("order_id")
+        val eventType = intent.getStringExtra("eventType") ?: intent.getStringExtra("event_type")
+
+        return when {
+            !bookingId.isNullOrBlank() -> {
+                if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
+                    "${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId"
+                } else {
+                    "${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId"
+                }
+            }
+            !orderId.isNullOrBlank() -> {
+                if (BuildConfig.APP_FLAVOR == "CUSTOMER") {
+                    "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=00"
+                } else null
+            }
+            !eventType.isNullOrBlank() -> {
+                if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
+                    AppRoutes.TECHNICIAN_NOTIFICATIONS
+                } else {
+                    AppRoutes.CUSTOMER_NOTIFICATIONS
+                }
+            }
+            else -> null
         }
     }
 }

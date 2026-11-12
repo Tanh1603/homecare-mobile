@@ -23,4 +23,9 @@ local.properties
 !.idea/codeStyles/
 !.idea/runConfigurations/
 
+# Firebase Credentials
+google-services.json
+**/google-services.json
+
+
 google-services.json
