@@ -1,0 +1,148 @@
+package com.tanh.homecare_mobile.feature.customer.commerce
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CommerceCheckoutViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var cartManager: CartManager
+    private lateinit var fakeRepository: FakeCommerceRepository
+    private lateinit var viewModel: CommerceCheckoutViewModel
+
+    private val sampleProduct = ProductDto(
+        id = "prd-01",
+        merchantId = "mch-01",
+        merchantName = "Cửa hàng Điện lạnh Bách Khoa",
+        name = "Tụ điều hòa Daikin 35uF",
+        category = "AIR_CONDITIONER_PARTS",
+        price = PriceDto("185000", "VND"),
+        availableQty = 10,
+        inStock = true,
+        warrantyMonths = 12
+    )
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        cartManager = CartManager()
+        fakeRepository = FakeCommerceRepository()
+        viewModel = CommerceCheckoutViewModel(cartManager, fakeRepository)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun checkoutWithEmptyCartShowsError() = runTest {
+        viewModel.checkout("123 Tran Hung Dao, Q1")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value is CheckoutUiState.Error)
+        assertEquals("Giỏ hàng đang trống", (viewModel.uiState.value as CheckoutUiState.Error).message)
+    }
+
+    @Test
+    fun checkoutWithBlankAddressShowsError() = runTest {
+        cartManager.addProduct(sampleProduct, 1)
+        viewModel.checkout("   ")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value is CheckoutUiState.Error)
+        assertEquals("Vui lòng nhập địa chỉ nhận hàng", (viewModel.uiState.value as CheckoutUiState.Error).message)
+    }
+
+    @Test
+    fun checkoutSuccessfulTriggersLaunchingPayment() = runTest {
+        cartManager.addProduct(sampleProduct, 2)
+        viewModel.checkout("Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state is CheckoutUiState.LaunchingPayment)
+        val launching = state as CheckoutUiState.LaunchingPayment
+        assertEquals("ord-123", launching.orderId)
+        assertTrue(launching.paymentUrl.contains("vnpayment.vn"))
+    }
+
+    @Test
+    fun handlePaymentSuccessClearsCart() = runTest {
+        cartManager.addProduct(sampleProduct, 2)
+        assertEquals(1, cartManager.items.value.size)
+
+        viewModel.handlePaymentResult(isSuccess = true, orderId = "ord-123")
+
+        assertTrue(cartManager.items.value.isEmpty())
+        assertTrue(viewModel.uiState.value is CheckoutUiState.PaymentSuccess)
+    }
+
+    private class FakeCommerceRepository : CommerceRepository {
+        override suspend fun getProducts(
+            query: String?, category: String?, minPrice: Long?, maxPrice: Long?,
+            inStock: Boolean?, page: Int, size: Int, sort: String?
+        ): Result<List<ProductDto>> = Result.success(emptyList())
+
+        override suspend fun getFeaturedServices(): Result<List<ServiceOfferingItemDto>> =
+            Result.success(emptyList())
+
+        override suspend fun getProductDetail(productId: String): Result<ProductDto> =
+            Result.failure(NotImplementedError())
+
+        override suspend fun createOrder(
+            items: List<OrderLineRequest>,
+            shippingAddress: String
+        ): Result<OrderResponse> {
+            return Result.success(
+                OrderResponse(
+                    id = "ord-123",
+                    shippingAddress = shippingAddress,
+                    totalAmount = 370000L,
+                    status = "PENDING_PAYMENT",
+                    paymentStatus = "UNPAID"
+                )
+            )
+        }
+
+        override suspend fun listOrders(page: Int, size: Int): Result<List<OrderResponse>> =
+            Result.success(emptyList())
+
+        override suspend fun getOrder(orderId: String): Result<OrderResponse> =
+            Result.failure(NotImplementedError())
+
+        override suspend fun createPaymentAttempt(
+            orderId: String,
+            returnUrl: String
+        ): Result<PaymentAttemptResponse> {
+            return Result.success(
+                PaymentAttemptResponse(
+                    id = "pay-01",
+                    orderId = orderId,
+                    amount = 370000L,
+                    status = "INITIATED",
+                    paymentUrl = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?token=test"
+                )
+            )
+        }
+
+        override suspend fun createOrderReturn(
+            orderId: String,
+            lineId: String,
+            returnType: String,
+            quantity: Int,
+            reason: String
+        ): Result<OrderReturnResponse> = Result.failure(NotImplementedError())
+    }
+}
