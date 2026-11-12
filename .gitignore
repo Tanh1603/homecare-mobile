@@ -1,6 +1,9 @@
 *.iml
 .gradle
 /local.properties
+.env
+.env.local
+
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
@@ -13,3 +16,11 @@
 .externalNativeBuild
 .cxx
 local.properties
+.env
+.env.local
+
+.idea/*
+!.idea/codeStyles/
+!.idea/runConfigurations/
+
+google-services.json

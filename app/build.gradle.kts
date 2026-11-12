@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -10,20 +12,37 @@ android {
         version = release(37)
     }
 
+    val envFile = rootProject.file(".env")
+    val envProps = Properties().apply {
+        if (envFile.exists()) {
+            envFile.inputStream().use { load(it) }
+        }
+    }
+    fun resolveConfig(key: String, fallback: String): String {
+        val raw = System.getenv(key)
+            ?: envProps.getProperty(key)
+            ?: (project.findProperty(key) as? String)
+            ?: fallback
+        return raw.trim().removeSurrounding("\"").removeSurrounding("'")
+    }
+
     defaultConfig {
         applicationId = "com.tanh.homecare_mobile"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8080/api/v1/\"")
-        val supabaseUrl = (System.getenv("SUPABASE_URL") ?: (project.findProperty("SUPABASE_URL") as? String)) ?: "https://placeholder.supabase.co"
-        val supabaseAnonKey = (System.getenv("SUPABASE_ANON_KEY") ?: (project.findProperty("SUPABASE_ANON_KEY") as? String)) ?: "placeholder-anon-key"
+        val apiBaseUrl = resolveConfig("API_BASE_URL", "http://10.0.2.2:8080/api/v1/")
+        val supabaseUrl = resolveConfig("SUPABASE_URL", "https://placeholder.supabase.co")
+        val supabasePublishableKey = resolveConfig("SUPABASE_PUBLISHABLE_KEY", resolveConfig("SUPABASE_ANON_KEY", "placeholder-publishable-key"))
+
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabasePublishableKey\"")
     }
 
     flavorDimensions += "role"
