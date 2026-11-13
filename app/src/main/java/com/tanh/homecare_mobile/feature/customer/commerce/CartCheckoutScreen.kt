@@ -1,7 +1,5 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
-import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,10 +59,9 @@ import androidx.compose.ui.unit.sp
 fun CartCheckoutScreen(
     viewModel: CommerceCheckoutViewModel,
     onBackClick: () -> Unit,
-    onPaymentSuccess: (orderId: String) -> Unit,
+    onPaymentResult: (orderId: String, status: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val cartItems by viewModel.cartManager.items.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -73,25 +69,34 @@ fun CartCheckoutScreen(
     var shippingAddress by remember { mutableStateOf("") }
     var orderNotes by remember { mutableStateOf("") }
 
-    // Xử lý chuyển trang hoặc mở browser khi state thay đổi
     LaunchedEffect(uiState) {
         when (val state = uiState) {
-            is CheckoutUiState.LaunchingPayment -> {
-                try {
-                    val customTabsIntent = CustomTabsIntent.Builder().build()
-                    customTabsIntent.launchUrl(context, Uri.parse(state.paymentUrl))
-                } catch (e: Exception) {
-                    snackbarHostState.showSnackbar("Không thể mở trình duyệt thanh toán: ${e.message}")
-                }
-            }
             is CheckoutUiState.PaymentSuccess -> {
-                onPaymentSuccess(state.orderId)
+                viewModel.resetState()
+                onPaymentResult(state.orderId, "00")
+            }
+            is CheckoutUiState.PaymentFailed -> {
+                viewModel.resetState()
+                onPaymentResult(state.orderId, state.responseCode)
             }
             is CheckoutUiState.Error -> {
                 snackbarHostState.showSnackbar(state.message)
             }
             else -> {}
         }
+    }
+
+    val launching = uiState as? CheckoutUiState.LaunchingPayment
+    if (launching != null) {
+        VnpayPaymentWebViewScreen(
+            paymentUrl = launching.paymentUrl,
+            onPaymentFinished = { isSuccess, responseCode ->
+                viewModel.handlePaymentResult(isSuccess, launching.orderId, responseCode)
+            },
+            onCancel = { viewModel.resetState() },
+            modifier = modifier
+        )
+        return
     }
 
     Scaffold(

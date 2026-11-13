@@ -7,10 +7,20 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,15 +31,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcShimmerBase
+import com.tanh.homecare_mobile.ui.theme.HcShimmerBaseDark
 import com.tanh.homecare_mobile.ui.theme.HcShimmerHighlight
+import com.tanh.homecare_mobile.ui.theme.HcShimmerHighlightDark
 
 @Composable
 fun HcShimmerBox(
     height: Dp,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = HcRadius.sm,
-    baseColor: Color = HcShimmerBase,
-    highlightColor: Color = HcShimmerHighlight
+    baseColor: Color = if (isSystemInDarkTheme()) HcShimmerBaseDark else HcShimmerBase,
+    highlightColor: Color = if (isSystemInDarkTheme()) HcShimmerHighlightDark else HcShimmerHighlight
 ) {
     val transition = rememberInfiniteTransition(label = "ShimmerTransition")
     val translateAnim = transition.animateFloat(
@@ -55,4 +67,45 @@ fun HcShimmerBox(
             .clip(RoundedCornerShape(cornerRadius))
             .background(brush)
     )
+}
+
+@Composable
+fun HcProductGridShimmer(
+    modifier: Modifier = Modifier,
+    rows: Int = 2
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        repeat(rows) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                repeat(2) {
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column {
+                            HcShimmerBox(
+                                height = 140.dp,
+                                cornerRadius = 0.dp,
+                                modifier = Modifier.aspectRatio(1f)
+                            )
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                HcShimmerBox(height = 14.dp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.7f))
+                                Spacer(modifier = Modifier.height(10.dp))
+                                HcShimmerBox(height = 18.dp, modifier = Modifier.fillMaxWidth(0.5f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -45,8 +45,17 @@ data class FieldError(
 )
 
 @Serializable
+data class Pagination(
+    val page: Int = 1,
+    val size: Int = 20,
+    val totalItems: Long = 0L,
+    val totalPages: Int = 0
+)
+
+@Serializable
 data class PageResponse<T>(
     val items: List<T> = emptyList(),
+    val pagination: Pagination? = null,
     val page: Int = 1,
     val size: Int = 20,
     val total: Long = 0L,

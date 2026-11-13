@@ -1,10 +1,14 @@
 package com.tanh.homecare_mobile.core.notification
 
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import com.tanh.homecare_mobile.core.network.PageResponse
 import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
 
 @Serializable
 data class RegisterDeviceRequest(
@@ -21,10 +25,33 @@ data class DeviceRegistrationResponse(
     val active: Boolean
 )
 
+@Serializable
+data class NotificationItemDto(
+    val id: String,
+    val recipientId: String,
+    val eventType: String? = null,
+    val title: String,
+    val body: String,
+    val read: Boolean = false,
+    val readAt: String? = null,
+    val createdAt: String
+)
+
 interface NotificationApiService {
 
     @POST("notification-devices")
     suspend fun registerDevice(
         @Body request: RegisterDeviceRequest
     ): Response<ApiEnvelope<DeviceRegistrationResponse>>
+
+    @GET("notifications")
+    suspend fun listNotifications(
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 50
+    ): Response<ApiEnvelope<PageResponse<NotificationItemDto>>>
+
+    @POST("notifications/{notificationId}/read")
+    suspend fun markAsRead(
+        @Path("notificationId") notificationId: String
+    ): Response<ApiEnvelope<NotificationItemDto>>
 }

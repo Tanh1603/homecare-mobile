@@ -116,33 +116,75 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resolveDeepLinkRoute(intent: Intent?, isLoggedIn: Boolean): String? {
-        if (!isLoggedIn || intent == null) return null
+        return extractDeepLinkFromIntent(intent, isLoggedIn)
+    }
 
-        val bookingId = intent.getStringExtra("bookingId") ?: intent.getStringExtra("booking_id")
-        val orderId = intent.getStringExtra("orderId") ?: intent.getStringExtra("order_id")
-        val eventType = intent.getStringExtra("eventType") ?: intent.getStringExtra("event_type")
+    companion object {
+        fun resolveDeepLinkRoute(
+            bookingId: String?,
+            orderId: String?,
+            eventType: String?,
+            status: String = "00",
+            appFlavor: String = BuildConfig.APP_FLAVOR,
+            isLoggedIn: Boolean = true
+        ): String? {
+            if (!isLoggedIn) return null
 
-        return when {
-            !bookingId.isNullOrBlank() -> {
-                if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
-                    "${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId"
-                } else {
-                    "${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId"
+            return when {
+                !bookingId.isNullOrBlank() -> {
+                    if (appFlavor == "TECHNICIAN") {
+                        "${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId"
+                    } else {
+                        "${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId"
+                    }
                 }
-            }
-            !orderId.isNullOrBlank() -> {
-                if (BuildConfig.APP_FLAVOR == "CUSTOMER") {
-                    "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=00"
-                } else null
-            }
-            !eventType.isNullOrBlank() -> {
-                if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
-                    AppRoutes.TECHNICIAN_NOTIFICATIONS
-                } else {
-                    AppRoutes.CUSTOMER_NOTIFICATIONS
+                !orderId.isNullOrBlank() -> {
+                    if (appFlavor == "CUSTOMER") {
+                        "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=$status"
+                    } else null
                 }
+                !eventType.isNullOrBlank() -> {
+                    if (appFlavor == "TECHNICIAN") {
+                        AppRoutes.TECHNICIAN_NOTIFICATIONS
+                    } else {
+                        AppRoutes.CUSTOMER_NOTIFICATIONS
+                    }
+                }
+                else -> null
             }
-            else -> null
+        }
+
+        fun extractDeepLinkFromIntent(intent: Intent?, isLoggedIn: Boolean): String? {
+            if (!isLoggedIn || intent == null) return null
+
+            val dataUri = intent.data
+            val bookingId = intent.getStringExtra("bookingId")
+                ?: intent.getStringExtra("booking_id")
+                ?: dataUri?.getQueryParameter("bookingId")
+                ?: dataUri?.getQueryParameter("booking_id")
+
+            val orderId = intent.getStringExtra("orderId")
+                ?: intent.getStringExtra("order_id")
+                ?: dataUri?.getQueryParameter("orderId")
+                ?: dataUri?.getQueryParameter("order_id")
+                ?: dataUri?.getQueryParameter("vnp_TxnRef")
+
+            val eventType = intent.getStringExtra("eventType")
+                ?: intent.getStringExtra("event_type")
+                ?: dataUri?.getQueryParameter("eventType")
+                ?: dataUri?.getQueryParameter("event_type")
+
+            val status = dataUri?.getQueryParameter("status")
+                ?: dataUri?.getQueryParameter("vnp_ResponseCode")
+                ?: "00"
+
+            return resolveDeepLinkRoute(
+                bookingId = bookingId,
+                orderId = orderId,
+                eventType = eventType,
+                status = status,
+                isLoggedIn = isLoggedIn
+            )
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +32,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +50,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.core.notification.NotificationItemDto
+import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import kotlinx.coroutines.launch
 
 data class CustomerNotificationItem(
     val id: String,
@@ -56,10 +67,33 @@ data class CustomerNotificationItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationInboxScreen(
+    repository: NotificationRepository? = null,
     notifications: List<CustomerNotificationItem> = emptyList(),
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    val repoNotifications by repository?.notifications?.collectAsState() ?: remember { androidx.compose.runtime.mutableStateOf(emptyList<NotificationItemDto>()) }
+
+    LaunchedEffect(repository) {
+        repository?.fetchNotifications()
+    }
+
+    val displayList = if (repository != null) {
+        repoNotifications.map { dto ->
+            CustomerNotificationItem(
+                id = dto.id,
+                type = dto.eventType ?: "SYSTEM",
+                title = dto.title,
+                body = dto.body,
+                timeAgo = dto.createdAt.take(16).replace("T", " "),
+                isRead = dto.read
+            )
+        }
+    } else {
+        notifications
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -74,7 +108,7 @@ fun NotificationInboxScreen(
         },
         modifier = modifier
     ) { paddingValues ->
-        if (notifications.isEmpty()) {
+        if (displayList.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -95,7 +129,7 @@ fun NotificationInboxScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(notifications, key = { it.id }) { item ->
+                items(displayList, key = { it.id }) { item ->
                     Card(
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(
@@ -106,7 +140,15 @@ fun NotificationInboxScreen(
                             }
                         ),
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (!item.isRead && repository != null) {
+                                    coroutineScope.launch {
+                                        repository.markAsRead(item.id)
+                                    }
+                                }
+                            }
                     ) {
                         Row(
                             modifier = Modifier

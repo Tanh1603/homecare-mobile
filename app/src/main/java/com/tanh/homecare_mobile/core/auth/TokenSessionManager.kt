@@ -6,11 +6,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.firebase.messaging.FirebaseMessaging
 import com.tanh.homecare_mobile.core.notification.HomeCareFcmService
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -41,9 +43,11 @@ class TokenSessionManager(private val context: Context) {
     private var cachedRefreshToken: String? = null
 
     init {
-        runBlocking {
-            cachedAccessToken = context.dataStore.data.map { it[KEY_ACCESS_TOKEN] }.firstOrNull()
-            cachedRefreshToken = context.dataStore.data.map { it[KEY_REFRESH_TOKEN] }.firstOrNull()
+        CoroutineScope(Dispatchers.IO).launch {
+            context.dataStore.data.collectLatest { prefs ->
+                cachedAccessToken = prefs[KEY_ACCESS_TOKEN]
+                cachedRefreshToken = prefs[KEY_REFRESH_TOKEN]
+            }
         }
     }
 

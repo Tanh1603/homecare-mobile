@@ -53,7 +53,7 @@ class DefaultCommerceRepository(
                 sort = sort
             )
             if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()?.data ?: emptyList())
+                Result.success(response.body()?.data?.items ?: emptyList())
             } else {
                 Result.failure(Exception(response.errorBody()?.string() ?: "Failed to fetch products"))
             }
@@ -66,7 +66,7 @@ class DefaultCommerceRepository(
         return try {
             val response = apiService.getFeaturedServices()
             if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()?.data ?: emptyList())
+                Result.success(response.body()?.data?.items ?: emptyList())
             } else {
                 Result.failure(Exception("Failed to fetch featured services"))
             }

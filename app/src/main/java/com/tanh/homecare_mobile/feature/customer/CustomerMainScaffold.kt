@@ -1,6 +1,9 @@
 package com.tanh.homecare_mobile.feature.customer
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -16,6 +19,7 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -26,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,58 +55,70 @@ fun CustomerMainScaffold(
     onTabSelected: (CustomerTab) -> Unit,
     cartBadgeCount: Int = 0,
     notificationBadgeCount: Int = 0,
-    content: @Composable () -> Unit
+    content: @Composable (CustomerTab) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Scaffold(
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
-            ) {
-                CustomerTab.entries.forEach { tab ->
-                    val isSelected = currentTab == tab
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = { onTabSelected(tab) },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (tab == CustomerTab.HOME && cartBadgeCount > 0) {
-                                        Badge {
-                                            Text(
-                                                text = if (cartBadgeCount > 99) "99+" else cartBadgeCount.toString(),
-                                                fontSize = 9.sp
-                                            )
-                                        }
-                                    } else if (tab == CustomerTab.PROFILE && notificationBadgeCount > 0) {
-                                        Badge {
-                                            Text(
-                                                text = if (notificationBadgeCount > 99) "99+" else notificationBadgeCount.toString(),
-                                                fontSize = 9.sp
-                                            )
+            Column {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                )
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    CustomerTab.entries.forEach { tab ->
+                        val isSelected = currentTab == tab
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTabSelected(tab)
+                                }
+                            },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (tab == CustomerTab.HOME && cartBadgeCount > 0) {
+                                            Badge {
+                                                Text(
+                                                    text = if (cartBadgeCount > 99) "99+" else cartBadgeCount.toString(),
+                                                    fontSize = 9.sp
+                                                )
+                                            }
+                                        } else if (tab == CustomerTab.PROFILE && notificationBadgeCount > 0) {
+                                            Badge {
+                                                Text(
+                                                    text = if (notificationBadgeCount > 99) "99+" else notificationBadgeCount.toString(),
+                                                    fontSize = 9.sp
+                                                )
+                                            }
                                         }
                                     }
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.title
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.title
+                            },
+                            label = {
+                                Text(
+                                    text = tab.title,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
-                            }
-                        },
-                        label = {
-                            Text(
-                                text = tab.title,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = HcBrandPrimary,
+                                selectedTextColor = HcBrandPrimary,
+                                indicatorColor = HcBrandPrimary.copy(alpha = 0.12f)
                             )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = HcBrandPrimary,
-                            selectedTextColor = HcBrandPrimary,
-                            indicatorColor = HcBrandPrimary.copy(alpha = 0.12f)
                         )
-                    )
+                    }
                 }
             }
         }
@@ -110,7 +128,13 @@ fun CustomerMainScaffold(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            content()
+            Crossfade(
+                targetState = currentTab,
+                animationSpec = tween(durationMillis = 180),
+                label = "CustomerTabCrossfade"
+            ) { tab ->
+                content(tab)
+            }
         }
     }
 }

@@ -89,6 +89,19 @@ class CommerceCheckoutViewModelTest {
         assertTrue(viewModel.uiState.value is CheckoutUiState.PaymentSuccess)
     }
 
+    @Test
+    fun handlePaymentFailureKeepsCartAndEmitsPaymentFailed() = runTest {
+        cartManager.addProduct(sampleProduct, 2)
+        assertEquals(1, cartManager.items.value.size)
+
+        viewModel.handlePaymentResult(isSuccess = false, orderId = "ord-123", responseCode = "24")
+
+        assertEquals(1, cartManager.items.value.size)
+        val state = viewModel.uiState.value as CheckoutUiState.PaymentFailed
+        assertEquals("ord-123", state.orderId)
+        assertEquals("24", state.responseCode)
+    }
+
     private class FakeCommerceRepository : CommerceRepository {
         override suspend fun getProducts(
             query: String?, category: String?, minPrice: Long?, maxPrice: Long?,

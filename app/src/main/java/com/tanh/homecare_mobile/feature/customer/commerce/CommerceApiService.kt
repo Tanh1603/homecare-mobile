@@ -21,7 +21,7 @@ interface CommerceApiService {
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 20,
         @Query("sort") sort: String? = null
-    ): Response<ApiEnvelope<List<ProductDto>>>
+    ): Response<ApiEnvelope<PageResponse<ProductDto>>>
 
     @GET("products/{productId}")
     suspend fun getProductDetail(
@@ -32,7 +32,7 @@ interface CommerceApiService {
     suspend fun getFeaturedServices(
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 6
-    ): Response<ApiEnvelope<List<ServiceOfferingItemDto>>>
+    ): Response<ApiEnvelope<PageResponse<ServiceOfferingItemDto>>>
 
     @POST("orders")
     suspend fun createOrder(

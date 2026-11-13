@@ -13,6 +13,7 @@ sealed interface CheckoutUiState {
     data class OrderCreated(val order: OrderResponse) : CheckoutUiState
     data class LaunchingPayment(val orderId: String, val paymentUrl: String) : CheckoutUiState
     data class PaymentSuccess(val orderId: String) : CheckoutUiState
+    data class PaymentFailed(val orderId: String, val responseCode: String) : CheckoutUiState
     data class Error(val message: String) : CheckoutUiState
 }
 
@@ -77,10 +78,12 @@ class CommerceCheckoutViewModel(
         }
     }
 
-    fun handlePaymentResult(isSuccess: Boolean, orderId: String?) {
+    fun handlePaymentResult(isSuccess: Boolean, orderId: String?, responseCode: String = "00") {
         if (isSuccess && !orderId.isNullOrBlank()) {
             cartManager.clearCart()
             _uiState.value = CheckoutUiState.PaymentSuccess(orderId)
+        } else if (!isSuccess && !orderId.isNullOrBlank()) {
+            _uiState.value = CheckoutUiState.PaymentFailed(orderId, responseCode)
         } else {
             _uiState.value = CheckoutUiState.Error("Thanh toán chưa hoàn tất hoặc đã bị hủy")
         }

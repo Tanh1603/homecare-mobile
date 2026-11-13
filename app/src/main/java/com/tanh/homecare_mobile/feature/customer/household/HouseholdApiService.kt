@@ -44,7 +44,7 @@ interface HouseholdApiService {
         @Path("deviceId") deviceId: String
     ): Response<ApiEnvelope<List<WarrantyDto>>>
 
-    @GET("devices/{deviceId}/care-records")
+    @GET("devices/{deviceId}/care-history")
     suspend fun getDeviceCareRecords(
         @Path("deviceId") deviceId: String
     ): Response<ApiEnvelope<List<CareRecordDto>>>
