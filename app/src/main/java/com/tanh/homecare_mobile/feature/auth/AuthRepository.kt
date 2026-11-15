@@ -8,8 +8,17 @@ import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+@Serializable
+data class UserProfileData(
+    val id: String,
+    val email: String,
+    val fullName: String,
+    val phoneNumber: String? = null
+)
 
 sealed class AuthResult<out T> {
     data class Success<out T>(val data: T) : AuthResult<T>()

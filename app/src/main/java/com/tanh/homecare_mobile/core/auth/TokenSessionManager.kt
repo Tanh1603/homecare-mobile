@@ -74,6 +74,15 @@ class TokenSessionManager(private val context: Context) {
     }
 
     suspend fun clearSession() {
+        if (!cachedAccessToken.isNullOrBlank()) {
+            try {
+                withTimeoutOrNull(2000L) {
+                    com.tanh.homecare_mobile.core.notification.NotificationDeviceManager.unregisterDevice(context)
+                }
+            } catch (_: Exception) {
+                // Best-effort device unregister before clearing token
+            }
+        }
         cachedAccessToken = null
         cachedRefreshToken = null
         try {

@@ -5,6 +5,7 @@ import com.tanh.homecare_mobile.core.network.PageResponse
 import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -43,6 +44,11 @@ interface NotificationApiService {
     suspend fun registerDevice(
         @Body request: RegisterDeviceRequest
     ): Response<ApiEnvelope<DeviceRegistrationResponse>>
+
+    @DELETE("notification-devices/{deviceId}")
+    suspend fun unregisterDevice(
+        @Path("deviceId") deviceId: String
+    ): Response<ApiEnvelope<Unit>>
 
     @GET("notifications")
     suspend fun listNotifications(

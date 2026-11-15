@@ -34,12 +34,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -146,7 +148,7 @@ fun ApplianceDetailScreen(
                     }
                 }
 
-                TabRow(selectedTabIndex = selectedTabIndex) {
+                PrimaryTabRow(selectedTabIndex = selectedTabIndex) {
                     Tab(
                         selected = selectedTabIndex == 0,
                         onClick = { selectedTabIndex = 0 },
@@ -182,6 +184,9 @@ fun ApplianceDetailScreen(
                     )
                     3 -> ApplianceMaintenanceTab(
                         schedules = schedules,
+                        onCompleteSchedule = { scheduleId ->
+                            viewModel.completeMaintenanceSchedule(device.id, scheduleId)
+                        },
                         onBookMaintenanceClick = { onBookMaintenanceClick(device.id) }
                     )
                 }
@@ -421,6 +426,7 @@ private fun ApplianceCareRecordsTab(
 @Composable
 private fun ApplianceMaintenanceTab(
     schedules: List<MaintenanceScheduleDto>,
+    onCompleteSchedule: (scheduleId: String) -> Unit,
     onBookMaintenanceClick: () -> Unit
 ) {
     LazyColumn(
@@ -429,6 +435,53 @@ private fun ApplianceMaintenanceTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (schedules.isNotEmpty()) {
+            item {
+                Text("Lịch bảo dưỡng định kỳ (${schedules.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            items(schedules, key = { it.id }) { ms ->
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = ms.title,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            HcStatusBadge(status = ms.status)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Chu kỳ: ${ms.cadenceMonths ?: 6} tháng • Hạn bảo dưỡng: ${ms.dueOn ?: "---"}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (ms.status != "COMPLETED") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = { onCompleteSchedule(ms.id) }) {
+                                    Text("Đánh dấu hoàn tất", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),

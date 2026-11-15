@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.service_booking
 
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
+import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -18,10 +19,28 @@ interface BookingApiService {
         @Query("size") size: Int = 50
     ): Response<ApiEnvelope<PageResponse<ServiceOfferingDto>>>
 
+    @GET("services/{serviceId}")
+    suspend fun getService(
+        @Path("serviceId") serviceId: String
+    ): Response<ApiEnvelope<ServiceOfferingDto>>
+
+    @GET("providers")
+    suspend fun listProviders(
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<ProviderDto>>>
+
     @GET("providers/{providerId}")
     suspend fun getProvider(
         @Path("providerId") providerId: String
     ): Response<ApiEnvelope<ProviderDto>>
+
+    @GET("technicians")
+    suspend fun listTechnicians(
+        @Query("providerId") providerId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<TechnicianProfileDto>>>
 
     @POST("bookings")
     suspend fun createBooking(
@@ -38,5 +57,11 @@ interface BookingApiService {
     @GET("bookings/{bookingId}")
     suspend fun getBooking(
         @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/cancel")
+    suspend fun cancelBooking(
+        @Path("bookingId") bookingId: String,
+        @Body request: CancelBookingRequest = CancelBookingRequest()
     ): Response<ApiEnvelope<BookingDto>>
 }

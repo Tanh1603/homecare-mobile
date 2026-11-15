@@ -160,4 +160,18 @@ class HouseholdViewModel(
             }
         }
     }
+
+    fun completeMaintenanceSchedule(deviceId: String, scheduleId: String) {
+        viewModelScope.launch {
+            repository.updateMaintenanceSchedule(
+                deviceId = deviceId,
+                scheduleId = scheduleId,
+                request = UpdateMaintenanceScheduleRequest(status = "COMPLETED")
+            ).onSuccess {
+                loadDeviceDetail(deviceId)
+            }.onFailure { err ->
+                _uiState.update { it.copy(errorMessage = err.message) }
+            }
+        }
+    }
 }

@@ -27,7 +27,6 @@ import com.tanh.homecare_mobile.feature.technician.ScheduleWindowDto
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -39,9 +38,9 @@ fun TechScheduleEditorSheet(
     onDismiss: () -> Unit,
     onSave: (window: ScheduleWindowDto) -> Unit
 ) {
-    var startAt by remember { mutableStateOf(initialWindow?.startAt ?: "08:00") }
-    var endAt by remember { mutableStateOf(initialWindow?.endAt ?: "12:00") }
-    var note by remember { mutableStateOf(initialWindow?.note ?: "") }
+    var startsAt by remember(initialWindow) { mutableStateOf(initialWindow?.startsAt ?: "08:00") }
+    var endsAt by remember(initialWindow) { mutableStateOf(initialWindow?.endsAt ?: "12:00") }
+    var note by remember(initialWindow) { mutableStateOf(initialWindow?.note ?: "") }
 
     val presets = listOf(
         Triple("Ca sáng", "08:00", "12:00"),
@@ -71,7 +70,7 @@ fun TechScheduleEditorSheet(
             Text(
                 text = "Hệ thống AI Auto-Dispatch sẽ chỉ phân bổ đơn hàng trong các khung giờ bạn đã đăng ký.",
                 style = MaterialTheme.typography.bodySmall,
-                color = HcLightTextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(HcSpacing.md))
@@ -88,12 +87,12 @@ fun TechScheduleEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 presets.forEach { (name, start, end) ->
-                    val isSelected = startAt == start && endAt == end
+                    val isSelected = startsAt == start && endsAt == end
                     FilterChip(
                         selected = isSelected,
                         onClick = {
-                            startAt = start
-                            endAt = end
+                            startsAt = start
+                            endsAt = end
                             note = "$name (Sẵn sàng tiếp nhận)"
                         },
                         label = { Text(name) },
@@ -112,16 +111,16 @@ fun TechScheduleEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(HcSpacing.md)
             ) {
                 HcTextField(
-                    value = startAt,
-                    onValueChange = { startAt = it },
+                    value = startsAt,
+                    onValueChange = { startsAt = it },
                     label = "Giờ bắt đầu",
                     placeholder = "08:00",
                     modifier = Modifier.weight(1f)
                 )
 
                 HcTextField(
-                    value = endAt,
-                    onValueChange = { endAt = it },
+                    value = endsAt,
+                    onValueChange = { endsAt = it },
                     label = "Giờ kết thúc",
                     placeholder = "12:00",
                     modifier = Modifier.weight(1f)
@@ -143,11 +142,11 @@ fun TechScheduleEditorSheet(
             HcPrimaryButton(
                 text = "Lưu ca trực",
                 onClick = {
-                    val updated = (initialWindow ?: ScheduleWindowDto(startAt = startAt, endAt = endAt)).copy(
-                        startAt = startAt,
-                        endAt = endAt,
+                    val updated = (initialWindow ?: ScheduleWindowDto(startsAt = startsAt, endsAt = endsAt)).copy(
+                        startsAt = startsAt,
+                        endsAt = endsAt,
                         note = note,
-                        status = "AVAILABLE"
+                        status = initialWindow?.status ?: "AVAILABLE"
                     )
                     onSave(updated)
                 },

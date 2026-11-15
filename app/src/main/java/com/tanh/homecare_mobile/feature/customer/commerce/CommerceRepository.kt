@@ -25,6 +25,9 @@ interface CommerceRepository {
     suspend fun createPaymentAttempt(orderId: String, returnUrl: String = "homecare://payment-result"): Result<PaymentAttemptResponse>
 
     suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String): Result<OrderReturnResponse>
+
+    suspend fun listOrderReturns(orderId: String): Result<List<OrderReturnResponse>> =
+        Result.success(emptyList())
 }
 
 class DefaultCommerceRepository(
@@ -163,6 +166,19 @@ class DefaultCommerceRepository(
                 Result.success(response.body()!!.data!!)
             } else {
                 Result.failure(Exception(response.errorBody()?.string() ?: "Failed to create return request"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun listOrderReturns(orderId: String): Result<List<OrderReturnResponse>> {
+        return try {
+            val response = apiService.listOrderReturns(orderId)
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                Result.success(emptyList())
             }
         } catch (e: Exception) {
             Result.failure(e)

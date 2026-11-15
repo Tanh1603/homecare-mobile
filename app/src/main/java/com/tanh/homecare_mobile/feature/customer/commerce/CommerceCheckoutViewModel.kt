@@ -48,34 +48,43 @@ class CommerceCheckoutViewModel(
             orderRes.fold(
                 onSuccess = { order ->
                     _uiState.value = CheckoutUiState.OrderCreated(order)
-                    // Tự động tạo payment attempt với returnUrl VNPAY
-                    val paymentRes = repository.createPaymentAttempt(
-                        orderId = order.id,
-                        returnUrl = "homecare://payment-result"
-                    )
-                    paymentRes.fold(
-                        onSuccess = { attempt ->
-                            if (!attempt.paymentUrl.isNullOrBlank()) {
-                                _uiState.value = CheckoutUiState.LaunchingPayment(
-                                    orderId = order.id,
-                                    paymentUrl = attempt.paymentUrl
-                                )
-                            } else {
-                                // Nếu không có URL thanh toán (ví dụ COD hoặc 0đ)
-                                cartManager.clearCart()
-                                _uiState.value = CheckoutUiState.PaymentSuccess(order.id)
-                            }
-                        },
-                        onFailure = { error ->
-                            _uiState.value = CheckoutUiState.Error("Tạo thanh toán thất bại: ${error.message}")
-                        }
-                    )
+                    launchPaymentForOrder(order.id, clearCartOnZero = true)
                 },
                 onFailure = { error ->
                     _uiState.value = CheckoutUiState.Error("Tạo đơn hàng thất bại: ${error.message}")
                 }
             )
         }
+    }
+
+    fun payExistingOrder(orderId: String) {
+        _uiState.value = CheckoutUiState.CreatingOrder
+        viewModelScope.launch {
+            launchPaymentForOrder(orderId, clearCartOnZero = false)
+        }
+    }
+
+    private suspend fun launchPaymentForOrder(orderId: String, clearCartOnZero: Boolean) {
+        val paymentRes = repository.createPaymentAttempt(
+            orderId = orderId,
+            returnUrl = "homecare://payment-result"
+        )
+        paymentRes.fold(
+            onSuccess = { attempt ->
+                if (!attempt.paymentUrl.isNullOrBlank()) {
+                    _uiState.value = CheckoutUiState.LaunchingPayment(
+                        orderId = orderId,
+                        paymentUrl = attempt.paymentUrl
+                    )
+                } else {
+                    if (clearCartOnZero) cartManager.clearCart()
+                    _uiState.value = CheckoutUiState.PaymentSuccess(orderId)
+                }
+            },
+            onFailure = { error ->
+                _uiState.value = CheckoutUiState.Error("Tạo thanh toán thất bại: ${error.message}")
+            }
+        )
     }
 
     fun handlePaymentResult(isSuccess: Boolean, orderId: String?, responseCode: String = "00") {

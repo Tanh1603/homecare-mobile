@@ -62,7 +62,6 @@ import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import kotlinx.coroutines.delay
@@ -90,7 +89,7 @@ fun TechJobDashboardScreen(
                     Text(
                         "Chọn lý do để hệ thống AI điều phối ngay cho kỹ thuật viên khác:",
                         style = MaterialTheme.typography.bodySmall,
-                        color = HcLightTextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     reasons.forEach { reason ->
                         Card(
@@ -230,7 +229,7 @@ fun TechJobDashboardScreen(
                             Text(
                                 text = "Hiện tại bạn đã xử lý xong các đơn được giao",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = HcLightTextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -563,7 +562,7 @@ private fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
                     text = "#${job.id.takeLast(6).uppercase()}",
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = HcLightTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -677,7 +676,7 @@ private fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () ->
                     text = "#${job.id.takeLast(6).uppercase()}",
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
-                    color = HcLightTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -714,14 +713,14 @@ private fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () ->
                 Icon(
                     imageVector = Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = HcLightTextSecondary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = job.address,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = HcLightTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

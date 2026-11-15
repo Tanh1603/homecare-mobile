@@ -7,15 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -45,7 +45,7 @@ enum class CustomerTab(
     HOME("Trang chủ", Icons.Filled.Storefront, Icons.Outlined.Storefront),
     DEVICES("Thiết bị", Icons.Filled.Devices, Icons.Outlined.Devices),
     SERVICES("Dịch vụ", Icons.Filled.Handyman, Icons.Outlined.Handyman),
-    ACTIVITY("Hoạt động", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong),
+    ACTIVITY("Hoạt động", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
     PROFILE("Tài khoản", Icons.Filled.Person, Icons.Outlined.Person)
 }
 

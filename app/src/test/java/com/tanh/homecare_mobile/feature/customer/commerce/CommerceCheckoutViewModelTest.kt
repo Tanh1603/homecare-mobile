@@ -102,6 +102,15 @@ class CommerceCheckoutViewModelTest {
         assertEquals("24", state.responseCode)
     }
 
+    @Test
+    fun payExistingOrderLaunchesPaymentWithoutCreatingNewOrder() = runTest {
+        viewModel.payExistingOrder("ord-existing-99")
+        advanceUntilIdle()
+        val state = viewModel.uiState.value as CheckoutUiState.LaunchingPayment
+        assertEquals("ord-existing-99", state.orderId)
+        assertTrue(state.paymentUrl.contains("vnpayment"))
+    }
+
     private class FakeCommerceRepository : CommerceRepository {
         override suspend fun getProducts(
             query: String?, category: String?, minPrice: Long?, maxPrice: Long?,

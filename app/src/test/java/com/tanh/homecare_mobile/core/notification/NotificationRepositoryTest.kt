@@ -20,6 +20,10 @@ class NotificationRepositoryTest {
             return Response.success(ApiEnvelope(success = true, code = 200, message = "OK", data = null))
         }
 
+        override suspend fun unregisterDevice(deviceId: String): Response<ApiEnvelope<Unit>> {
+            return Response.success(ApiEnvelope(success = true, code = 200, message = "Deleted", data = Unit))
+        }
+
         override suspend fun listNotifications(page: Int, size: Int): Response<ApiEnvelope<PageResponse<NotificationItemDto>>> {
             return if (shouldSucceed) {
                 Response.success(

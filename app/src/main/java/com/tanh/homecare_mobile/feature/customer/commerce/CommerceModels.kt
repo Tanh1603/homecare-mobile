@@ -30,13 +30,11 @@ data class ProductDto(
     val hasWarranty: Boolean get() = warrantyMonths > 0
     val isReturnable: Boolean get() = returnWindowDays > 0
 
+    val resolvedUnitPrice: Long
+        get() = unitPrice?.toLong() ?: (price.amount.toLongOrNull() ?: 0L)
+
     val formattedPrice: String
-        get() = try {
-            val num = price.amount.toLong()
-            String.format(java.util.Locale.GERMANY, "%,d ₫", num)
-        } catch (e: Exception) {
-            "${price.amount} ₫"
-        }
+        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", resolvedUnitPrice)
 }
 
 @Serializable
@@ -105,8 +103,8 @@ data class OrderResponse(
     val merchantId: String? = null,
     val shippingAddress: String,
     val totalAmount: Long,
-    val status: String, // PENDING_PAYMENT, PAID, CONFIRMED, CANCELLED, REFUNDED
-    val paymentStatus: String, // UNPAID, AUTHORIZED, PAID, FAILED
+    val status: String, // AWAITING_PAYMENT, CONFIRMED, PAYMENT_FAILED, DELIVERED
+    val paymentStatus: String, // UNPAID, PAID, FAILED
     val lines: List<OrderLineResponse> = emptyList(),
     val paymentAttempts: List<PaymentAttemptResponse> = emptyList()
 ) {
@@ -114,10 +112,11 @@ data class OrderResponse(
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", totalAmount)
 
     val isPendingPayment: Boolean
-        get() = status == "PENDING_PAYMENT" || paymentStatus == "UNPAID"
+        get() = status == "AWAITING_PAYMENT" || status == "PENDING_PAYMENT" ||
+            (paymentStatus == "UNPAID" && status != "CANCELLED")
 
     val isPaid: Boolean
-        get() = paymentStatus == "PAID"
+        get() = paymentStatus == "PAID" || status == "CONFIRMED" || status == "DELIVERED"
 }
 
 @Serializable

@@ -62,4 +62,19 @@ class CustomerActivityViewModel(
             )
         }
     }
+
+    fun cancelBooking(bookingId: String, reason: String? = "Khách hàng chủ động hủy lịch") {
+        viewModelScope.launch {
+            val res = bookingRepository.cancelBooking(bookingId, reason)
+            res.fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated) }
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
 }

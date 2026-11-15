@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,7 +79,7 @@ fun TechJobTimelineScreen(
                 Text(
                     text = "Chưa có sự kiện nào được ghi nhận.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = HcLightTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         } else {
@@ -150,7 +149,7 @@ fun TechJobTimelineScreen(
                                         Text(
                                             text = item.occurredAt.take(16).replace("T", " "),
                                             fontSize = 11.sp,
-                                            color = HcLightTextSecondary
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -168,7 +167,7 @@ fun TechJobTimelineScreen(
                                     Text(
                                         text = "Người thực hiện: ${item.actorId}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = HcLightTextSecondary
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }

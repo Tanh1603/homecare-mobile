@@ -92,6 +92,7 @@ class HomeCareFcmService : FirebaseMessagingService() {
                 val api = HomeCareApiClient.createService<NotificationApiService>()
                 val response = api.registerDevice(RegisterDeviceRequest("ANDROID", token))
                 if (response.isSuccessful) {
+                    response.body()?.data?.id?.let { saveRegisteredDeviceId(applicationContext, it) }
                     Log.i(TAG, "FCM token registered with backend successfully")
                 } else {
                     Log.w(TAG, "Backend token registration returned ${response.code()}")
@@ -107,6 +108,7 @@ class HomeCareFcmService : FirebaseMessagingService() {
         const val CHANNEL_ID = "homecare_notifications"
         private const val PREFS_NAME = "homecare_fcm_prefs"
         private const val KEY_FCM_TOKEN = "fcm_token"
+        private const val KEY_DEVICE_ID = "registered_device_id"
 
         fun createNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -137,6 +139,21 @@ class HomeCareFcmService : FirebaseMessagingService() {
         fun clearCachedToken(context: Context) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().remove(KEY_FCM_TOKEN).apply()
+        }
+
+        fun getRegisteredDeviceId(context: Context): String? {
+            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_DEVICE_ID, null)
+        }
+
+        fun saveRegisteredDeviceId(context: Context, deviceId: String) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_DEVICE_ID, deviceId).apply()
+        }
+
+        fun clearRegisteredDeviceId(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_DEVICE_ID).apply()
         }
     }
 }

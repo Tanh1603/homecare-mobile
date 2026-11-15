@@ -30,9 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +48,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
+import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +63,7 @@ fun ProviderDetailScreen(
 ) {
     var provider by remember { mutableStateOf<ProviderDto?>(null) }
     var services by remember { mutableStateOf<List<ServiceOfferingDto>>(emptyList()) }
+    var reviews by remember { mutableStateOf<List<ReviewDto>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(providerId) {
@@ -66,6 +72,13 @@ fun ProviderDetailScreen(
         val srvRes = repository.listServices()
         provider = prvRes.getOrNull()
         services = srvRes.getOrDefault(emptyList()).filter { it.providerId == providerId }
+        try {
+            val reviewApi = HomeCareApiClient.createService<ReviewApiService>()
+            val revRes = reviewApi.listProviderReviews(providerId)
+            if (revRes.isSuccessful) {
+                reviews = revRes.body()?.data?.items ?: emptyList()
+            }
+        } catch (_: Exception) {}
         isLoading = false
     }
 
@@ -184,6 +197,61 @@ fun ProviderDetailScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Đặt thợ", fontSize = 12.sp)
                                 }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = if (reviews.isEmpty()) "Đánh giá từ khách hàng" else "Đánh giá từ khách hàng (${reviews.size})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                }
+
+                if (reviews.isEmpty()) {
+                    item {
+                        Text(
+                            text = "Chưa có đánh giá nào cho đơn vị này.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    items(reviews, key = { it.id }) { rev ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        repeat(rev.rating.coerceIn(1, 5)) {
+                                            Icon(
+                                                imageVector = Icons.Default.Star,
+                                                contentDescription = null,
+                                                tint = HcStarGold,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = rev.createdAt?.take(10) ?: "",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = rev.comment.ifBlank { "Đánh giá ${rev.rating}/5 sao" },
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                     }

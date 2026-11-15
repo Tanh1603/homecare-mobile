@@ -101,8 +101,77 @@ data class MaintenanceScheduleDto(
     val title: String,
     val cadenceMonths: Int? = 6,
     val dueOn: String? = null,
-    val status: String = "PENDING" // PENDING, OVERDUE, COMPLETED
+    val status: String = "SCHEDULED" // SCHEDULED, COMPLETED, OVERDUE
 ) {
     val isOverdue: Boolean
         get() = status == "OVERDUE"
 }
+
+@Serializable
+data class UpdateHouseholdRequest(
+    val name: String? = null,
+    val address: String? = null,
+    val timezone: String? = null
+)
+
+@Serializable
+data class UpdateDeviceRequest(
+    val name: String? = null,
+    val deviceType: String? = null,
+    val brand: String? = null,
+    val model: String? = null,
+    val serialNumber: String? = null,
+    val purchaseDate: String? = null,
+    val status: String? = null
+)
+
+@Serializable
+data class CreateWarrantyRequest(
+    val providerName: String,
+    val startsOn: String,
+    val endsOn: String,
+    val notes: String? = null,
+    val documentUrl: String? = null
+)
+
+@Serializable
+data class UpdateWarrantyRequest(
+    val providerName: String? = null,
+    val startsOn: String? = null,
+    val endsOn: String? = null,
+    val notes: String? = null,
+    val documentUrl: String? = null,
+    val status: String? = null
+)
+
+@Serializable
+data class CreateMaintenanceScheduleRequest(
+    val title: String,
+    val cadenceMonths: Int? = 6,
+    val dueOn: String
+)
+
+@Serializable
+data class UpdateMaintenanceScheduleRequest(
+    val title: String? = null,
+    val cadenceMonths: Int? = null,
+    val dueOn: String? = null,
+    val status: String? = null
+)
+
+@Serializable
+data class CreateCareRecordRequest(
+    val kind: String = "MAINTENANCE",
+    val occurredAt: String? = null,
+    val title: String,
+    val notes: String? = null,
+    val bookingId: String? = null
+)
+
+@Serializable
+data class UpdateCareRecordRequest(
+    val kind: String? = null,
+    val occurredAt: String? = null,
+    val title: String? = null,
+    val notes: String? = null
+)

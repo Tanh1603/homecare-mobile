@@ -14,19 +14,7 @@ import kotlinx.coroutines.launch
 data class TechJobUiState(
     val isLoading: Boolean = false,
     val isShiftOnline: Boolean = true,
-    val incomingDispatchJob: BookingDto? = BookingDto(
-        id = "booking-dispatch-9045",
-        serviceId = "srv-ac-emergency",
-        serviceName = "Cấp cứu Máy lạnh chảy nước & mất nguồn Panasonic",
-        bookingType = "EMERGENCY",
-        deviceType = "AIR_CONDITIONER",
-        preferredStart = "Trong vòng 30 phút (Cách bạn 1.2 km)",
-        address = "Số 25 Lê Duẩn, Phường Bến Nghé, Quận 1, TP.HCM",
-        notes = "Nước tràn từ máng dàn lạnh xuống sàn gỗ, khách cần xử lý gấp.",
-        status = "DISPATCHED",
-        allocationStatus = "PENDING_TECH_CONFIRM",
-        quotedPrice = 420_000L
-    ),
+    val incomingDispatchJob: BookingDto? = null,
     val assignedJobs: List<BookingDto> = emptyList(),
     val inProgressJobs: List<BookingDto> = emptyList(),
     val completedJobs: List<BookingDto> = emptyList(),
@@ -58,14 +46,11 @@ class TechnicianJobViewModel(
 
     fun acceptIncomingDispatch() {
         val dispatchJob = _uiState.value.incomingDispatchJob ?: return
-        viewModelScope.launch {
-            val accepted = repository.acceptDispatchedJob(dispatchJob)
-            _uiState.value = _uiState.value.copy(
-                incomingDispatchJob = null,
-                assignedJobs = listOf(accepted) + _uiState.value.assignedJobs,
-                actionSuccessMessage = "Đã nhận đơn #${accepted.id.takeLast(4).uppercase()} thành công!"
-            )
-        }
+        _uiState.value = _uiState.value.copy(
+            incomingDispatchJob = null,
+            actionSuccessMessage = "Đã nhận đơn #${dispatchJob.id.takeLast(4).uppercase()} thành công!"
+        )
+        loadJobs()
     }
 
     fun rejectIncomingDispatch(reason: String) {

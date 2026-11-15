@@ -48,22 +48,26 @@ object HcStatusBadgeColors {
     fun forStatus(status: String): StatusColor = when (status.uppercase()) {
         "COMPLETED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Hoàn tất")
         "PAID" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã thanh toán")
-        "FULFILLED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã giao hàng")
+        "DELIVERED", "FULFILLED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã giao hàng")
         "ACTIVE" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Hoạt động")
+        "AVAILABLE" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Sẵn sàng")
 
-        "REQUESTED" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ xác nhận")
-        "PAYMENT_PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ thanh toán")
-        "ASSIGNMENT_PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang điều phối")
+        "REQUESTED", "PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang tìm thợ")
+        "AWAITING_PAYMENT", "PAYMENT_PENDING", "UNPAID" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ thanh toán")
+        "ALLOCATION_PENDING", "ASSIGNMENT_PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang điều phối")
         "LOW_STOCK" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Sắp hết hàng")
 
-        "REJECTED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Đã từ chối")
-        "CANCELLED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Đã hủy")
+        "REJECTED", "ALLOCATION_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Chưa có thợ")
+        "PAYMENT_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Thanh toán lỗi")
+        "CANCELLED", "VOID" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Đã hủy")
         "SUSPENDED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Tạm ngưng")
         "OUT_OF_STOCK" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Hết hàng")
-        "OVERDUE" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Quá hạn")
+        "OVERDUE", "EXPIRED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Quá hạn")
 
         "CONFIRMED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã xác nhận")
         "ASSIGNED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã phân công KTV")
+        "ALLOCATED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã gán đơn")
+        "SCHEDULED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã lên lịch")
         "IN_PROGRESS" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đang thực hiện")
         "STARTED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã bắt đầu")
 

@@ -85,6 +85,11 @@ data class BookingHistoryDto(
 )
 
 @Serializable
+data class CancelBookingRequest(
+    val reason: String? = "Khách hàng chủ động hủy lịch"
+)
+
+@Serializable
 data class BookingDto(
     val id: String,
     val requesterProfileId: String? = null,
@@ -102,9 +107,10 @@ data class BookingDto(
     val preferredEnd: String? = null,
     val address: String,
     val notes: String? = null,
-    val status: String, // PENDING, CONFIRMED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
-    val allocationStatus: String? = null, // UNALLOCATED, ALLOCATED, REJECTED
+    val status: String, // REQUESTED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
+    val allocationStatus: String? = null, // ALLOCATION_PENDING, ALLOCATED, ALLOCATION_FAILED
     val quotedPrice: Long = 0L,
+    val version: Long? = null,
     val createdAt: String? = null,
     val history: List<BookingHistoryDto> = emptyList(),
     val workUpdates: List<WorkUpdateDto> = emptyList()
@@ -118,7 +124,7 @@ data class BookingDto(
 
     val statusVi: String
         get() = when (status) {
-            "PENDING" -> "Đang tìm thợ kỹ thuật..."
+            "REQUESTED", "PENDING" -> "Đang tìm thợ kỹ thuật..."
             "CONFIRMED" -> "Đã xác nhận đặt lịch"
             "ASSIGNED" -> "Đã phân công thợ kỹ thuật"
             "IN_PROGRESS" -> "Đang thực hiện công việc"

@@ -32,18 +32,20 @@ interface TechnicianApiService {
     suspend fun createWorkUpdate(
         @Path("bookingId") bookingId: String,
         @Header("Idempotency-Key") idempotencyKey: String,
-        @Body request: TechWorkUpdateRequest
+        @Body request: TechWorkUpdateRequest,
+        @Header("If-Match") ifMatch: String? = null
     ): Response<ApiEnvelope<BookingDto>>
-
-    @GET("bookings/{bookingId}/history")
-    suspend fun getBookingHistory(
-        @Path("bookingId") bookingId: String
-    ): Response<ApiEnvelope<List<BookingHistoryDto>>>
 
     @GET("technicians/{technicianId}/schedules")
     suspend fun listSchedules(
         @Path("technicianId") technicianId: String
     ): Response<ApiEnvelope<List<ScheduleWindowDto>>>
+
+    @POST("technicians/{technicianId}/schedules")
+    suspend fun createScheduleWindow(
+        @Path("technicianId") technicianId: String,
+        @Body request: CreateScheduleWindowRequest
+    ): Response<ApiEnvelope<ScheduleWindowDto>>
 
     @PATCH("technicians/{technicianId}/schedules/{windowId}")
     suspend fun updateScheduleWindow(
@@ -52,6 +54,13 @@ interface TechnicianApiService {
         @Header("If-Match") ifMatch: String?,
         @Body request: ScheduleWindowDto
     ): Response<ApiEnvelope<ScheduleWindowDto>>
+
+    @GET("technicians")
+    suspend fun listTechnicians(
+        @Query("providerId") providerId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 100
+    ): Response<ApiEnvelope<PageResponse<TechnicianProfileDto>>>
 
     @GET("technicians/{technicianId}")
     suspend fun getTechnicianProfile(

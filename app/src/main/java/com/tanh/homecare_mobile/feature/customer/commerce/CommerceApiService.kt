@@ -62,4 +62,9 @@ interface CommerceApiService {
         @Path("lineId") lineId: String,
         @Body request: CreateOrderReturnRequest
     ): Response<ApiEnvelope<OrderReturnResponse>>
+
+    @GET("orders/{orderId}/returns")
+    suspend fun listOrderReturns(
+        @Path("orderId") orderId: String
+    ): Response<ApiEnvelope<List<OrderReturnResponse>>>
 }

@@ -394,7 +394,7 @@ fun AppNavGraph(
                                 navController.navigate("${AppRoutes.CUSTOMER_ORDER_RETURN}/$orderId/$lineId")
                             },
                             onNavigateToPayOrder = { orderId ->
-                                checkoutViewModel.checkout("Địa chỉ khách hàng")
+                                checkoutViewModel.payExistingOrder(orderId)
                             }
                         )
                     }
@@ -717,6 +717,7 @@ fun AppNavGraph(
                         }
                     )
                     3 -> TechProfileScreen(
+                        repository = TechnicianDependencies.technicianRepository,
                         onLogout = {
                             coroutineScope.launch { tokenSessionManager.clearSession() }
                             navController.navigate(AppRoutes.LOGIN) {

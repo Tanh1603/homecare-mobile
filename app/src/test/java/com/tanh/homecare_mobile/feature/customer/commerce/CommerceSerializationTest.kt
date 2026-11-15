@@ -81,4 +81,22 @@ class CommerceSerializationTest {
         assertEquals(1, envelope.data?.items?.size)
         assertEquals("s-1", envelope.data?.items?.first()?.id)
     }
+
+    @Test
+    fun testBackendProductResponseUsesUnitPriceWhenPriceObjectOmitted() {
+        val jsonPayload = """
+            {
+                "id": "p-2",
+                "merchantId": "m-1",
+                "name": "Van khóa nước",
+                "category": "PLUMBING",
+                "unitPrice": 250000.0,
+                "availableQty": 10,
+                "status": "ACTIVE"
+            }
+        """.trimIndent()
+        val dto = json.decodeFromString<ProductDto>(jsonPayload)
+        assertEquals(250000L, dto.resolvedUnitPrice)
+        assertEquals("250.000 ₫", dto.formattedPrice)
+    }
 }

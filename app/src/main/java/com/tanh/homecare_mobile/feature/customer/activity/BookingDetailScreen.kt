@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -46,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +64,7 @@ fun BookingDetailScreen(
     onNavigateToReview: (bookingId: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
     LaunchedEffect(bookingId) {
@@ -168,7 +174,13 @@ fun BookingDetailScreen(
                                 )
                             }
                             if (booking.assignedTechnicianName != null) {
-                                IconButton(onClick = {}) {
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:19008821")))
+                                        }
+                                    }
+                                ) {
                                     Icon(Icons.Default.Call, contentDescription = "Gọi thợ", tint = Color(0xFF2E7D32))
                                 }
                             }
@@ -202,6 +214,21 @@ fun BookingDetailScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Nút Hủy lịch đặt nếu đang chờ / mới phân công
+                if (booking.status in listOf("REQUESTED", "PENDING", "ASSIGNED")) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { viewModel.cancelBooking(booking.id) },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Text("Hủy lịch đặt dịch vụ", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

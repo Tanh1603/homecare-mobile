@@ -10,7 +10,7 @@ data class CartItem(
     val quantity: Int
 ) {
     val subtotal: Long
-        get() = (product.price.amount.toLongOrNull() ?: 0L) * quantity
+        get() = product.resolvedUnitPrice * quantity
 }
 
 sealed interface AddCartResult {
