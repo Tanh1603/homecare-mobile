@@ -23,12 +23,18 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,16 +43,45 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 @Composable
 fun VnpayPaymentResultScreen(
     orderId: String,
     isSuccess: Boolean,
+    onFetchPaymentStatus: (suspend (String) -> String?)? = null,
     onNavigateToHome: () -> Unit,
     onNavigateToAppliances: () -> Unit,
     onRetryPayment: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var isVerifying by remember(orderId) { mutableStateOf(onFetchPaymentStatus != null && orderId != "ord-current") }
+    var serverPaymentStatus by remember(orderId) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(orderId, onFetchPaymentStatus) {
+        if (onFetchPaymentStatus != null && orderId != "ord-current") {
+            isVerifying = true
+            repeat(5) { attempt ->
+                val status = runCatching { onFetchPaymentStatus(orderId) }.getOrNull()
+                if (status != null) {
+                    serverPaymentStatus = status
+                    if (status.equals("PAID", ignoreCase = true) || status.equals("FAILED", ignoreCase = true)) {
+                        isVerifying = false
+                        return@LaunchedEffect
+                    }
+                }
+                if (attempt < 4) delay(2000L)
+            }
+            isVerifying = false
+        }
+    }
+
+    val effectiveSuccess = when {
+        serverPaymentStatus != null -> serverPaymentStatus.equals("PAID", ignoreCase = true)
+        onFetchPaymentStatus != null && orderId != "ord-current" -> false
+        else -> isSuccess
+    }
+
     Scaffold(modifier = modifier) { paddingValues ->
         Box(
             modifier = Modifier
@@ -55,12 +90,23 @@ fun VnpayPaymentResultScreen(
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
+            if (isVerifying) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "Đang xác nhận giao dịch từ máy chủ...",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            } else {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (isSuccess) {
+                if (effectiveSuccess) {
                     Box(
                         modifier = Modifier
                             .size(80.dp)
@@ -215,6 +261,7 @@ fun VnpayPaymentResultScreen(
                         Text("Về trang chủ")
                     }
                 }
+            }
             }
         }
     }

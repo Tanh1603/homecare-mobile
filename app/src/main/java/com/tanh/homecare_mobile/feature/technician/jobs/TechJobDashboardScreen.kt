@@ -73,52 +73,6 @@ fun TechJobDashboardScreen(
     onStartJobDirectly: (bookingId: String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var showRejectDialog by remember { mutableStateOf(false) }
-
-    if (showRejectDialog) {
-        val reasons = listOf(
-            "Đang kẹt xử lý ca sửa chữa phức tạp khác",
-            "Khoảng cách di chuyển quá xa hiện tại",
-            "Thiếu dụng cụ / vật tư đặc chủng cho dòng máy này"
-        )
-        AlertDialog(
-            onDismissRequest = { showRejectDialog = false },
-            title = { Text("Lý do từ chối nhận việc", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Chọn lý do để hệ thống AI điều phối ngay cho kỹ thuật viên khác:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    reasons.forEach { reason ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showRejectDialog = false
-                                    viewModel.rejectIncomingDispatch(reason)
-                                },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Text(
-                                text = reason,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRejectDialog = false }) {
-                    Text("Đóng")
-                }
-            }
-        )
-    }
 
     if (uiState.isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -146,19 +100,7 @@ fun TechJobDashboardScreen(
                 )
             }
 
-            // 2. AI Auto-Dispatch Incoming Job Alert (with Live Countdown)
-            val dispatchJob = uiState.incomingDispatchJob
-            if (dispatchJob != null && uiState.isShiftOnline) {
-                item {
-                    AiDispatchCountdownCard(
-                        job = dispatchJob,
-                        onAccept = { viewModel.acceptIncomingDispatch() },
-                        onReject = { showRejectDialog = true }
-                    )
-                }
-            }
-
-            // 3. Active In-Progress Jobs (Pinned)
+            // 2. Active In-Progress Jobs (Pinned)
             if (uiState.inProgressJobs.isNotEmpty()) {
                 item {
                     Row(
@@ -377,145 +319,6 @@ private fun HeroMetricBox(
             color = Color(0xFFCBD5E1),
             fontWeight = FontWeight.Medium
         )
-    }
-}
-
-@Composable
-private fun AiDispatchCountdownCard(
-    job: BookingDto,
-    onAccept: () -> Unit,
-    onReject: () -> Unit
-) {
-    var remainingSeconds by remember(job.id) { mutableIntStateOf(45) }
-
-    LaunchedEffect(job.id) {
-        while (remainingSeconds > 0) {
-            delay(1000L)
-            remainingSeconds--
-        }
-    }
-
-    val alertOrange = Color(0xFFEA580C)
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(2.dp, alertOrange, RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7ED)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-    ) {
-        Column(modifier = Modifier.padding(HcSpacing.md)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        tint = alertOrange,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "ĐƠN MỚI TỪ AI AUTO-DISPATCH",
-                        color = alertOrange,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(alertOrange)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "${remainingSeconds}s",
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 13.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            LinearProgressIndicator(
-                progress = { remainingSeconds / 45f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = alertOrange,
-                trackColor = alertOrange.copy(alpha = 0.2f)
-            )
-
-            Spacer(modifier = Modifier.height(HcSpacing.sm))
-
-            Text(
-                text = job.serviceName ?: "Yêu cầu sửa chữa khẩn cấp",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color(0xFF0F172A)
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Schedule,
-                    contentDescription = null,
-                    tint = alertOrange,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "${job.preferredStart ?: "Ngay bây giờ"} • Phí dự kiến: ${job.formattedPrice}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF9A3412)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.LocationOn,
-                    contentDescription = null,
-                    tint = Color(0xFF475569),
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = job.address,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF334155)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(HcSpacing.md))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-            ) {
-                HcOutlinedButton(
-                    text = "Từ chối",
-                    onClick = onReject,
-                    modifier = Modifier.weight(0.9f)
-                )
-                HcPrimaryButton(
-                    text = "Nhận việc ngay (${remainingSeconds}s)",
-                    onClick = onAccept,
-                    modifier = Modifier.weight(1.4f)
-                )
-            }
-        }
     }
 }
 

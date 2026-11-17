@@ -126,7 +126,8 @@ fun AppNavGraph(
     navController: NavHostController,
     authViewModel: AuthViewModel,
     tokenSessionManager: TokenSessionManager,
-    startDestination: String = AppRoutes.LOGIN
+    startDestination: String = AppRoutes.LOGIN,
+    modifier: Modifier = Modifier
 ) {
     val homeViewModel by remember { lazy { CustomerDependencies.provideHomeViewModel() } }
     val checkoutViewModel by remember { lazy { CustomerDependencies.provideCheckoutViewModel() } }
@@ -200,6 +201,7 @@ fun AppNavGraph(
     }
 
     NavHost(
+        modifier = modifier,
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
@@ -350,6 +352,7 @@ fun AppNavGraph(
                                     "BOOK_REPAIR", "services" -> currentTab = CustomerTab.SERVICES
                                     "BUY_PARTS", "marketplace" -> navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH)
                                     "MY_DEVICES", "devices" -> currentTab = CustomerTab.DEVICES
+                                    "activity" -> currentTab = CustomerTab.ACTIVITY
                                     "PROMOTIONS" -> navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS)
                                 }
                             },
@@ -487,6 +490,9 @@ fun AppNavGraph(
             VnpayPaymentResultScreen(
                 orderId = orderId,
                 isSuccess = isSuccess,
+                onFetchPaymentStatus = { id ->
+                    CustomerDependencies.commerceRepository.getOrder(id).getOrNull()?.paymentStatus
+                },
                 onNavigateToHome = {
                     navController.navigate(AppRoutes.CUSTOMER_HOME) {
                         popUpTo(AppRoutes.CUSTOMER_HOME) { inclusive = true }
@@ -728,14 +734,20 @@ fun AppNavGraph(
                 }
 
                 if (activeExecutionBookingId != null) {
+                    val activeExecJob = techUiState.assignedJobs.firstOrNull { it.id == activeExecutionBookingId }
+                        ?: techUiState.activeJob
                     TechWorkExecutionSheet(
                         sheetState = executionSheetState,
                         bookingId = activeExecutionBookingId!!,
                         actionKind = activeExecutionKind,
                         isLoading = techUiState.isLoading,
+                        hasPendingExtraCostApproval = activeExecJob?.hasPendingExtraCostApproval == true,
+                        onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
+                            techJobViewModel.uploadEvidence(activeExecutionBookingId!!, fileName, contentType, bytes, onUploaded)
+                        },
                         onDismiss = { activeExecutionBookingId = null },
-                        onSubmit = { kind, note, extraCost ->
-                            techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost) {
+                        onSubmit = { kind, note, extraCost, evidenceIds ->
+                            techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost, evidenceIds) {
                                 activeExecutionBookingId = null
                             }
                         }
@@ -781,9 +793,13 @@ fun AppNavGraph(
                     bookingId = bookingId,
                     actionKind = activeSheetKind!!,
                     isLoading = techUiState.isLoading,
+                    hasPendingExtraCostApproval = techUiState.activeJob?.hasPendingExtraCostApproval == true,
+                    onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
+                        techJobViewModel.uploadEvidence(bookingId, fileName, contentType, bytes, onUploaded)
+                    },
                     onDismiss = { activeSheetKind = null },
-                    onSubmit = { kind, note, extraCost ->
-                        techJobViewModel.updateProgress(bookingId, kind, note, extraCost) {
+                    onSubmit = { kind, note, extraCost, evidenceIds ->
+                        techJobViewModel.updateProgress(bookingId, kind, note, extraCost, evidenceIds) {
                             activeSheetKind = null
                         }
                     }

@@ -50,6 +50,7 @@ interface BookingApiService {
     @GET("bookings")
     suspend fun listBookings(
         @Query("status") status: String? = null,
+        @Query("scope") scope: String = "CUSTOMER",
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 20
     ): Response<ApiEnvelope<PageResponse<BookingDto>>>
@@ -63,5 +64,13 @@ interface BookingApiService {
     suspend fun cancelBooking(
         @Path("bookingId") bookingId: String,
         @Body request: CancelBookingRequest = CancelBookingRequest()
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/work-updates/{updateId}/approve-extra-cost")
+    suspend fun approveExtraCost(
+        @Path("bookingId") bookingId: String,
+        @Path("updateId") updateId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Body request: ApproveExtraCostRequest
     ): Response<ApiEnvelope<BookingDto>>
 }

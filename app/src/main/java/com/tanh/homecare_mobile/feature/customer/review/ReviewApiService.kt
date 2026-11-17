@@ -5,6 +5,7 @@ import com.tanh.homecare_mobile.core.network.PageResponse
 import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -15,6 +16,7 @@ import retrofit2.http.Query
 data class ReviewDto(
     val id: String,
     val authorProfileId: String? = null,
+    val authorName: String? = null,
     val targetType: String? = null,
     val sourceId: String? = null,
     val targetId: String? = null,
@@ -58,6 +60,16 @@ interface ReviewApiService {
         @Body request: UpdateReviewRequest
     ): Response<ApiEnvelope<ReviewDto>>
 
+    @GET("service-reviews/by-booking/{bookingId}")
+    suspend fun getServiceReviewByBooking(
+        @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<ReviewDto>>
+
+    @DELETE("service-reviews/{reviewId}")
+    suspend fun deleteServiceReview(
+        @Path("reviewId") reviewId: String
+    ): Response<Unit>
+
     @GET("providers/{providerId}/service-reviews")
     suspend fun listProviderReviews(
         @Path("providerId") providerId: String,
@@ -77,4 +89,15 @@ interface ReviewApiService {
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 20
     ): Response<ApiEnvelope<PageResponse<ReviewDto>>>
+
+    @PATCH("product-reviews/{reviewId}")
+    suspend fun updateProductReview(
+        @Path("reviewId") reviewId: String,
+        @Body request: UpdateReviewRequest
+    ): Response<ApiEnvelope<ReviewDto>>
+
+    @DELETE("product-reviews/{reviewId}")
+    suspend fun deleteProductReview(
+        @Path("reviewId") reviewId: String
+    ): Response<Unit>
 }

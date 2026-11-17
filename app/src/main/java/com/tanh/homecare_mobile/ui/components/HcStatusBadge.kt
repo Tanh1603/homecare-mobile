@@ -12,13 +12,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
 
 @Composable
 fun HcStatusBadge(
     status: String,
+    domain: StatusDomain = StatusDomain.GENERAL,
     modifier: Modifier = Modifier
 ) {
-    val statusColor = HcStatusBadgeColors.forStatus(status)
+    val statusColor = HcStatusBadgeColors.forStatus(status, domain)
 
     Box(
         modifier = modifier

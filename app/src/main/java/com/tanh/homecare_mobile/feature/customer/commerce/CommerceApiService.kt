@@ -50,6 +50,11 @@ interface CommerceApiService {
         @Path("orderId") orderId: String
     ): Response<ApiEnvelope<OrderResponse>>
 
+    @POST("orders/{orderId}/cancel")
+    suspend fun cancelOrder(
+        @Path("orderId") orderId: String
+    ): Response<ApiEnvelope<OrderResponse>>
+
     @POST("orders/{orderId}/payment-attempts")
     suspend fun createPaymentAttempt(
         @Path("orderId") orderId: String,
@@ -65,6 +70,8 @@ interface CommerceApiService {
 
     @GET("orders/{orderId}/returns")
     suspend fun listOrderReturns(
-        @Path("orderId") orderId: String
-    ): Response<ApiEnvelope<List<OrderReturnResponse>>>
+        @Path("orderId") orderId: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<OrderReturnResponse>>>
 }

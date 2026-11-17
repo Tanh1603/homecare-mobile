@@ -70,8 +70,10 @@ interface HouseholdApiService {
 
     @GET("devices/{deviceId}/warranties")
     suspend fun getDeviceWarranties(
-        @Path("deviceId") deviceId: String
-    ): Response<ApiEnvelope<List<WarrantyDto>>>
+        @Path("deviceId") deviceId: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<WarrantyDto>>>
 
     @POST("devices/{deviceId}/warranties")
     suspend fun createWarranty(
@@ -79,23 +81,23 @@ interface HouseholdApiService {
         @Body request: CreateWarrantyRequest
     ): Response<ApiEnvelope<WarrantyDto>>
 
-    @PATCH("devices/{deviceId}/warranties/{warrantyId}")
+    @PATCH("warranties/{warrantyId}")
     suspend fun updateWarranty(
-        @Path("deviceId") deviceId: String,
         @Path("warrantyId") warrantyId: String,
         @Body request: UpdateWarrantyRequest
     ): Response<ApiEnvelope<WarrantyDto>>
 
-    @DELETE("devices/{deviceId}/warranties/{warrantyId}")
+    @DELETE("warranties/{warrantyId}")
     suspend fun deleteWarranty(
-        @Path("deviceId") deviceId: String,
         @Path("warrantyId") warrantyId: String
     ): Response<ApiEnvelope<Unit>>
 
     @GET("devices/{deviceId}/care-history")
     suspend fun getDeviceCareRecords(
-        @Path("deviceId") deviceId: String
-    ): Response<ApiEnvelope<List<CareRecordDto>>>
+        @Path("deviceId") deviceId: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<CareRecordDto>>>
 
     @POST("devices/{deviceId}/care-history")
     suspend fun createCareRecord(
@@ -103,23 +105,23 @@ interface HouseholdApiService {
         @Body request: CreateCareRecordRequest
     ): Response<ApiEnvelope<CareRecordDto>>
 
-    @PATCH("devices/{deviceId}/care-history/{recordId}")
+    @PATCH("care-history/{recordId}")
     suspend fun updateCareRecord(
-        @Path("deviceId") deviceId: String,
         @Path("recordId") recordId: String,
         @Body request: UpdateCareRecordRequest
     ): Response<ApiEnvelope<CareRecordDto>>
 
-    @DELETE("devices/{deviceId}/care-history/{recordId}")
+    @DELETE("care-history/{recordId}")
     suspend fun deleteCareRecord(
-        @Path("deviceId") deviceId: String,
         @Path("recordId") recordId: String
     ): Response<ApiEnvelope<Unit>>
 
     @GET("devices/{deviceId}/maintenance-schedules")
     suspend fun getDeviceMaintenanceSchedules(
-        @Path("deviceId") deviceId: String
-    ): Response<ApiEnvelope<List<MaintenanceScheduleDto>>>
+        @Path("deviceId") deviceId: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<MaintenanceScheduleDto>>>
 
     @POST("devices/{deviceId}/maintenance-schedules")
     suspend fun createMaintenanceSchedule(
@@ -127,16 +129,14 @@ interface HouseholdApiService {
         @Body request: CreateMaintenanceScheduleRequest
     ): Response<ApiEnvelope<MaintenanceScheduleDto>>
 
-    @PATCH("devices/{deviceId}/maintenance-schedules/{scheduleId}")
+    @PATCH("maintenance-schedules/{scheduleId}")
     suspend fun updateMaintenanceSchedule(
-        @Path("deviceId") deviceId: String,
         @Path("scheduleId") scheduleId: String,
         @Body request: UpdateMaintenanceScheduleRequest
     ): Response<ApiEnvelope<MaintenanceScheduleDto>>
 
-    @DELETE("devices/{deviceId}/maintenance-schedules/{scheduleId}")
+    @DELETE("maintenance-schedules/{scheduleId}")
     suspend fun deleteMaintenanceSchedule(
-        @Path("deviceId") deviceId: String,
         @Path("scheduleId") scheduleId: String
     ): Response<ApiEnvelope<Unit>>
 }

@@ -19,6 +19,12 @@ interface BookingRepository {
         bookingId: String,
         reason: String? = "Khách hàng chủ động hủy lịch"
     ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun approveExtraCost(
+        bookingId: String,
+        updateId: String,
+        approved: Boolean,
+        note: String? = null
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
 }
 
 class DefaultBookingRepository(
@@ -107,7 +113,13 @@ class DefaultBookingRepository(
         return try {
             val res = apiService.listBookings(status = status)
             if (res.isSuccessful && res.body()?.data != null) {
-                Result.success(res.body()!!.data!!.items)
+                val items = res.body()!!.data!!.items
+                items.forEach { dto ->
+                    if (dto.version != null && EtagStore.get("/api/v1/bookings/${dto.id}").isNullOrBlank()) {
+                        EtagStore.save("/api/v1/bookings/${dto.id}", EtagStore.formatEtag(dto.version))
+                    }
+                }
+                Result.success(items)
             } else {
                 Result.failure(Exception("Failed to list bookings"))
             }
@@ -122,7 +134,7 @@ class DefaultBookingRepository(
             val dto = res.body()?.data
             if (res.isSuccessful && dto != null) {
                 if (res.headers()["ETag"].isNullOrBlank() && dto.version != null) {
-                    EtagStore.save("/api/v1/bookings/$bookingId", "\"${dto.version}\"")
+                    EtagStore.save("/api/v1/bookings/$bookingId", EtagStore.formatEtag(dto.version))
                 }
                 Result.success(dto)
             } else {
@@ -140,6 +152,34 @@ class DefaultBookingRepository(
                 Result.success(res.body()!!.data!!)
             } else {
                 Result.failure(Exception("Hủy lịch đặt thất bại (${res.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun approveExtraCost(
+        bookingId: String,
+        updateId: String,
+        approved: Boolean,
+        note: String?
+    ): Result<BookingDto> {
+        return try {
+            val res = apiService.approveExtraCost(
+                bookingId = bookingId,
+                updateId = updateId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = ApproveExtraCostRequest(approved = approved, note = note)
+            )
+            val dto = res.body()?.data
+            if (res.isSuccessful && dto != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L)
+                )
+                Result.success(dto)
+            } else {
+                Result.failure(Exception("Phê duyệt chi phí phát sinh thất bại (${res.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)

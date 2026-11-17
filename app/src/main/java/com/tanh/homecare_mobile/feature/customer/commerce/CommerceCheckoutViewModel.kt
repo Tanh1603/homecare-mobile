@@ -47,8 +47,10 @@ class CommerceCheckoutViewModel(
             val orderRes = repository.createOrder(orderLines, shippingAddress.trim())
             orderRes.fold(
                 onSuccess = { order ->
+                    // Order is already persisted and stock reserved; clear cart so payment-init retry cannot duplicate orders.
+                    cartManager.clearCart()
                     _uiState.value = CheckoutUiState.OrderCreated(order)
-                    launchPaymentForOrder(order.id, clearCartOnZero = true)
+                    launchPaymentForOrder(order.id, orderTotalAmount = order.totalAmount)
                 },
                 onFailure = { error ->
                     _uiState.value = CheckoutUiState.Error("Tạo đơn hàng thất bại: ${error.message}")
@@ -60,11 +62,11 @@ class CommerceCheckoutViewModel(
     fun payExistingOrder(orderId: String) {
         _uiState.value = CheckoutUiState.CreatingOrder
         viewModelScope.launch {
-            launchPaymentForOrder(orderId, clearCartOnZero = false)
+            launchPaymentForOrder(orderId)
         }
     }
 
-    private suspend fun launchPaymentForOrder(orderId: String, clearCartOnZero: Boolean) {
+    private suspend fun launchPaymentForOrder(orderId: String, orderTotalAmount: Long? = null) {
         val paymentRes = repository.createPaymentAttempt(
             orderId = orderId,
             returnUrl = "homecare://payment-result"
@@ -76,9 +78,10 @@ class CommerceCheckoutViewModel(
                         orderId = orderId,
                         paymentUrl = attempt.paymentUrl
                     )
-                } else {
-                    if (clearCartOnZero) cartManager.clearCart()
+                } else if (orderTotalAmount == 0L) {
                     _uiState.value = CheckoutUiState.PaymentSuccess(orderId)
+                } else {
+                    _uiState.value = CheckoutUiState.Error("Không nhận được liên kết thanh toán")
                 }
             },
             onFailure = { error ->

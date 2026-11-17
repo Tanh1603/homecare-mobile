@@ -18,21 +18,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
-import com.tanh.homecare_mobile.core.network.HomeCareApiClient
-import com.tanh.homecare_mobile.feature.customer.review.CreateServiceReviewRequest
-import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
+import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
+import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import kotlinx.coroutines.launch
 
@@ -61,18 +64,76 @@ fun ReviewSubmitScreen(
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val reviewRepo = remember { ReviewRepository() }
+
+    var existingReview by remember { mutableStateOf<ReviewDto?>(null) }
+    var isLoadingExisting by remember { mutableStateOf(true) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     var rating by remember { mutableIntStateOf(5) }
     var comment by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
     val tags = listOf("Đúng giờ", "Thợ chuyên nghiệp", "Nhiệt tình", "Giá rõ ràng", "Vệ sinh sạch sẽ")
     var selectedTags by remember { mutableStateOf(setOf<String>()) }
-    val reviewApi = remember { HomeCareApiClient.createService<ReviewApiService>() }
+
+    LaunchedEffect(bookingId) {
+        isLoadingExisting = true
+        reviewRepo.getServiceReviewByBooking(bookingId).onSuccess { found ->
+            if (found != null && found.status != "DELETED") {
+                existingReview = found
+                rating = found.rating.coerceIn(1, 5)
+                comment = found.comment
+            }
+        }
+        isLoadingExisting = false
+    }
+
+    if (showDeleteConfirm && existingReview != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Xóa đánh giá?") },
+            text = { Text("Bạn có chắc muốn xóa đánh giá này? Bạn vẫn có thể đánh giá lại sau.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val targetId = existingReview?.id ?: return@TextButton
+                        showDeleteConfirm = false
+                        scope.launch {
+                            isSubmitting = true
+                            reviewRepo.deleteServiceReview(targetId)
+                                .onSuccess {
+                                    isSubmitting = false
+                                    existingReview = null
+                                    comment = ""
+                                    rating = 5
+                                    selectedTags = emptySet()
+                                    snackbarHostState.showSnackbar("Đã xóa đánh giá")
+                                    onReviewSubmitted()
+                                }
+                                .onFailure { err ->
+                                    isSubmitting = false
+                                    snackbarHostState.showSnackbar(err.message ?: "Không thể xóa đánh giá")
+                                }
+                        }
+                    }
+                ) {
+                    Text("Xóa", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Đánh giá dịch vụ") },
+                title = {
+                    Text(if (existingReview != null) "Chỉnh sửa đánh giá" else "Đánh giá dịch vụ")
+                },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
@@ -163,7 +224,7 @@ fun ReviewSubmitScreen(
             Spacer(Modifier.height(16.dp))
 
             Button(
-                enabled = !isSubmitting,
+                enabled = !isSubmitting && !isLoadingExisting,
                 onClick = {
                     val fullComment = if (selectedTags.isNotEmpty()) {
                         "${selectedTags.joinToString(", ")}. $comment".trim()
@@ -180,39 +241,53 @@ fun ReviewSubmitScreen(
 
                     scope.launch {
                         isSubmitting = true
-                        try {
-                            val response = reviewApi.createServiceReview(
-                                CreateServiceReviewRequest(
-                                    bookingId = bookingId,
-                                    rating = rating,
-                                    comment = fullComment
-                                )
-                            )
-                            isSubmitting = false
-                            if (response.isSuccessful) {
-                                snackbarHostState.showSnackbar("Cảm ơn bạn đã gửi đánh giá!")
-                                onReviewSubmitted()
-                            } else {
-                                val msg = ErrorCodeMapper.getFriendlyMessage(null, "Gửi đánh giá thất bại (${response.code()})")
-                                snackbarHostState.showSnackbar(msg)
-                            }
-                        } catch (e: Exception) {
-                            isSubmitting = false
-                            snackbarHostState.showSnackbar("Không thể gửi đánh giá: ${e.message}")
+                        val current = existingReview
+                        val result = if (current != null) {
+                            reviewRepo.updateServiceReview(current.id, rating, fullComment)
+                        } else {
+                            reviewRepo.createServiceReview(bookingId, rating, fullComment)
                         }
+                        isSubmitting = false
+                        result
+                            .onSuccess {
+                                snackbarHostState.showSnackbar(
+                                    if (current != null) "Đã cập nhật đánh giá!" else "Cảm ơn bạn đã gửi đánh giá!"
+                                )
+                                onReviewSubmitted()
+                            }
+                            .onFailure { err ->
+                                snackbarHostState.showSnackbar(err.message ?: "Không thể gửi đánh giá")
+                            }
                     }
                 },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
-                if (isSubmitting) {
+                if (isSubmitting || isLoadingExisting) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Text("Gửi đánh giá", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (existingReview != null) "Cập nhật đánh giá" else "Gửi đánh giá",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (existingReview != null) {
+                OutlinedButton(
+                    enabled = !isSubmitting,
+                    onClick = { showDeleteConfirm = true },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Xóa đánh giá", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

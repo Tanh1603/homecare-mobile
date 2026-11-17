@@ -29,6 +29,37 @@ class NotificationRepository(
         }
     }
 
+    suspend fun fetchUnreadCount(): Result<Int> {
+        return try {
+            val response = apiService.getUnreadCount()
+            if (response.isSuccessful) {
+                val count = (response.body()?.data?.get("count") ?: 0L).toInt()
+                _unreadCount.value = count
+                Result.success(count)
+            } else {
+                Result.failure(Exception("Lỗi tải số thông báo chưa đọc (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markAllAsRead(): Result<Int> {
+        return try {
+            val response = apiService.markAllAsRead()
+            if (response.isSuccessful) {
+                val updated = response.body()?.data?.get("updated") ?: 0
+                _notifications.value = _notifications.value.map { it.copy(read = true) }
+                _unreadCount.value = 0
+                Result.success(updated)
+            } else {
+                Result.failure(Exception("Không thể đánh dấu tất cả đã đọc (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun markAsRead(notificationId: String): Result<NotificationItemDto> {
         return try {
             val response = apiService.markAsRead(notificationId)

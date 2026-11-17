@@ -109,7 +109,7 @@ class DefaultHouseholdRepository(
     override suspend fun getDeviceWarranties(deviceId: String): Result<List<WarrantyDto>> {
         return try {
             val res = apiService.getDeviceWarranties(deviceId)
-            Result.success(if (res.isSuccessful) res.body()?.data ?: emptyList() else emptyList())
+            Result.success(if (res.isSuccessful) res.body()?.data?.items ?: emptyList() else emptyList())
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -119,15 +119,15 @@ class DefaultHouseholdRepository(
         unwrapData("Failed to create warranty") { apiService.createWarranty(deviceId, request) }
 
     override suspend fun updateWarranty(deviceId: String, warrantyId: String, request: UpdateWarrantyRequest): Result<WarrantyDto> =
-        unwrapData("Failed to update warranty") { apiService.updateWarranty(deviceId, warrantyId, request) }
+        unwrapData("Failed to update warranty") { apiService.updateWarranty(warrantyId, request) }
 
     override suspend fun deleteWarranty(deviceId: String, warrantyId: String): Result<Unit> =
-        unwrapUnit("Failed to delete warranty") { apiService.deleteWarranty(deviceId, warrantyId) }
+        unwrapUnit("Failed to delete warranty") { apiService.deleteWarranty(warrantyId) }
 
     override suspend fun getDeviceCareRecords(deviceId: String): Result<List<CareRecordDto>> {
         return try {
             val res = apiService.getDeviceCareRecords(deviceId)
-            Result.success(if (res.isSuccessful) res.body()?.data ?: emptyList() else emptyList())
+            Result.success(if (res.isSuccessful) res.body()?.data?.items ?: emptyList() else emptyList())
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -137,15 +137,15 @@ class DefaultHouseholdRepository(
         unwrapData("Failed to create care record") { apiService.createCareRecord(deviceId, request) }
 
     override suspend fun updateCareRecord(deviceId: String, recordId: String, request: UpdateCareRecordRequest): Result<CareRecordDto> =
-        unwrapData("Failed to update care record") { apiService.updateCareRecord(deviceId, recordId, request) }
+        unwrapData("Failed to update care record") { apiService.updateCareRecord(recordId, request) }
 
     override suspend fun deleteCareRecord(deviceId: String, recordId: String): Result<Unit> =
-        unwrapUnit("Failed to delete care record") { apiService.deleteCareRecord(deviceId, recordId) }
+        unwrapUnit("Failed to delete care record") { apiService.deleteCareRecord(recordId) }
 
     override suspend fun getDeviceMaintenanceSchedules(deviceId: String): Result<List<MaintenanceScheduleDto>> {
         return try {
             val res = apiService.getDeviceMaintenanceSchedules(deviceId)
-            Result.success(if (res.isSuccessful) res.body()?.data ?: emptyList() else emptyList())
+            Result.success(if (res.isSuccessful) res.body()?.data?.items ?: emptyList() else emptyList())
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -162,8 +162,8 @@ class DefaultHouseholdRepository(
         scheduleId: String,
         request: UpdateMaintenanceScheduleRequest
     ): Result<MaintenanceScheduleDto> =
-        unwrapData("Failed to update maintenance schedule") { apiService.updateMaintenanceSchedule(deviceId, scheduleId, request) }
+        unwrapData("Failed to update maintenance schedule") { apiService.updateMaintenanceSchedule(scheduleId, request) }
 
     override suspend fun deleteMaintenanceSchedule(deviceId: String, scheduleId: String): Result<Unit> =
-        unwrapUnit("Failed to delete maintenance schedule") { apiService.deleteMaintenanceSchedule(deviceId, scheduleId) }
+        unwrapUnit("Failed to delete maintenance schedule") { apiService.deleteMaintenanceSchedule(scheduleId) }
 }

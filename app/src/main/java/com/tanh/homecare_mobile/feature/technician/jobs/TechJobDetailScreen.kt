@@ -222,7 +222,7 @@ fun TechJobDetailScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            HcStatusBadge(status = job.status)
+                            HcStatusBadge(status = job.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.BOOKING)
                         }
 
                         if (!job.preferredStart.isNullOrBlank()) {

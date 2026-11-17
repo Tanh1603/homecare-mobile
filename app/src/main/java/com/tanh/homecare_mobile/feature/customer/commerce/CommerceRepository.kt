@@ -22,6 +22,9 @@ interface CommerceRepository {
 
     suspend fun getOrder(orderId: String): Result<OrderResponse>
 
+    suspend fun cancelOrder(orderId: String): Result<OrderResponse> =
+        Result.failure(UnsupportedOperationException("Not implemented"))
+
     suspend fun createPaymentAttempt(orderId: String, returnUrl: String = "homecare://payment-result"): Result<PaymentAttemptResponse>
 
     suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String): Result<OrderReturnResponse>
@@ -176,9 +179,22 @@ class DefaultCommerceRepository(
         return try {
             val response = apiService.listOrderReturns(orderId)
             if (response.isSuccessful && response.body()?.data != null) {
-                Result.success(response.body()!!.data!!)
+                Result.success(response.body()!!.data!!.items)
             } else {
                 Result.success(emptyList())
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun cancelOrder(orderId: String): Result<OrderResponse> {
+        return try {
+            val response = apiService.cancelOrder(orderId)
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                Result.failure(Exception("Không thể hủy đơn hàng (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)

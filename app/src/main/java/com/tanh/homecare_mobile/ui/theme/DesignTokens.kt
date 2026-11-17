@@ -44,21 +44,33 @@ data class StatusColor(
     val labelVi: String
 )
 
+enum class StatusDomain { GENERAL, BOOKING, RETURN, ORDER }
+
 object HcStatusBadgeColors {
-    fun forStatus(status: String): StatusColor = when (status.uppercase()) {
+    fun forStatus(status: String, domain: StatusDomain = StatusDomain.GENERAL): StatusColor = when (status.uppercase()) {
         "COMPLETED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Hoàn tất")
+        "REFUNDED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã hoàn tiền")
         "PAID" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã thanh toán")
         "DELIVERED", "FULFILLED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã giao hàng")
         "ACTIVE" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Hoạt động")
         "AVAILABLE" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Sẵn sàng")
 
-        "REQUESTED", "PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang tìm thợ")
+        "REQUESTED" -> when (domain) {
+            StatusDomain.BOOKING -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang tìm thợ")
+            StatusDomain.RETURN -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ duyệt hoàn tiền")
+            else -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang chờ xử lý")
+        }
+        "PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang tìm thợ")
+        "APPROVED_PENDING_MANUAL_REFUND" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ hoàn tiền thủ công")
+        "MANUAL_REVIEW" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Cần kiểm tra thủ công")
+        "REFUND_SUBMITTED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đang xử lý hoàn tiền")
         "AWAITING_PAYMENT", "PAYMENT_PENDING", "UNPAID" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ thanh toán")
         "ALLOCATION_PENDING", "ASSIGNMENT_PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang điều phối")
         "LOW_STOCK" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Sắp hết hàng")
 
         "REJECTED", "ALLOCATION_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Chưa có thợ")
         "PAYMENT_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Thanh toán lỗi")
+        "REFUND_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Hoàn tiền thất bại")
         "CANCELLED", "VOID" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Đã hủy")
         "SUSPENDED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Tạm ngưng")
         "OUT_OF_STOCK" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Hết hàng")

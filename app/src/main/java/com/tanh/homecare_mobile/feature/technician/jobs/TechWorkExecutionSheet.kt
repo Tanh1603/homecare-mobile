@@ -1,5 +1,8 @@
 package com.tanh.homecare_mobile.feature.technician.jobs
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +32,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,12 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.technician.SparePartQuoteItem
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
+import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -60,12 +65,29 @@ fun TechWorkExecutionSheet(
     bookingId: String,
     actionKind: String, // ARRIVED, DIAGNOSED, IN_PROGRESS, NOTE, COMPLETED
     isLoading: Boolean,
+    hasPendingExtraCostApproval: Boolean = false,
+    onUploadEvidence: (fileName: String, contentType: String, bytes: ByteArray, onUploaded: (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onDismiss: () -> Unit,
-    onSubmit: (kind: String, note: String, extraCost: Long) -> Unit
+    onSubmit: (kind: String, note: String, extraCost: Long, evidenceIds: List<String>) -> Unit
 ) {
+    val context = LocalContext.current
     var note by remember { mutableStateOf("") }
-    var photosAttachedCount by remember { mutableStateOf(1) }
-    var customerApprovedQuote by remember { mutableStateOf(true) }
+    val networkAvailable = LocalNetworkAvailable.current
+    val uploadedEvidenceIds = remember { mutableStateListOf<String>() }
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val contentType = context.contentResolver.getType(uri) ?: "image/jpeg"
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes != null && bytes.isNotEmpty()) {
+                val fileName = "evidence_${System.currentTimeMillis()}.jpg"
+                onUploadEvidence(fileName, contentType, bytes) { evId ->
+                    uploadedEvidenceIds.add(evId)
+                }
+            }
+        }
+    }
 
     val availableParts = remember {
         listOf(
@@ -157,63 +179,11 @@ fun TechWorkExecutionSheet(
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(68.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HcBrandSecondary.copy(alpha = 0.08f))
-                            .border(1.dp, HcBrandSecondary, RoundedCornerShape(12.dp))
-                            .clickable { photosAttachedCount++ },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.AddAPhoto,
-                                contentDescription = null,
-                                tint = HcBrandSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "+ Chụp ảnh máy",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = HcBrandSecondary
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(68.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(HcStatusSuccess.copy(alpha = 0.1f))
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = HcStatusSuccess,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Đã đính kèm $photosAttachedCount ảnh",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = HcStatusSuccess
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = "Chưa có ảnh nào được tải lên. Chỉ gửi bằng chứng sau khi chức năng tải ảnh khả dụng.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(HcSpacing.md))
             }
 
@@ -282,13 +252,8 @@ fun TechWorkExecutionSheet(
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(
-                            checked = customerApprovedQuote,
-                            onCheckedChange = { customerApprovedQuote = it },
-                            colors = CheckboxDefaults.colors(checkedColor = HcStatusSuccess)
-                        )
                         Text(
-                            text = "Khách hàng đã xác nhận đồng ý chi phí phát sinh +${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)} trước khi thực hiện",
+                            text = "Đề xuất ${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)} sẽ được gửi cho khách duyệt. Chỉ tiếp tục sau khi khách xác nhận trên ứng dụng.",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF9A3412)
@@ -370,6 +335,31 @@ fun TechWorkExecutionSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            Spacer(modifier = Modifier.height(HcSpacing.md))
+
+            OutlinedButton(
+                onClick = { imagePickerLauncher.launch("image/*") },
+                enabled = !isLoading && networkAvailable,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    if (uploadedEvidenceIds.isEmpty()) "Đính kèm ảnh minh chứng"
+                    else "Đã tải ${uploadedEvidenceIds.size} ảnh minh chứng (thêm)"
+                )
+            }
+
+            if (actionKind == "COMPLETED" && hasPendingExtraCostApproval) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Khách hàng chưa phê duyệt chi phí phát sinh — chưa thể hoàn tất đơn.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
             Spacer(modifier = Modifier.height(HcSpacing.lg))
 
             HcPrimaryButton(
@@ -383,19 +373,16 @@ fun TechWorkExecutionSheet(
                 onClick = {
                     val partsSummary = if (actionKind == "DIAGNOSED" && selectedPartIds.isNotEmpty()) {
                         val names = availableParts.filter { selectedPartIds.contains(it.id) }.joinToString(", ") { it.name }
-                        " [Vật tư phát sinh khách đã duyệt: $names (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})]"
-                    } else ""
-                    val photoSummary = if (actionKind == "ARRIVED" || actionKind == "COMPLETED") {
-                        " (Đính kèm $photosAttachedCount ảnh hiện trường)"
+                        " [Vật tư phát sinh: $names (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})]"
                     } else ""
                     val baseNote = if (note.isBlank()) {
                         quickChips.firstOrNull() ?: "Đã cập nhật bước $actionKind"
                     } else note
 
-                    onSubmit(actionKind, "$baseNote$partsSummary$photoSummary", totalExtraCost)
+                    onSubmit(actionKind, "$baseNote$partsSummary", totalExtraCost, uploadedEvidenceIds.toList())
                 },
                 isLoading = isLoading,
-                enabled = !(actionKind == "DIAGNOSED" && totalExtraCost > 0L && !customerApprovedQuote),
+                enabled = networkAvailable && !(actionKind == "COMPLETED" && hasPendingExtraCostApproval),
                 modifier = Modifier.fillMaxWidth()
             )
         }

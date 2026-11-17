@@ -6,7 +6,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class TechWorkUpdateRequest(
     val kind: String, // ARRIVED, DIAGNOSED, STARTED, IN_PROGRESS, NOTE, COMPLETED
-    val note: String? = null
+    val note: String? = null,
+    val extraCost: Long? = null,
+    val evidenceIds: List<String> = emptyList()
 )
 
 @Serializable

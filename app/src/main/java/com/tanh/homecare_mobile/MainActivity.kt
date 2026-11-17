@@ -10,9 +10,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
@@ -20,14 +24,19 @@ import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.RoleDestination
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.core.network.NetworkMonitor
 import com.tanh.homecare_mobile.core.notification.HomeCareFcmService
 import com.tanh.homecare_mobile.feature.auth.AuthRepository
 import com.tanh.homecare_mobile.feature.auth.AuthViewModel
 import com.tanh.homecare_mobile.navigation.AppNavGraph
 import com.tanh.homecare_mobile.navigation.AppRoutes
 import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
+import com.tanh.homecare_mobile.ui.components.HcOfflineBanner
+import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var networkMonitor: NetworkMonitor
 
     private val pendingDeepLinkRoute = mutableStateOf<String?>(null)
 
@@ -53,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
         // 3. Initialize API Client
         HomeCareApiClient.initialize(applicationContext)
+        networkMonitor = NetworkMonitor(applicationContext)
 
         val tokenSessionManager = TokenSessionManager.getInstance(applicationContext)
         val authRepository = AuthRepository(tokenSessionManager = tokenSessionManager)
@@ -81,6 +91,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             HomecaremobileTheme(dynamicColor = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
+                    val isOnline by networkMonitor.isOnline.collectAsState()
                     val navController = rememberNavController()
 
                     LaunchedEffect(pendingDeepLinkRoute.value) {
@@ -95,15 +106,31 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    AppNavGraph(
-                        navController = navController,
-                        authViewModel = authViewModel,
-                        tokenSessionManager = tokenSessionManager,
-                        startDestination = startDestination
-                    )
+                    CompositionLocalProvider(LocalNetworkAvailable provides isOnline) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (!isOnline) HcOfflineBanner()
+                            AppNavGraph(
+                                navController = navController,
+                                authViewModel = authViewModel,
+                                tokenSessionManager = tokenSessionManager,
+                                startDestination = startDestination,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::networkMonitor.isInitialized) networkMonitor.start()
+    }
+
+    override fun onStop() {
+        if (::networkMonitor.isInitialized) networkMonitor.stop()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

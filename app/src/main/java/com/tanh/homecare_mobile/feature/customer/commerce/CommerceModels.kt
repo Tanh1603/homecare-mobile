@@ -115,6 +115,9 @@ data class OrderResponse(
         get() = status == "AWAITING_PAYMENT" || status == "PENDING_PAYMENT" ||
             (paymentStatus == "UNPAID" && status != "CANCELLED")
 
+    val isCancellableUnpaid: Boolean
+        get() = status in setOf("PENDING", "AWAITING_PAYMENT") && paymentStatus != "PAID"
+
     val isPaid: Boolean
         get() = paymentStatus == "PAID" || status == "CONFIRMED" || status == "DELIVERED"
 }

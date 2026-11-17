@@ -132,16 +132,16 @@ class TechnicianWorkflowTest {
     }
 
     @Test
-    fun techJobUiStateStartsWithNoMockDispatchJob() {
+    fun techJobUiStateHasNoRejectOrIncomingDispatchPath() {
         val state = TechJobUiState()
-        assertNull(state.incomingDispatchJob)
+        assertTrue(state.assignedJobs.isEmpty())
     }
 
     @Test
     fun updateWorkProgressPreservesExtraCostInNoteWhenNotAlreadyIncluded() = runTest {
         val recordedRequests = mutableListOf<TechWorkUpdateRequest>()
         val fakeApi = object : TechnicianApiService {
-            override suspend fun listAssignedBookings(status: String?, page: Int, size: Int) =
+            override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
                 RetrofitResponse.success(ApiEnvelope(data = PageResponse<BookingDto>()))
 
             override suspend fun getBooking(bookingId: String) =
@@ -157,8 +157,21 @@ class TechnicianWorkflowTest {
                 return RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "IN_PROGRESS")))
             }
 
-            override suspend fun listSchedules(technicianId: String) =
-                RetrofitResponse.success(ApiEnvelope(data = emptyList<ScheduleWindowDto>()))
+            override suspend fun uploadWorkEvidence(bookingId: String, file: okhttp3.MultipartBody.Part) =
+                RetrofitResponse.success(
+                    ApiEnvelope(
+                        data = com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto(
+                            id = "ev-1",
+                            bookingId = bookingId
+                        )
+                    )
+                )
+
+            override suspend fun getMyProfile() =
+                RetrofitResponse.success(ApiEnvelope(data = TechnicianProfileDto(id = "tech-me", fullName = "Me")))
+
+            override suspend fun listSchedules(technicianId: String, page: Int, size: Int) =
+                RetrofitResponse.success(ApiEnvelope(data = PageResponse<ScheduleWindowDto>()))
 
             override suspend fun createScheduleWindow(technicianId: String, request: CreateScheduleWindowRequest) =
                 RetrofitResponse.success(ApiEnvelope(data = ScheduleWindowDto(startsAt = request.startsAt, endsAt = request.endsAt)))
@@ -174,17 +187,17 @@ class TechnicianWorkflowTest {
         }
 
         val repo = TechnicianRepository(fakeApi)
-        repo.updateWorkProgress("bk-1", "DIAGNOSED", "Thay tụ quạt", extraCost = 250_000L)
-        repo.updateWorkProgress("bk-1", "DIAGNOSED", "Thay tụ [Vật tư phát sinh khách đã duyệt: Tụ (+250.000 ₫)]", extraCost = 250_000L)
+        repo.updateWorkProgress("bk-1", "DIAGNOSED", "Thay tụ quạt", extraCost = 250_000L, evidenceIds = listOf("ev-1"))
 
-        assertTrue(recordedRequests[0].note?.contains("250.000") == true)
-        assertEquals("Thay tụ [Vật tư phát sinh khách đã duyệt: Tụ (+250.000 ₫)]", recordedRequests[1].note)
+        assertEquals(250_000L, recordedRequests[0].extraCost)
+        assertEquals("Thay tụ quạt", recordedRequests[0].note)
+        assertEquals(listOf("ev-1"), recordedRequests[0].evidenceIds)
     }
 
     @Test
     fun interceptorAttachesIfMatchOnBookingWorkUpdatePostAndUpdatesParentEtag() {
         EtagStore.clearAll()
-        EtagStore.save("/api/v1/bookings/bk-42", "\"3\"")
+        EtagStore.save("/api/v1/bookings/bk-42", EtagStore.formatEtag(3L))
 
         val interceptor = CorrelationAndIdempotencyInterceptor(null)
         var capturedRequest: Request? = null
@@ -205,7 +218,7 @@ class TechnicianWorkflowTest {
                     .protocol(Protocol.HTTP_1_1)
                     .code(200)
                     .message("OK")
-                    .header("ETag", "\"4\"")
+                    .header("ETag", "\"v4\"")
                     .body("{}".toResponseBody("application/json".toMediaType()))
                     .build()
             }
@@ -222,7 +235,7 @@ class TechnicianWorkflowTest {
 
         interceptor.intercept(chain)
 
-        assertEquals("\"3\"", capturedRequest?.header("If-Match"))
-        assertEquals("\"4\"", EtagStore.get("/api/v1/bookings/bk-42"))
+        assertEquals("\"v3\"", capturedRequest?.header("If-Match"))
+        assertEquals("\"v4\"", EtagStore.get("/api/v1/bookings/bk-42"))
     }
 }

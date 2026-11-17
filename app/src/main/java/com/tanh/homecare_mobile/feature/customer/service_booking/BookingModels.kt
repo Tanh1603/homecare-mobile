@@ -55,12 +55,31 @@ data class CreateBookingRequest(
 )
 
 @Serializable
+data class WorkEvidenceDto(
+    val id: String,
+    val bookingId: String,
+    val contentType: String = "image/jpeg",
+    val sizeBytes: Long = 0L,
+    val createdAt: String? = null,
+    val signedUrl: String? = null
+)
+
+@Serializable
+data class ApproveExtraCostRequest(
+    val approved: Boolean,
+    val note: String? = null
+)
+
+@Serializable
 data class WorkUpdateDto(
     val id: String,
     val bookingId: String,
     val technicianProfileId: String? = null,
     val kind: String, // ARRIVED, DIAGNOSED, IN_PROGRESS, COMPLETED
     val note: String? = null,
+    val extraCost: Long? = null,
+    val extraCostStatus: String? = null,
+    val evidence: List<WorkEvidenceDto> = emptyList(),
     val createdAt: String? = null
 ) {
     val displayKindVi: String
@@ -93,6 +112,7 @@ data class CancelBookingRequest(
 data class BookingDto(
     val id: String,
     val requesterProfileId: String? = null,
+    val requesterName: String? = null,
     val serviceId: String,
     val serviceName: String? = null,
     val providerId: String? = null,
@@ -117,6 +137,9 @@ data class BookingDto(
 ) {
     val isWarrantyClaim: Boolean
         get() = bookingType == "WARRANTY_CLAIM"
+
+    val hasPendingExtraCostApproval: Boolean
+        get() = workUpdates.any { it.extraCostStatus == "PENDING_APPROVAL" }
 
     val formattedPrice: String
         get() = if (isWarrantyClaim) "0 ₫ (Bảo hành chính hãng)"

@@ -4,13 +4,17 @@ import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -19,6 +23,7 @@ interface TechnicianApiService {
     @GET("bookings")
     suspend fun listAssignedBookings(
         @Query("status") status: String? = "ASSIGNED",
+        @Query("scope") scope: String = "TECHNICIAN",
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 50
     ): Response<ApiEnvelope<PageResponse<BookingDto>>>
@@ -36,10 +41,22 @@ interface TechnicianApiService {
         @Header("If-Match") ifMatch: String? = null
     ): Response<ApiEnvelope<BookingDto>>
 
+    @Multipart
+    @POST("bookings/{bookingId}/work-evidence")
+    suspend fun uploadWorkEvidence(
+        @Path("bookingId") bookingId: String,
+        @Part file: MultipartBody.Part
+    ): Response<ApiEnvelope<WorkEvidenceDto>>
+
+    @GET("technicians/me")
+    suspend fun getMyProfile(): Response<ApiEnvelope<TechnicianProfileDto>>
+
     @GET("technicians/{technicianId}/schedules")
     suspend fun listSchedules(
-        @Path("technicianId") technicianId: String
-    ): Response<ApiEnvelope<List<ScheduleWindowDto>>>
+        @Path("technicianId") technicianId: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 50
+    ): Response<ApiEnvelope<PageResponse<ScheduleWindowDto>>>
 
     @POST("technicians/{technicianId}/schedules")
     suspend fun createScheduleWindow(

@@ -479,13 +479,13 @@ fun ProductGridCard(
                     IconButton(
                         onClick = onAddToCart,
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(HcBrandPrimary)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AddShoppingCart,
-                            contentDescription = "Add to cart",
+                            contentDescription = "Thêm vào giỏ",
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )

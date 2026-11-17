@@ -28,6 +28,23 @@ class DesignTokensTest {
     }
 
     @Test
+    fun refundStatusesAndRequestedDomainsHaveDistinctLabels() {
+        assertEquals(
+            "Chờ duyệt hoàn tiền",
+            HcStatusBadgeColors.forStatus("REQUESTED", StatusDomain.RETURN).labelVi
+        )
+        assertEquals(
+            "Đang tìm thợ",
+            HcStatusBadgeColors.forStatus("REQUESTED", StatusDomain.BOOKING).labelVi
+        )
+        assertEquals(
+            "Chờ hoàn tiền thủ công",
+            HcStatusBadgeColors.forStatus("APPROVED_PENDING_MANUAL_REFUND").labelVi
+        )
+        assertEquals("Đã hoàn tiền", HcStatusBadgeColors.forStatus("REFUNDED").labelVi)
+    }
+
+    @Test
     fun spacingAndRadiusTokensAreDefined() {
         assertNotNull(HcSpacing.base)
         assertEquals(16f, HcSpacing.base.value, 0.001f)

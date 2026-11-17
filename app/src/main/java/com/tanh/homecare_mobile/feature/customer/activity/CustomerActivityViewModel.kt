@@ -77,4 +77,31 @@ class CustomerActivityViewModel(
             )
         }
     }
+
+    fun approveExtraCost(bookingId: String, updateId: String, approved: Boolean, note: String? = null) {
+        viewModelScope.launch {
+            val res = bookingRepository.approveExtraCost(bookingId, updateId, approved, note)
+            res.fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated) }
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun cancelOrder(orderId: String) {
+        viewModelScope.launch {
+            val res = commerceRepository.cancelOrder(orderId)
+            res.fold(
+                onSuccess = { loadAll() },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
 }

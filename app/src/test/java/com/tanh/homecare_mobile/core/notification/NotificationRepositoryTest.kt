@@ -45,6 +45,17 @@ class NotificationRepositoryTest {
             }
         }
 
+        override suspend fun getUnreadCount(): Response<ApiEnvelope<Map<String, Long>>> {
+            val count = notifications.count { !it.read }.toLong()
+            return Response.success(ApiEnvelope(success = true, code = 200, message = "OK", data = mapOf("count" to count)))
+        }
+
+        override suspend fun markAllAsRead(): Response<ApiEnvelope<Map<String, Int>>> {
+            val updated = notifications.count { !it.read }
+            notifications = notifications.map { it.copy(read = true) }
+            return Response.success(ApiEnvelope(success = true, code = 200, message = "Updated", data = mapOf("updated" to updated)))
+        }
+
         override suspend fun markAsRead(notificationId: String): Response<ApiEnvelope<NotificationItemDto>> {
             val item = notifications.firstOrNull { it.id == notificationId }
             return if (item != null) {
@@ -88,5 +99,24 @@ class NotificationRepositoryTest {
         assertTrue(markRes.isSuccess)
         assertEquals(0, repository.unreadCount.value)
         assertTrue(repository.notifications.value.first().read)
+    }
+
+    @Test
+    fun testFetchUnreadCountAndMarkAllAsRead() = runBlocking {
+        val fakeApi = FakeNotificationApiService(
+            shouldSucceed = true,
+            notifications = listOf(
+                NotificationItemDto("1", "u1", "BOOKING", "Đơn mới", "Thợ đã nhận", false, null, "2026-11-13T10:00:00Z"),
+                NotificationItemDto("2", "u1", "ORDER", "Đơn hàng", "Chờ xử lý", false, null, "2026-11-13T09:00:00Z")
+            )
+        )
+        val repository = NotificationRepository(fakeApi)
+        val countRes = repository.fetchUnreadCount()
+        assertEquals(2, countRes.getOrNull())
+        assertEquals(2, repository.unreadCount.value)
+
+        val readAllRes = repository.markAllAsRead()
+        assertEquals(2, readAllRes.getOrNull())
+        assertEquals(0, repository.unreadCount.value)
     }
 }

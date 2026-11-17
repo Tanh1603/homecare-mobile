@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +66,7 @@ fun CartCheckoutScreen(
     val cartItems by viewModel.cartManager.items.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val networkAvailable = LocalNetworkAvailable.current
 
     var shippingAddress by remember { mutableStateOf("") }
     var orderNotes by remember { mutableStateOf("") }
@@ -145,7 +147,7 @@ fun CartCheckoutScreen(
                                 .fillMaxWidth()
                                 .height(50.dp),
                             shape = RoundedCornerShape(12.dp),
-                            enabled = uiState !is CheckoutUiState.CreatingOrder,
+                            enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable,
                             onClick = {
                                 viewModel.checkout(shippingAddress)
                             }
@@ -243,11 +245,11 @@ fun CartCheckoutScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = { viewModel.cartManager.updateQuantity(item.product.id, item.quantity - 1) },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         if (item.quantity == 1) Icons.Default.Delete else Icons.Default.Remove,
-                                        contentDescription = "Giảm",
+                                        contentDescription = "Giảm số lượng",
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -261,11 +263,11 @@ fun CartCheckoutScreen(
                                 IconButton(
                                     onClick = { viewModel.cartManager.updateQuantity(item.product.id, item.quantity + 1) },
                                     enabled = item.quantity < item.product.availableQty,
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.Add,
-                                        contentDescription = "Tăng",
+                                        contentDescription = "Tăng số lượng",
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }

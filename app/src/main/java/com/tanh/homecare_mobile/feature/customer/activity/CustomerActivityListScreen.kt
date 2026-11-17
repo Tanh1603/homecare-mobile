@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +35,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -41,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -122,7 +125,8 @@ fun CustomerActivityListScreen(
                         1 -> OrdersTabContent(
                             orders = uiState.orders,
                             onNavigateToOrderReturn = onNavigateToOrderReturn,
-                            onNavigateToPayOrder = onNavigateToPayOrder
+                            onNavigateToPayOrder = onNavigateToPayOrder,
+                            onCancelOrder = { viewModel.cancelOrder(it) }
                         )
                     }
                 }
@@ -165,7 +169,7 @@ private fun BookingsTabContent(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             )
-                            HcStatusBadge(status = bk.status)
+                            HcStatusBadge(status = bk.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.BOOKING)
                         }
 
                         Spacer(Modifier.height(HcSpacing.sm))
@@ -219,8 +223,31 @@ private fun BookingsTabContent(
 private fun OrdersTabContent(
     orders: List<OrderResponse>,
     onNavigateToOrderReturn: (orderId: String, lineId: String) -> Unit,
-    onNavigateToPayOrder: (orderId: String) -> Unit
+    onNavigateToPayOrder: (orderId: String) -> Unit,
+    onCancelOrder: (orderId: String) -> Unit
 ) {
+    var orderIdToCancel by remember { mutableStateOf<String?>(null) }
+    if (orderIdToCancel != null) {
+        AlertDialog(
+            onDismissRequest = { orderIdToCancel = null },
+            title = { Text("Xác nhận hủy đơn hàng") },
+            text = { Text("Đơn hàng chưa thanh toán sẽ bị hủy và giải phóng tồn kho. Bạn có chắc chắn không?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = orderIdToCancel!!
+                    orderIdToCancel = null
+                    onCancelOrder(id)
+                }) {
+                    Text("Hủy đơn hàng", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { orderIdToCancel = null }) {
+                    Text("Đóng")
+                }
+            }
+        )
+    }
     if (orders.isEmpty()) {
         HcEmptyState(
             icon = Icons.Default.ShoppingBag,
@@ -246,7 +273,7 @@ private fun OrdersTabContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Đơn hàng #${ord.id.take(8)}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            HcStatusBadge(status = ord.status)
+                            HcStatusBadge(status = ord.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.ORDER)
                         }
 
                         Spacer(Modifier.height(HcSpacing.sm))
@@ -267,7 +294,7 @@ private fun OrdersTabContent(
                                 Spacer(Modifier.width(HcSpacing.sm))
                                 Text(text = line.formattedLineTotal, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
-                                if (ord.isPaid) {
+                                if (ord.status == "DELIVERED" && ord.isPaid) {
                                     Spacer(Modifier.width(HcSpacing.sm))
                                     OutlinedButton(
                                         onClick = { onNavigateToOrderReturn(ord.id, line.id) },
@@ -275,7 +302,7 @@ private fun OrdersTabContent(
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Đổi/Trả", fontSize = 11.sp)
+                                        Text("Hoàn tiền", fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -293,13 +320,23 @@ private fun OrdersTabContent(
                             Text("Tổng tiền: ${ord.formattedTotalAmount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 
                             if (ord.isPendingPayment) {
-                                Button(
-                                    onClick = { onNavigateToPayOrder(ord.id) },
-                                    shape = RoundedCornerShape(HcRadius.sm)
-                                ) {
-                                    Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Thanh toán VNPAY", fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
+                                    if (ord.isCancellableUnpaid) {
+                                        OutlinedButton(
+                                            onClick = { orderIdToCancel = ord.id },
+                                            shape = RoundedCornerShape(HcRadius.sm)
+                                        ) {
+                                            Text("Hủy đơn", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onNavigateToPayOrder(ord.id) },
+                                        shape = RoundedCornerShape(HcRadius.sm)
+                                    ) {
+                                        Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Thanh toán VNPAY", fontSize = 12.sp)
+                                    }
                                 }
                             }
                         }

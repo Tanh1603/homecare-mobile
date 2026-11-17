@@ -60,4 +60,28 @@ data class PageResponse<T>(
     val size: Int = 20,
     val total: Long = 0L,
     val totalPages: Int = 0
-)
+) {
+    fun toPagedResult(): PagedResult<T> {
+        val currentPage = pagination?.page ?: page
+        val currentSize = pagination?.size ?: size
+        val totalCount = pagination?.totalItems ?: total
+        val pages = pagination?.totalPages ?: totalPages
+        return PagedResult(
+            items = items,
+            page = currentPage,
+            size = currentSize,
+            totalItems = totalCount,
+            totalPages = pages
+        )
+    }
+}
+
+data class PagedResult<T>(
+    val items: List<T>,
+    val page: Int,
+    val size: Int,
+    val totalItems: Long,
+    val totalPages: Int
+) {
+    val hasNextPage: Boolean get() = page < totalPages
+}

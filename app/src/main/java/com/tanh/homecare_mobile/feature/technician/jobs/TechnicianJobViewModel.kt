@@ -14,7 +14,6 @@ import kotlinx.coroutines.launch
 data class TechJobUiState(
     val isLoading: Boolean = false,
     val isShiftOnline: Boolean = true,
-    val incomingDispatchJob: BookingDto? = null,
     val assignedJobs: List<BookingDto> = emptyList(),
     val inProgressJobs: List<BookingDto> = emptyList(),
     val completedJobs: List<BookingDto> = emptyList(),
@@ -41,22 +40,6 @@ class TechnicianJobViewModel(
         _uiState.value = _uiState.value.copy(
             isShiftOnline = next,
             actionSuccessMessage = if (next) "Đã bật trạng thái Sẵn sàng nhận việc từ AI Auto-Dispatch" else "Đã chuyển sang trạng thái Tạm nghỉ"
-        )
-    }
-
-    fun acceptIncomingDispatch() {
-        val dispatchJob = _uiState.value.incomingDispatchJob ?: return
-        _uiState.value = _uiState.value.copy(
-            incomingDispatchJob = null,
-            actionSuccessMessage = "Đã nhận đơn #${dispatchJob.id.takeLast(4).uppercase()} thành công!"
-        )
-        loadJobs()
-    }
-
-    fun rejectIncomingDispatch(reason: String) {
-        _uiState.value = _uiState.value.copy(
-            incomingDispatchJob = null,
-            actionSuccessMessage = "Đã từ chối đơn ($reason). Hệ thống đang chuyển cho KTV tiếp theo."
         )
     }
 
@@ -118,16 +101,47 @@ class TechnicianJobViewModel(
         }
     }
 
+    fun uploadEvidence(
+        bookingId: String,
+        fileName: String,
+        contentType: String,
+        bytes: ByteArray,
+        onUploaded: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            repository.uploadWorkEvidence(bookingId, fileName, contentType, bytes)
+                .onSuccess { ev ->
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                    onUploaded(ev.id)
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        errorMessage = err.localizedMessage ?: "Tải ảnh minh chứng thất bại."
+                    )
+                }
+        }
+    }
+
     fun updateProgress(
         bookingId: String,
         kind: String,
         note: String?,
         extraCost: Long = 0L,
+        evidenceIds: List<String> = emptyList(),
         onSuccess: () -> Unit = {}
     ) {
-        val currentStatus = _uiState.value.activeJob?.status ?: "ASSIGNED"
+        val active = _uiState.value.activeJob
+        val currentStatus = active?.status ?: "ASSIGNED"
 
         if (kind.equals("COMPLETED", ignoreCase = true)) {
+            if (active?.hasPendingExtraCostApproval == true) {
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = "Khách hàng chưa phê duyệt chi phí phát sinh — chưa thể hoàn tất."
+                )
+                return
+            }
             val validation = TechnicianWorkflowValidator.validateCompleteWork(currentStatus, note)
             if (!validation.isValid) {
                 _uiState.value = _uiState.value.copy(errorMessage = validation.errorMessage)
@@ -137,7 +151,7 @@ class TechnicianJobViewModel(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.updateWorkProgress(bookingId, kind, note, extraCost)
+            val result = repository.updateWorkProgress(bookingId, kind, note, extraCost, evidenceIds)
             result.onSuccess { updatedJob ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,

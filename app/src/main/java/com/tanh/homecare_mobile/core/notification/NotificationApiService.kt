@@ -56,6 +56,12 @@ interface NotificationApiService {
         @Query("size") size: Int = 50
     ): Response<ApiEnvelope<PageResponse<NotificationItemDto>>>
 
+    @GET("notifications/unread-count")
+    suspend fun getUnreadCount(): Response<ApiEnvelope<Map<String, Long>>>
+
+    @POST("notifications/read-all")
+    suspend fun markAllAsRead(): Response<ApiEnvelope<Map<String, Int>>>
+
     @POST("notifications/{notificationId}/read")
     suspend fun markAsRead(
         @Path("notificationId") notificationId: String
