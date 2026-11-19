@@ -44,7 +44,8 @@ class CartManager {
             )
         }
 
-        val clampedQty = quantity.coerceIn(1, product.availableQty)
+        val maxQty = product.availableQty.coerceAtLeast(1)
+        val clampedQty = quantity.coerceIn(1, maxQty)
         var updatedItem: CartItem? = null
 
         _items.update { currentList ->
