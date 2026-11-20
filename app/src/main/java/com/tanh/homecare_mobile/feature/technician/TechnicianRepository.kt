@@ -64,7 +64,9 @@ class TechnicianRepository(
         kind: String,
         note: String?,
         extraCost: Long = 0L,
-        evidenceIds: List<String> = emptyList()
+        evidenceIds: List<String> = emptyList(),
+        partSource: String? = null,
+        partOrderLineId: String? = null
     ): Result<BookingDto> {
         val idempotencyKey = "tech-work-${bookingId}-${kind.lowercase()}-${System.currentTimeMillis()}"
         return try {
@@ -75,7 +77,9 @@ class TechnicianRepository(
                     kind = kind,
                     note = note,
                     extraCost = extraCost.takeIf { it > 0L },
-                    evidenceIds = evidenceIds
+                    evidenceIds = evidenceIds,
+                    partSource = partSource,
+                    partOrderLineId = partOrderLineId
                 ),
                 ifMatch = EtagStore.get("/api/v1/bookings/$bookingId")
             )

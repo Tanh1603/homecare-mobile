@@ -131,10 +131,39 @@ class BookingViewModelTest {
         assertEquals("addr-saved-1", fakeRepo.lastCreateRequest?.serviceAddressId)
     }
 
+    @Test
+    fun acceptQuotationForwardsVersionAndIdempotencyKeyAndSelectFallbackProviderUpdatesState() = runTest {
+        advanceUntilIdle()
+
+        viewModel.acceptQuotation(
+            requestId = "req-01",
+            quoteId = "quote-02",
+            version = 2,
+            idempotencyKey = "idem-quote-02-v2"
+        )
+        viewModel.selectFallbackProvider(
+            requestId = "req-01",
+            providerId = "prv-fallback-99",
+            priceType = "QUOTE_REQUIRED",
+            requiresOnsiteSurvey = true,
+            inspectionFee = 120000L
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, fakeRepo.lastAcceptedVersion)
+        assertEquals("idem-quote-02-v2", fakeRepo.lastIdempotencyKey)
+        assertEquals("ACCEPTED", viewModel.quoteAcceptState.value?.getOrNull()?.status)
+        assertEquals("prv-fallback-99", fakeRepo.lastFallbackRequest?.providerId)
+        assertEquals("AWAITING_PROVIDER", viewModel.fallbackSelectionState.value?.getOrNull()?.status)
+    }
+
     private class FakeBookingRepository(
         private val services: List<ServiceOfferingDto>
     ) : BookingRepository {
         var lastCreateRequest: CreateBookingRequest? = null
+        var lastAcceptedVersion: Int? = null
+        var lastIdempotencyKey: String? = null
+        var lastFallbackRequest: SelectFallbackProviderRequest? = null
 
         override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> {
             val list = if (category != null) services.filter { it.category == category } else services
@@ -178,5 +207,48 @@ class BookingViewModelTest {
 
         override suspend fun getBooking(bookingId: String): Result<BookingDto> =
             Result.failure(NotImplementedError())
+
+        override suspend fun acceptQuotation(
+            requestId: String,
+            quoteId: String,
+            version: Int,
+            idempotencyKey: String
+        ): Result<QuotationDto> {
+            lastAcceptedVersion = version
+            lastIdempotencyKey = idempotencyKey
+            return Result.success(
+                QuotationDto(
+                    id = quoteId,
+                    serviceRequestId = requestId,
+                    providerId = "prv-01",
+                    version = version,
+                    itemsTotal = 500000L,
+                    inspectionFeePaid = 150000L,
+                    inspectionFeeCredit = 150000L,
+                    totalDueAfterCredit = 350000L,
+                    status = "ACCEPTED",
+                    repairBookingId = "bk-repair-99"
+                )
+            )
+        }
+
+        override suspend fun selectFallbackProvider(
+            requestId: String,
+            request: SelectFallbackProviderRequest
+        ): Result<ServiceRequestDto> {
+            lastFallbackRequest = request
+            return Result.success(
+                ServiceRequestDto(
+                    id = requestId,
+                    requestType = "WARRANTY_CLAIM",
+                    serviceCategory = "AC",
+                    priceType = request.priceType ?: "FIXED",
+                    requiresOnsiteSurvey = request.requiresOnsiteSurvey ?: false,
+                    inspectionFee = request.inspectionFee ?: 0L,
+                    assignedProviderId = request.providerId,
+                    status = "AWAITING_PROVIDER"
+                )
+            )
+        }
     }
 }

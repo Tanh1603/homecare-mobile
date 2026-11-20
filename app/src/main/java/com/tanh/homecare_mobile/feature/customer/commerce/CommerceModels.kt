@@ -56,14 +56,26 @@ data class ServiceOfferingItemDto(
 @Serializable
 data class OrderLineRequest(
     val productId: String,
-    val quantity: Int
+    val quantity: Int,
+    val targetDeviceId: String? = null
+)
+
+@Serializable
+data class PartCompatibilityResultDto(
+    val partProductId: String,
+    val status: String,
+    val source: String? = null,
+    val version: String? = null
 )
 
 @Serializable
 data class CreateOrderRequest(
     val items: List<OrderLineRequest>,
     val shippingAddress: String? = null,
-    val shippingAddressId: String? = null
+    val shippingAddressId: String? = null,
+    val installOfferingId: String? = null,
+    val serviceAddressId: String? = null,
+    val preferredInstallStart: String? = null
 )
 
 @Serializable

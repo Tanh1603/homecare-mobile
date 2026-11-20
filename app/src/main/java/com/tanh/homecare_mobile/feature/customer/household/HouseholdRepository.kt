@@ -31,6 +31,8 @@ interface HouseholdRepository {
     suspend fun listDevices(householdId: String? = null): Result<List<DeviceDto>>
     suspend fun createDevice(request: CreateDeviceRequest): Result<DeviceDto>
     suspend fun getDevice(deviceId: String): Result<DeviceDto>
+    suspend fun getDeviceLifecycle(deviceId: String): Result<DeviceLifecycleDto> =
+        Result.failure(NotImplementedError())
     suspend fun updateDevice(deviceId: String, request: UpdateDeviceRequest): Result<DeviceDto> =
         Result.failure(NotImplementedError())
     suspend fun deleteDevice(deviceId: String): Result<Unit> =
@@ -141,6 +143,9 @@ class DefaultHouseholdRepository(
 
     override suspend fun getDevice(deviceId: String): Result<DeviceDto> =
         unwrapData("Device not found") { apiService.getDevice(deviceId) }
+
+    override suspend fun getDeviceLifecycle(deviceId: String): Result<DeviceLifecycleDto> =
+        unwrapData("Device lifecycle not found") { apiService.getDeviceLifecycle(deviceId) }
 
     override suspend fun updateDevice(deviceId: String, request: UpdateDeviceRequest): Result<DeviceDto> =
         unwrapData("Failed to update device") { apiService.updateDevice(deviceId, request) }

@@ -73,4 +73,23 @@ interface BookingApiService {
         @retrofit2.http.Header("If-Match") ifMatch: String?,
         @Body request: ApproveExtraCostRequest
     ): Response<ApiEnvelope<BookingDto>>
+
+    @GET("service-requests/{requestId}/quotations")
+    suspend fun listQuotations(
+        @Path("requestId") requestId: String
+    ): Response<ApiEnvelope<List<QuotationDto>>>
+
+    @POST("service-requests/{requestId}/quotations/{quoteId}/accept")
+    suspend fun acceptQuotation(
+        @Path("requestId") requestId: String,
+        @Path("quoteId") quoteId: String,
+        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: AcceptQuotationRequest
+    ): Response<ApiEnvelope<QuotationDto>>
+
+    @POST("service-requests/{requestId}/fallback-provider")
+    suspend fun selectFallbackProvider(
+        @Path("requestId") requestId: String,
+        @Body request: SelectFallbackProviderRequest
+    ): Response<ApiEnvelope<ServiceRequestDto>>
 }

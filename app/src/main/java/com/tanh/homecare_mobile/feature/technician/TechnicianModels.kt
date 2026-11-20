@@ -8,7 +8,9 @@ data class TechWorkUpdateRequest(
     val kind: String, // ARRIVED, DIAGNOSED, STARTED, IN_PROGRESS, NOTE, COMPLETED
     val note: String? = null,
     val extraCost: Long? = null,
-    val evidenceIds: List<String> = emptyList()
+    val evidenceIds: List<String> = emptyList(),
+    val partSource: String? = null,
+    val partOrderLineId: String? = null
 )
 
 @Serializable

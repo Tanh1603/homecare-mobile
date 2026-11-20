@@ -159,3 +159,64 @@ data class BookingDto(
             else -> status
         }
 }
+
+@Serializable
+data class QuotationItemDto(
+    val id: String? = null,
+    val rowIndex: Int = 1,
+    val type: String,
+    val description: String,
+    val quantity: Int,
+    val unitPrice: Long,
+    val lineTotal: Long
+)
+
+@Serializable
+data class QuotationDto(
+    val id: String,
+    val serviceRequestId: String,
+    val providerId: String,
+    val version: Int,
+    val currency: String = "VND",
+    val items: List<QuotationItemDto> = emptyList(),
+    val itemsTotal: Long = 0L,
+    val inspectionFeePaid: Long = 0L,
+    val inspectionFeeCredit: Long = 0L,
+    val totalDueAfterCredit: Long = 0L,
+    val policyVersion: String = "v1",
+    val validUntil: String? = null,
+    val status: String = "SENT",
+    val repairBookingId: String? = null
+)
+
+@Serializable
+data class AcceptQuotationRequest(
+    val version: Int
+)
+
+@Serializable
+data class SelectFallbackProviderRequest(
+    val providerId: String,
+    val serviceOfferingId: String? = null,
+    val priceType: String? = null,
+    val requiresOnsiteSurvey: Boolean? = null,
+    val inspectionFee: Long? = null
+)
+
+@Serializable
+data class ServiceRequestDto(
+    val id: String,
+    val requestType: String,
+    val serviceCategory: String,
+    val priceType: String = "FIXED",
+    val requiresOnsiteSurvey: Boolean = false,
+    val inspectionFee: Long = 0L,
+    val deviceId: String? = null,
+    val warrantyId: String? = null,
+    val assignedProviderId: String? = null,
+    val fallbackReason: String? = null,
+    val diagnosticBookingId: String? = null,
+    val repairBookingId: String? = null,
+    val acceptedQuotationId: String? = null,
+    val status: String
+)

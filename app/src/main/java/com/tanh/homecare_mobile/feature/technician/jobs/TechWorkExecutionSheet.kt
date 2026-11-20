@@ -68,7 +68,14 @@ fun TechWorkExecutionSheet(
     hasPendingExtraCostApproval: Boolean = false,
     onUploadEvidence: (fileName: String, contentType: String, bytes: ByteArray, onUploaded: (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onDismiss: () -> Unit,
-    onSubmit: (kind: String, note: String, extraCost: Long, evidenceIds: List<String>) -> Unit
+    onSubmit: (
+        kind: String,
+        note: String,
+        extraCost: Long,
+        evidenceIds: List<String>,
+        partSource: String?,
+        partOrderLineId: String?
+    ) -> Unit
 ) {
     val context = LocalContext.current
     var note by remember { mutableStateOf("") }
@@ -98,6 +105,8 @@ fun TechWorkExecutionSheet(
         )
     }
     val selectedPartIds = remember { mutableStateListOf<String>() }
+    var partSource by remember { mutableStateOf<String?>(null) }
+    var partOrderLineId by remember { mutableStateOf("") }
 
     val totalExtraCost = availableParts
         .filter { selectedPartIds.contains(it.id) }
@@ -242,6 +251,32 @@ fun TechWorkExecutionSheet(
                     }
                 }
 
+                Text(
+                    text = "Nguồn linh kiện",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "CUSTOMER_SUPPLIED" to "Khách cung cấp",
+                        "PROVIDER_STOCK" to "Kho đối tác",
+                        "HOMECARE_ORDER" to "Đơn HomeCare"
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = partSource == value,
+                            onClick = { partSource = value },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                if (partSource == "HOMECARE_ORDER") {
+                    HcTextField(
+                        value = partOrderLineId,
+                        onValueChange = { partOrderLineId = it },
+                        label = "Mã dòng đơn linh kiện"
+                    )
+                }
+
                 if (totalExtraCost > 0L) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
@@ -379,7 +414,14 @@ fun TechWorkExecutionSheet(
                         quickChips.firstOrNull() ?: "Đã cập nhật bước $actionKind"
                     } else note
 
-                    onSubmit(actionKind, "$baseNote$partsSummary", totalExtraCost, uploadedEvidenceIds.toList())
+                    onSubmit(
+                        actionKind,
+                        "$baseNote$partsSummary",
+                        totalExtraCost,
+                        uploadedEvidenceIds.toList(),
+                        partSource,
+                        partOrderLineId.trim().ifBlank { null }
+                    )
                 },
                 isLoading = isLoading,
                 enabled = networkAvailable && !(actionKind == "COMPLETED" && hasPendingExtraCostApproval),

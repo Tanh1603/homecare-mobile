@@ -130,6 +130,8 @@ class TechnicianJobViewModel(
         note: String?,
         extraCost: Long = 0L,
         evidenceIds: List<String> = emptyList(),
+        partSource: String? = null,
+        partOrderLineId: String? = null,
         onSuccess: () -> Unit = {}
     ) {
         val active = _uiState.value.activeJob
@@ -151,7 +153,9 @@ class TechnicianJobViewModel(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.updateWorkProgress(bookingId, kind, note, extraCost, evidenceIds)
+            val result = repository.updateWorkProgress(
+                bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId
+            )
             result.onSuccess { updatedJob ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,

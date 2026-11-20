@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.update
 
 data class CartItem(
     val product: ProductDto,
-    val quantity: Int
+    val quantity: Int,
+    val targetDeviceId: String? = null
 ) {
     val subtotal: Long
         get() = product.resolvedUnitPrice * quantity
@@ -35,7 +36,7 @@ class CartManager {
     val totalAmount: Long
         get() = _items.value.sumOf { it.subtotal }
 
-    fun addProduct(product: ProductDto, quantity: Int = 1): AddCartResult {
+    fun addProduct(product: ProductDto, quantity: Int = 1, targetDeviceId: String? = null): AddCartResult {
         val currentMerchant = currentMerchantId
         if (currentMerchant != null && currentMerchant != product.merchantId) {
             return AddCartResult.DifferentMerchantConflict(
@@ -53,22 +54,25 @@ class CartManager {
             if (existingIndex >= 0) {
                 val existing = currentList[existingIndex]
                 val newQty = (existing.quantity + clampedQty).coerceAtMost(product.availableQty)
-                val newItem = existing.copy(quantity = newQty)
+                val newItem = existing.copy(
+                    quantity = newQty,
+                    targetDeviceId = targetDeviceId ?: existing.targetDeviceId
+                )
                 updatedItem = newItem
                 currentList.toMutableList().apply { set(existingIndex, newItem) }
             } else {
-                val newItem = CartItem(product = product, quantity = clampedQty)
+                val newItem = CartItem(product = product, quantity = clampedQty, targetDeviceId = targetDeviceId)
                 updatedItem = newItem
                 currentList + newItem
             }
         }
 
-        return AddCartResult.Success(updatedItem ?: CartItem(product, clampedQty))
+        return AddCartResult.Success(updatedItem ?: CartItem(product, clampedQty, targetDeviceId))
     }
 
-    fun clearAndAdd(product: ProductDto, quantity: Int = 1): AddCartResult {
+    fun clearAndAdd(product: ProductDto, quantity: Int = 1, targetDeviceId: String? = null): AddCartResult {
         clearCart()
-        return addProduct(product, quantity)
+        return addProduct(product, quantity, targetDeviceId)
     }
 
     fun updateQuantity(productId: String, newQuantity: Int) {

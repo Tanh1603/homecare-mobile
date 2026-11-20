@@ -99,6 +99,11 @@ interface HouseholdApiService {
         @Path("deviceId") deviceId: String
     ): Response<ApiEnvelope<DeviceDto>>
 
+    @GET("devices/{deviceId}/lifecycle")
+    suspend fun getDeviceLifecycle(
+        @Path("deviceId") deviceId: String
+    ): Response<ApiEnvelope<DeviceLifecycleDto>>
+
     @PATCH("devices/{deviceId}")
     suspend fun updateDevice(
         @Path("deviceId") deviceId: String,

@@ -24,8 +24,14 @@ class CommerceCheckoutViewModel(
 
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Idle)
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
+    private var lastInstallationRequest: InstallationRequest? = null
 
-    fun checkout(shippingAddress: String, shippingAddressId: String? = null) {
+    fun checkout(
+        shippingAddress: String,
+        shippingAddressId: String? = null,
+        installOfferingId: String? = null,
+        serviceAddressId: String? = null
+    ) {
         val currentItems = cartManager.items.value
         if (currentItems.isEmpty()) {
             _uiState.value = CheckoutUiState.Error("Giỏ hàng đang trống")
@@ -38,16 +44,23 @@ class CommerceCheckoutViewModel(
         }
 
         val orderLines = currentItems.map {
-            OrderLineRequest(productId = it.product.id, quantity = it.quantity)
+            OrderLineRequest(
+                productId = it.product.id,
+                quantity = it.quantity,
+                targetDeviceId = it.targetDeviceId
+            )
         }
 
         _uiState.value = CheckoutUiState.CreatingOrder
+        lastInstallationRequest = InstallationRequest(installOfferingId, serviceAddressId)
 
         viewModelScope.launch {
             val orderRes = repository.createOrderWithAddress(
                 items = orderLines,
                 shippingAddress = shippingAddress.trim().ifBlank { null },
-                shippingAddressId = shippingAddressId?.takeIf { it.isNotBlank() }
+                shippingAddressId = shippingAddressId?.takeIf { it.isNotBlank() },
+                installOfferingId = installOfferingId?.takeIf { it.isNotBlank() },
+                serviceAddressId = serviceAddressId?.takeIf { it.isNotBlank() }
             )
             orderRes.fold(
                 onSuccess = { order ->
@@ -62,6 +75,12 @@ class CommerceCheckoutViewModel(
             )
         }
     }
+
+    fun continueWithoutInstallation(shippingAddress: String, shippingAddressId: String? = null) {
+        checkout(shippingAddress, shippingAddressId, null, null)
+    }
+
+    fun hasInstallationRequest(): Boolean = lastInstallationRequest?.offeringId != null
 
     fun payExistingOrder(orderId: String) {
         _uiState.value = CheckoutUiState.CreatingOrder
@@ -108,4 +127,6 @@ class CommerceCheckoutViewModel(
     fun resetState() {
         _uiState.value = CheckoutUiState.Idle
     }
+
+    private data class InstallationRequest(val offeringId: String?, val serviceAddressId: String?)
 }

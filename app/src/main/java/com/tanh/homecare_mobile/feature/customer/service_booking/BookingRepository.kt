@@ -25,6 +25,16 @@ interface BookingRepository {
         approved: Boolean,
         note: String? = null
     ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun acceptQuotation(
+        requestId: String,
+        quoteId: String,
+        version: Int,
+        idempotencyKey: String
+    ): Result<QuotationDto> = Result.failure(NotImplementedError())
+    suspend fun selectFallbackProvider(
+        requestId: String,
+        request: SelectFallbackProviderRequest
+    ): Result<ServiceRequestDto> = Result.failure(NotImplementedError())
 }
 
 class DefaultBookingRepository(

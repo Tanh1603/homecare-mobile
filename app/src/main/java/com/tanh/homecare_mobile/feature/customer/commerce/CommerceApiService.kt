@@ -28,6 +28,14 @@ interface CommerceApiService {
         @Path("productId") productId: String
     ): Response<ApiEnvelope<ProductDto>>
 
+    @GET("products/compatible")
+    suspend fun getPartCompatibility(
+        @Query("partProductId") partProductId: String,
+        @Query("deviceType") deviceType: String,
+        @Query("deviceBrand") deviceBrand: String,
+        @Query("deviceModel") deviceModel: String
+    ): Response<ApiEnvelope<PartCompatibilityResultDto>>
+
     @GET("services")
     suspend fun getFeaturedServices(
         @Query("page") page: Int = 1,

@@ -556,6 +556,10 @@ fun AppNavGraph(
                 },
                 onBookMaintenanceClick = { devId ->
                     navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?deviceId=$devId")
+                },
+                onBuyCompatiblePartClick = { product, devId ->
+                    checkoutViewModel.cartManager.clearAndAdd(product, 1, targetDeviceId = devId)
+                    navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
                 }
             )
         }
@@ -765,8 +769,8 @@ fun AppNavGraph(
                             techJobViewModel.uploadEvidence(activeExecutionBookingId!!, fileName, contentType, bytes, onUploaded)
                         },
                         onDismiss = { activeExecutionBookingId = null },
-                        onSubmit = { kind, note, extraCost, evidenceIds ->
-                            techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost, evidenceIds) {
+                        onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
+                            techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {
                                 activeExecutionBookingId = null
                             }
                         }
@@ -817,8 +821,8 @@ fun AppNavGraph(
                         techJobViewModel.uploadEvidence(bookingId, fileName, contentType, bytes, onUploaded)
                     },
                     onDismiss = { activeSheetKind = null },
-                    onSubmit = { kind, note, extraCost, evidenceIds ->
-                        techJobViewModel.updateProgress(bookingId, kind, note, extraCost, evidenceIds) {
+                    onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
+                        techJobViewModel.updateProgress(bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {
                             activeSheetKind = null
                         }
                     }

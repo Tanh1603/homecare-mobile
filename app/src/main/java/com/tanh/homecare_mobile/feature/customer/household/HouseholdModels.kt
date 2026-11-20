@@ -102,6 +102,36 @@ data class DeviceDto(
 }
 
 @Serializable
+data class DeviceLifecycleDto(
+    val deviceId: String,
+    val householdId: String,
+    val ownerProfileId: String? = null,
+    val name: String,
+    val deviceType: String,
+    val brand: String,
+    val model: String,
+    val serialNumber: String? = null,
+    val installationStatus: String? = null,
+    val installationCompletedAt: String? = null,
+    val installationBookingId: String? = null,
+    val orderId: String? = null,
+    val orderLineId: String? = null,
+    val warrantyStatus: String? = null,
+    val warrantySource: String? = null,
+    val manufacturerRegistrationStatus: String? = null,
+    val triggerEvidenceRef: String? = null,
+    val maintenanceSchedule: List<MaintenanceScheduleDto> = emptyList(),
+    val careTimeline: List<CareRecordDto> = emptyList(),
+    val linkedPartOrders: List<String> = emptyList()
+)
+
+data class CompatiblePartRecommendationDto(
+    val product: com.tanh.homecare_mobile.feature.customer.commerce.ProductDto,
+    val compatibilityStatus: String,
+    val source: String? = null
+)
+
+@Serializable
 data class CreateDeviceRequest(
     val householdId: String,
     val name: String,

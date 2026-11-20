@@ -144,4 +144,48 @@ class BookingViewModel(
     fun resetCreateState() {
         _createState.value = BookingCreateUiState.Idle
     }
+
+    private val _quoteAcceptState = MutableStateFlow<Result<QuotationDto>?>(null)
+    val quoteAcceptState: StateFlow<Result<QuotationDto>?> = _quoteAcceptState.asStateFlow()
+
+    fun acceptQuotation(
+        requestId: String,
+        quoteId: String,
+        version: Int,
+        idempotencyKey: String = "quote-accept-$quoteId-v$version"
+    ) {
+        viewModelScope.launch {
+            _quoteAcceptState.value = repository.acceptQuotation(
+                requestId = requestId,
+                quoteId = quoteId,
+                version = version,
+                idempotencyKey = idempotencyKey
+            )
+        }
+    }
+
+    private val _fallbackSelectionState = MutableStateFlow<Result<ServiceRequestDto>?>(null)
+    val fallbackSelectionState: StateFlow<Result<ServiceRequestDto>?> = _fallbackSelectionState.asStateFlow()
+
+    fun selectFallbackProvider(
+        requestId: String,
+        providerId: String,
+        serviceOfferingId: String? = null,
+        priceType: String? = null,
+        requiresOnsiteSurvey: Boolean? = null,
+        inspectionFee: Long? = null
+    ) {
+        viewModelScope.launch {
+            _fallbackSelectionState.value = repository.selectFallbackProvider(
+                requestId = requestId,
+                request = SelectFallbackProviderRequest(
+                    providerId = providerId,
+                    serviceOfferingId = serviceOfferingId,
+                    priceType = priceType,
+                    requiresOnsiteSurvey = requiresOnsiteSurvey,
+                    inspectionFee = inspectionFee
+                )
+            )
+        }
+    }
 }

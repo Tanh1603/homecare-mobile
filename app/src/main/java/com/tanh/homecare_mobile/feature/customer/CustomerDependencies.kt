@@ -35,7 +35,7 @@ object CustomerDependencies {
 
     fun provideHomeViewModel(): SuperAppHomeViewModel = SuperAppHomeViewModel(commerceRepository)
     fun provideCheckoutViewModel(): CommerceCheckoutViewModel = CommerceCheckoutViewModel(cartManager, commerceRepository)
-    fun provideHouseholdViewModel(): HouseholdViewModel = HouseholdViewModel(householdRepository)
+    fun provideHouseholdViewModel(): HouseholdViewModel = HouseholdViewModel(householdRepository, commerceRepository)
     fun provideBookingViewModel(): BookingViewModel = BookingViewModel(bookingRepository)
     fun provideActivityViewModel(): CustomerActivityViewModel = CustomerActivityViewModel(commerceRepository, bookingRepository)
 }
