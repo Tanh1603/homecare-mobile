@@ -62,7 +62,23 @@ data class OrderLineRequest(
 @Serializable
 data class CreateOrderRequest(
     val items: List<OrderLineRequest>,
-    val shippingAddress: String
+    val shippingAddress: String? = null,
+    val shippingAddressId: String? = null
+)
+
+@Serializable
+data class AddressSnapshotDto(
+    val addressId: String? = null,
+    val recipientName: String? = null,
+    val phoneNumber: String? = null,
+    val addressLine: String? = null,
+    val wardCode: String? = null,
+    val wardName: String? = null,
+    val provinceCode: String? = null,
+    val provinceName: String? = null,
+    val formattedAddress: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @Serializable
@@ -102,6 +118,7 @@ data class OrderResponse(
     val buyerProfileId: String? = null,
     val merchantId: String? = null,
     val shippingAddress: String,
+    val shippingAddressSnapshot: AddressSnapshotDto? = null,
     val totalAmount: Long,
     val status: String, // AWAITING_PAYMENT, CONFIRMED, PAYMENT_FAILED, DELIVERED
     val paymentStatus: String, // UNPAID, PAID, FAILED

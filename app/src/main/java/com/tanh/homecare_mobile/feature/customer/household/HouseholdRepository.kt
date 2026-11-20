@@ -12,6 +12,22 @@ interface HouseholdRepository {
         Result.failure(NotImplementedError())
     suspend fun deleteHousehold(householdId: String): Result<Unit> =
         Result.failure(NotImplementedError())
+    suspend fun assignHouseholdServiceAddress(householdId: String, addressId: String): Result<HouseholdDto> =
+        Result.failure(NotImplementedError())
+    suspend fun listProvinces(query: String? = null): Result<List<LocationDto>> =
+        Result.success(emptyList())
+    suspend fun listWards(provinceCode: String, query: String? = null): Result<List<LocationDto>> =
+        Result.success(emptyList())
+    suspend fun listAddresses(): Result<List<UserAddressDto>> =
+        Result.success(emptyList())
+    suspend fun createAddress(request: CreateUserAddressRequest): Result<UserAddressDto> =
+        Result.failure(NotImplementedError())
+    suspend fun updateAddress(addressId: String, request: UpdateUserAddressRequest): Result<UserAddressDto> =
+        Result.failure(NotImplementedError())
+    suspend fun setDefaultAddress(addressId: String): Result<UserAddressDto> =
+        Result.failure(NotImplementedError())
+    suspend fun deleteAddress(addressId: String): Result<Unit> =
+        Result.failure(NotImplementedError())
     suspend fun listDevices(householdId: String? = null): Result<List<DeviceDto>>
     suspend fun createDevice(request: CreateDeviceRequest): Result<DeviceDto>
     suspend fun getDevice(deviceId: String): Result<DeviceDto>
@@ -90,6 +106,32 @@ class DefaultHouseholdRepository(
 
     override suspend fun deleteHousehold(householdId: String): Result<Unit> =
         unwrapUnit("Failed to delete household") { apiService.deleteHousehold(householdId) }
+
+    override suspend fun assignHouseholdServiceAddress(householdId: String, addressId: String): Result<HouseholdDto> =
+        unwrapData("Failed to assign household address") {
+            apiService.assignHouseholdServiceAddress(householdId, AssignHouseholdServiceAddressRequest(addressId))
+        }
+
+    override suspend fun listProvinces(query: String?): Result<List<LocationDto>> =
+        unwrapData("Failed to list provinces") { apiService.listProvinces(query) }
+
+    override suspend fun listWards(provinceCode: String, query: String?): Result<List<LocationDto>> =
+        unwrapData("Failed to list wards") { apiService.listWards(provinceCode, query) }
+
+    override suspend fun listAddresses(): Result<List<UserAddressDto>> =
+        unwrapData("Failed to list addresses") { apiService.listAddresses() }
+
+    override suspend fun createAddress(request: CreateUserAddressRequest): Result<UserAddressDto> =
+        unwrapData("Failed to create address") { apiService.createAddress(request) }
+
+    override suspend fun updateAddress(addressId: String, request: UpdateUserAddressRequest): Result<UserAddressDto> =
+        unwrapData("Failed to update address") { apiService.updateAddress(addressId, request) }
+
+    override suspend fun setDefaultAddress(addressId: String): Result<UserAddressDto> =
+        unwrapData("Failed to set default address") { apiService.setDefaultAddress(addressId) }
+
+    override suspend fun deleteAddress(addressId: String): Result<Unit> =
+        unwrapUnit("Failed to delete address") { apiService.deleteAddress(addressId) }
 
     override suspend fun listDevices(householdId: String?): Result<List<DeviceDto>> =
         unwrapData("Failed to list devices") { apiService.listDevices(householdId = householdId) }.map { it.items }

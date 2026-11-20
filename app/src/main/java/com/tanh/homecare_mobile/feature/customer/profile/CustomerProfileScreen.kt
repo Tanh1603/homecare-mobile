@@ -71,6 +71,7 @@ fun CustomerProfileScreen(
     onNavigateToServices: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onNavigateToForgotPassword: () -> Unit,
+    onNavigateToAddressBook: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -186,6 +187,13 @@ fun CustomerProfileScreen(
                     title = "Thiết bị trong gia đình",
                     subtitle = "Quản lý máy lạnh, máy giặt, tủ lạnh...",
                     onClick = onNavigateToDevices
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                ProfileMenuItem(
+                    icon = Icons.Default.LocationOn,
+                    title = "Sổ địa chỉ",
+                    subtitle = "Quản lý địa chỉ nhận hàng và sửa chữa",
+                    onClick = onNavigateToAddressBook
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 ProfileMenuItem(

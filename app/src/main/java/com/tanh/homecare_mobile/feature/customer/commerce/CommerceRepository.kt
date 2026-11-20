@@ -18,6 +18,12 @@ interface CommerceRepository {
 
     suspend fun createOrder(items: List<OrderLineRequest>, shippingAddress: String): Result<OrderResponse>
 
+    suspend fun createOrderWithAddress(
+        items: List<OrderLineRequest>,
+        shippingAddress: String? = null,
+        shippingAddressId: String? = null
+    ): Result<OrderResponse> = createOrder(items, shippingAddress ?: "")
+
     suspend fun listOrders(page: Int = 1, size: Int = 20): Result<List<OrderResponse>>
 
     suspend fun getOrder(orderId: String): Result<OrderResponse>
@@ -97,9 +103,15 @@ class DefaultCommerceRepository(
     override suspend fun createOrder(
         items: List<OrderLineRequest>,
         shippingAddress: String
+    ): Result<OrderResponse> = createOrderWithAddress(items, shippingAddress, null)
+
+    override suspend fun createOrderWithAddress(
+        items: List<OrderLineRequest>,
+        shippingAddress: String?,
+        shippingAddressId: String?
     ): Result<OrderResponse> {
         return try {
-            val response = apiService.createOrder(CreateOrderRequest(items, shippingAddress))
+            val response = apiService.createOrder(CreateOrderRequest(items, shippingAddress, shippingAddressId))
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)
             } else {

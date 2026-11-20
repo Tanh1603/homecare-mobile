@@ -7,14 +7,74 @@ data class HouseholdDto(
     val id: String,
     val name: String,
     val address: String,
-    val timezone: String? = "Asia/Ho_Chi_Minh"
+    val timezone: String? = "Asia/Ho_Chi_Minh",
+    val defaultServiceAddressId: String? = null
 )
 
 @Serializable
 data class CreateHouseholdRequest(
     val name: String,
-    val address: String,
-    val timezone: String = "Asia/Ho_Chi_Minh"
+    val address: String? = null,
+    val timezone: String = "Asia/Ho_Chi_Minh",
+    val defaultServiceAddressId: String? = null
+)
+
+@Serializable
+data class LocationDto(
+    val officialCode: String,
+    val name: String,
+    val level: String,
+    val codename: String = "",
+    val divisionType: String = "",
+    val phoneCode: Int? = null,
+    val parentCode: String? = null
+)
+
+@Serializable
+data class UserAddressDto(
+    val id: String,
+    val label: String,
+    val recipientName: String,
+    val phoneNumber: String,
+    val addressLine: String,
+    val wardCode: String,
+    val wardName: String,
+    val provinceCode: String,
+    val provinceName: String,
+    val formattedAddress: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val defaultShipping: Boolean = false,
+    val createdAt: String? = null,
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class CreateUserAddressRequest(
+    val label: String,
+    val recipientName: String,
+    val phoneNumber: String,
+    val addressLine: String,
+    val locationCode: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val defaultShipping: Boolean = false
+)
+
+@Serializable
+data class UpdateUserAddressRequest(
+    val label: String? = null,
+    val recipientName: String? = null,
+    val phoneNumber: String? = null,
+    val addressLine: String? = null,
+    val locationCode: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
+
+@Serializable
+data class AssignHouseholdServiceAddressRequest(
+    val addressId: String
 )
 
 @Serializable

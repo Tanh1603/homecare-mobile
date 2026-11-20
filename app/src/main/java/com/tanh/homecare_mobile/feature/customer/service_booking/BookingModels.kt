@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import com.tanh.homecare_mobile.feature.customer.commerce.AddressSnapshotDto
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -47,11 +48,12 @@ data class CreateBookingRequest(
     val deviceType: String? = null,
     val preferredStart: String? = null,
     val preferredEnd: String? = null,
-    val address: String,
+    val address: String? = null,
     val notes: String? = null,
     val bookingType: String = "STANDARD", // STANDARD, WARRANTY_CLAIM, EMERGENCY
     val warrantyId: String? = null,
-    val preferredProviderId: String? = null
+    val preferredProviderId: String? = null,
+    val serviceAddressId: String? = null
 )
 
 @Serializable
@@ -126,6 +128,7 @@ data class BookingDto(
     val preferredStart: String? = null,
     val preferredEnd: String? = null,
     val address: String,
+    val addressSnapshot: AddressSnapshotDto? = null,
     val notes: String? = null,
     val status: String, // REQUESTED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
     val allocationStatus: String? = null, // ALLOCATION_PENDING, ALLOCATED, ALLOCATION_FAILED

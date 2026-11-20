@@ -25,14 +25,14 @@ class CommerceCheckoutViewModel(
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Idle)
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
-    fun checkout(shippingAddress: String) {
+    fun checkout(shippingAddress: String, shippingAddressId: String? = null) {
         val currentItems = cartManager.items.value
         if (currentItems.isEmpty()) {
             _uiState.value = CheckoutUiState.Error("Giỏ hàng đang trống")
             return
         }
 
-        if (shippingAddress.isBlank()) {
+        if (shippingAddressId.isNullOrBlank() && shippingAddress.isBlank()) {
             _uiState.value = CheckoutUiState.Error("Vui lòng nhập địa chỉ nhận hàng")
             return
         }
@@ -44,7 +44,11 @@ class CommerceCheckoutViewModel(
         _uiState.value = CheckoutUiState.CreatingOrder
 
         viewModelScope.launch {
-            val orderRes = repository.createOrder(orderLines, shippingAddress.trim())
+            val orderRes = repository.createOrderWithAddress(
+                items = orderLines,
+                shippingAddress = shippingAddress.trim().ifBlank { null },
+                shippingAddressId = shippingAddressId?.takeIf { it.isNotBlank() }
+            )
             orderRes.fold(
                 onSuccess = { order ->
                     // Order is already persisted and stock reserved; clear cart so payment-init retry cannot duplicate orders.

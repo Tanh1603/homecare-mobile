@@ -8,6 +8,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -38,6 +39,47 @@ interface HouseholdApiService {
     @DELETE("households/{householdId}")
     suspend fun deleteHousehold(
         @Path("householdId") householdId: String
+    ): Response<ApiEnvelope<Unit>>
+
+    @PUT("households/{householdId}/service-address")
+    suspend fun assignHouseholdServiceAddress(
+        @Path("householdId") householdId: String,
+        @Body request: AssignHouseholdServiceAddressRequest
+    ): Response<ApiEnvelope<HouseholdDto>>
+
+    @GET("locations/provinces")
+    suspend fun listProvinces(
+        @Query("q") query: String? = null
+    ): Response<ApiEnvelope<List<LocationDto>>>
+
+    @GET("locations/{provinceCode}/wards")
+    suspend fun listWards(
+        @Path("provinceCode") provinceCode: String,
+        @Query("q") query: String? = null
+    ): Response<ApiEnvelope<List<LocationDto>>>
+
+    @GET("addresses")
+    suspend fun listAddresses(): Response<ApiEnvelope<List<UserAddressDto>>>
+
+    @POST("addresses")
+    suspend fun createAddress(
+        @Body request: CreateUserAddressRequest
+    ): Response<ApiEnvelope<UserAddressDto>>
+
+    @PUT("addresses/{addressId}")
+    suspend fun updateAddress(
+        @Path("addressId") addressId: String,
+        @Body request: UpdateUserAddressRequest
+    ): Response<ApiEnvelope<UserAddressDto>>
+
+    @PATCH("addresses/{addressId}/default")
+    suspend fun setDefaultAddress(
+        @Path("addressId") addressId: String
+    ): Response<ApiEnvelope<UserAddressDto>>
+
+    @DELETE("addresses/{addressId}")
+    suspend fun deleteAddress(
+        @Path("addressId") addressId: String
     ): Response<ApiEnvelope<Unit>>
 
     @GET("devices")

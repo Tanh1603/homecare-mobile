@@ -18,6 +18,11 @@ data class HouseholdUiState(
     val warranties: List<WarrantyDto> = emptyList(),
     val careRecords: List<CareRecordDto> = emptyList(),
     val maintenanceSchedules: List<MaintenanceScheduleDto> = emptyList(),
+    val addresses: List<UserAddressDto> = emptyList(),
+    val provinces: List<LocationDto> = emptyList(),
+    val wards: List<LocationDto> = emptyList(),
+    val isLoadingAddresses: Boolean = false,
+    val isSavingAddress: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -172,6 +177,92 @@ class HouseholdViewModel(
             }.onFailure { err ->
                 _uiState.update { it.copy(errorMessage = err.message) }
             }
+        }
+    }
+
+    fun loadAddresses() {
+        _uiState.update { it.copy(isLoadingAddresses = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.listAddresses().fold(
+                onSuccess = { list ->
+                    _uiState.update { it.copy(isLoadingAddresses = false, addresses = list) }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isLoadingAddresses = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun loadProvinces(query: String? = null) {
+        viewModelScope.launch {
+            repository.listProvinces(query).onSuccess { list ->
+                _uiState.update { it.copy(provinces = list) }
+            }
+        }
+    }
+
+    fun loadWards(provinceCode: String, query: String? = null) {
+        viewModelScope.launch {
+            repository.listWards(provinceCode, query).onSuccess { list ->
+                _uiState.update { it.copy(wards = list) }
+            }
+        }
+    }
+
+    fun createAddress(
+        request: CreateUserAddressRequest,
+        onSuccess: (UserAddressDto) -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        _uiState.update { it.copy(isSavingAddress = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.createAddress(request).fold(
+                onSuccess = { created ->
+                    _uiState.update { it.copy(isSavingAddress = false) }
+                    loadAddresses()
+                    onSuccess(created)
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Không thể lưu địa chỉ"
+                    _uiState.update { it.copy(isSavingAddress = false, errorMessage = msg) }
+                    onError(msg)
+                }
+            )
+        }
+    }
+
+    fun setDefaultAddress(addressId: String) {
+        viewModelScope.launch {
+            repository.setDefaultAddress(addressId)
+                .onSuccess { loadAddresses() }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message) } }
+        }
+    }
+
+    fun deleteAddress(addressId: String) {
+        viewModelScope.launch {
+            repository.deleteAddress(addressId)
+                .onSuccess {
+                    loadAddresses()
+                    loadHouseholds()
+                }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message) } }
+        }
+    }
+
+    fun assignHouseholdServiceAddress(
+        householdId: String,
+        addressId: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.assignHouseholdServiceAddress(householdId, addressId)
+                .onSuccess {
+                    loadHouseholds()
+                    onSuccess()
+                }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message) } }
         }
     }
 }

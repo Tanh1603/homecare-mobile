@@ -68,6 +68,7 @@ import com.tanh.homecare_mobile.feature.customer.commerce.ProductSearchCatalogSc
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScreen
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddApplianceScreen
+import com.tanh.homecare_mobile.feature.customer.household.AddressBookScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
@@ -104,6 +105,7 @@ object AppRoutes {
     const val CUSTOMER_PRODUCT_DETAIL = "customer_product_detail"
     const val CUSTOMER_PRODUCT_SEARCH = "customer_product_search"
     const val CUSTOMER_CART_CHECKOUT = "customer_cart_checkout"
+    const val CUSTOMER_ADDRESS_BOOK = "customer_address_book"
     const val CUSTOMER_VNPAY_RESULT = "customer_vnpay_result"
     const val CUSTOMER_ADD_APPLIANCE = "customer_add_appliance"
     const val CUSTOMER_APPLIANCE_DETAIL = "customer_appliance_detail"
@@ -412,7 +414,8 @@ fun AppNavGraph(
                             onNavigateToDevices = { currentTab = CustomerTab.DEVICES },
                             onNavigateToServices = { currentTab = CustomerTab.SERVICES },
                             onNavigateToNotifications = { navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS) },
-                            onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) }
+                            onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) },
+                            onNavigateToAddressBook = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) }
                         )
                     }
                 }
@@ -449,9 +452,20 @@ fun AppNavGraph(
             )
         }
 
+        composable(AppRoutes.CUSTOMER_ADDRESS_BOOK) {
+            AddressBookScreen(
+                viewModel = householdViewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
         composable(AppRoutes.CUSTOMER_CART_CHECKOUT) {
+            val hhState by householdViewModel.uiState.collectAsState()
+            LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
             CartCheckoutScreen(
                 viewModel = checkoutViewModel,
+                savedAddresses = hhState.addresses,
+                onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
                 onBackClick = { navController.popBackStack() },
                 onPaymentResult = { orderId, status ->
                     navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=$status") {
@@ -606,12 +620,17 @@ fun AppNavGraph(
             val warrantyId = backStackEntry.arguments?.getString("warrantyId")
             val preferredProviderId = backStackEntry.arguments?.getString("preferredProviderId")
 
+            val hhState by householdViewModel.uiState.collectAsState()
+            LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
+
             BookingCreateAutoDispatchScreen(
                 serviceId = serviceId,
                 deviceId = deviceId,
                 warrantyId = warrantyId,
                 preferredProviderId = preferredProviderId,
                 viewModel = bookingViewModel,
+                savedAddresses = hhState.addresses,
+                onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
                 onBackClick = { navController.popBackStack() },
                 onBookingCreated = { bookingId ->
                     navController.popBackStack()

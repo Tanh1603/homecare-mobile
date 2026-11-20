@@ -114,9 +114,27 @@ class BookingViewModelTest {
         assertEquals(250000L, booking.quotedPrice)
     }
 
+    @Test
+    fun bookingWithServiceAddressIdForwardsAddressIdWithoutManualString() = runTest {
+        advanceUntilIdle()
+
+        viewModel.createStandardMarketplaceBooking(
+            serviceId = "srv-01",
+            address = "",
+            notes = "Dùng sổ địa chỉ",
+            serviceAddressId = "addr-saved-1"
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.createState.value
+        assertTrue(state is BookingCreateUiState.Success)
+        assertEquals("addr-saved-1", fakeRepo.lastCreateRequest?.serviceAddressId)
+    }
+
     private class FakeBookingRepository(
         private val services: List<ServiceOfferingDto>
     ) : BookingRepository {
+        var lastCreateRequest: CreateBookingRequest? = null
 
         override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> {
             val list = if (category != null) services.filter { it.category == category } else services
@@ -134,6 +152,7 @@ class BookingViewModelTest {
         }
 
         override suspend fun createBooking(request: CreateBookingRequest): Result<BookingDto> {
+            lastCreateRequest = request
             val isWarranty = request.bookingType == "WARRANTY_CLAIM"
             val price = if (isWarranty) 0L else 250000L
             return Result.success(
@@ -145,7 +164,7 @@ class BookingViewModelTest {
                     bookingType = request.bookingType,
                     warrantyId = request.warrantyId,
                     deviceId = request.deviceId,
-                    address = request.address,
+                    address = request.address ?: "",
                     notes = request.notes,
                     status = "PENDING",
                     allocationStatus = "UNALLOCATED",

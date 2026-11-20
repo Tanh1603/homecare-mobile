@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
+import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,6 +63,8 @@ fun CartCheckoutScreen(
     viewModel: CommerceCheckoutViewModel,
     onBackClick: () -> Unit,
     onPaymentResult: (orderId: String, status: String) -> Unit,
+    savedAddresses: List<UserAddressDto> = emptyList(),
+    onManageAddressesClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cartItems by viewModel.cartManager.items.collectAsState()
@@ -68,6 +72,9 @@ fun CartCheckoutScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val networkAvailable = LocalNetworkAvailable.current
 
+    var selectedAddressId by remember(savedAddresses) {
+        mutableStateOf(savedAddresses.firstOrNull { it.defaultShipping }?.id ?: savedAddresses.firstOrNull()?.id)
+    }
     var shippingAddress by remember { mutableStateOf("") }
     var orderNotes by remember { mutableStateOf("") }
 
@@ -149,7 +156,7 @@ fun CartCheckoutScreen(
                             shape = RoundedCornerShape(12.dp),
                             enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable,
                             onClick = {
-                                viewModel.checkout(shippingAddress)
+                                viewModel.checkout(shippingAddress, selectedAddressId)
                             }
                         ) {
                             if (uiState is CheckoutUiState.CreatingOrder) {
@@ -282,14 +289,28 @@ fun CartCheckoutScreen(
                     Text("Thông tin giao hàng", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.height(8.dp))
 
-                    OutlinedTextField(
-                        value = shippingAddress,
-                        onValueChange = { shippingAddress = it },
-                        label = { Text("Địa chỉ nhận hàng *") },
-                        placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    if (savedAddresses.isNotEmpty()) {
+                        SavedAddressSelector(
+                            addresses = savedAddresses,
+                            selectedAddressId = selectedAddressId,
+                            onSelectAddress = { addr ->
+                                selectedAddressId = addr?.id
+                            },
+                            onManageAddressesClick = onManageAddressesClick
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    if (selectedAddressId == null) {
+                        OutlinedTextField(
+                            value = shippingAddress,
+                            onValueChange = { shippingAddress = it },
+                            label = { Text("Địa chỉ nhận hàng *") },
+                            placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
 
                     Spacer(Modifier.height(12.dp))
 
