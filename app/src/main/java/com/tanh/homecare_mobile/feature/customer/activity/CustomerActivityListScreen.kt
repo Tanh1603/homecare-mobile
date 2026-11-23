@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,27 +31,36 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcStatusBadge
+import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,25 +88,21 @@ fun CustomerActivityListScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            TabRow(selectedTabIndex = selectedTab) {
+            PrimaryTabRow(selectedTabIndex = selectedTab) {
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Lịch đặt thợ (${uiState.bookings.size})", fontSize = 13.sp) }
+                    text = { Text("Lịch đặt thợ (${uiState.bookings.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Đơn mua hàng (${uiState.orders.size})", fontSize = 13.sp) }
+                    text = { Text("Đơn mua hàng (${uiState.orders.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 )
             }
 
-            if (uiState.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else if (uiState.errorMessage != null && uiState.bookings.isEmpty() && uiState.orders.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+            if (uiState.errorMessage != null && uiState.bookings.isEmpty() && uiState.orders.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize().padding(HcSpacing.base), contentAlignment = Alignment.Center) {
                     HcEmptyState(
                         icon = Icons.Default.Build,
                         title = "Không thể tải dữ liệu",
@@ -106,16 +112,23 @@ fun CustomerActivityListScreen(
                     )
                 }
             } else {
-                when (selectedTab) {
-                    0 -> BookingsTabContent(
-                        bookings = uiState.bookings,
-                        onNavigateToBookingDetail = onNavigateToBookingDetail
-                    )
-                    1 -> OrdersTabContent(
-                        orders = uiState.orders,
-                        onNavigateToOrderReturn = onNavigateToOrderReturn,
-                        onNavigateToPayOrder = onNavigateToPayOrder
-                    )
+                PullToRefreshBox(
+                    isRefreshing = uiState.isLoading,
+                    onRefresh = { viewModel.loadAll() },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    when (selectedTab) {
+                        0 -> BookingsTabContent(
+                            bookings = uiState.bookings,
+                            onNavigateToBookingDetail = onNavigateToBookingDetail
+                        )
+                        1 -> OrdersTabContent(
+                            orders = uiState.orders,
+                            onNavigateToOrderReturn = onNavigateToOrderReturn,
+                            onNavigateToPayOrder = onNavigateToPayOrder,
+                            onCancelOrder = { viewModel.cancelOrder(it) }
+                        )
+                    }
                 }
             }
         }
@@ -135,17 +148,17 @@ private fun BookingsTabContent(
         )
     } else {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
         ) {
             items(bookings, key = { it.id }) { bk ->
                 Card(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(HcRadius.md),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                     modifier = Modifier.fillMaxWidth().clickable { onNavigateToBookingDetail(bk.id) }
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(HcSpacing.base)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -156,28 +169,31 @@ private fun BookingsTabContent(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             )
-                            Text(
-                                text = bk.statusVi,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 12.sp
-                            )
+                            HcStatusBadge(status = bk.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.BOOKING)
                         }
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(HcSpacing.sm))
 
                         Text(
                             text = bk.serviceName ?: "Dịch vụ kỹ thuật",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
 
-                        Spacer(Modifier.height(4.dp))
-                        Text(text = bk.address, fontSize = 12.sp, color = Color.Gray, maxLines = 1)
+                        Spacer(Modifier.height(HcSpacing.xs))
+                        Text(
+                            text = bk.address,
+                            fontSize = 12.sp,
+                            color = HcLightTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
 
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(HcSpacing.md))
                         HorizontalDivider()
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(HcSpacing.md))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -186,9 +202,9 @@ private fun BookingsTabContent(
                         ) {
                             if (bk.isWarrantyClaim) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Security, contentDescription = null, tint = HcStatusSuccess, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Bảo hành chính hãng 0 ₫", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("Bảo hành chính hãng 0 ₫", color = HcStatusSuccess, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             } else {
                                 Text("Chi phí: ${bk.formattedPrice}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
@@ -207,8 +223,31 @@ private fun BookingsTabContent(
 private fun OrdersTabContent(
     orders: List<OrderResponse>,
     onNavigateToOrderReturn: (orderId: String, lineId: String) -> Unit,
-    onNavigateToPayOrder: (orderId: String) -> Unit
+    onNavigateToPayOrder: (orderId: String) -> Unit,
+    onCancelOrder: (orderId: String) -> Unit
 ) {
+    var orderIdToCancel by remember { mutableStateOf<String?>(null) }
+    if (orderIdToCancel != null) {
+        AlertDialog(
+            onDismissRequest = { orderIdToCancel = null },
+            title = { Text("Xác nhận hủy đơn hàng") },
+            text = { Text("Đơn hàng chưa thanh toán sẽ bị hủy và giải phóng tồn kho. Bạn có chắc chắn không?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = orderIdToCancel!!
+                    orderIdToCancel = null
+                    onCancelOrder(id)
+                }) {
+                    Text("Hủy đơn hàng", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { orderIdToCancel = null }) {
+                    Text("Đóng")
+                }
+            }
+        )
+    }
     if (orders.isEmpty()) {
         HcEmptyState(
             icon = Icons.Default.ShoppingBag,
@@ -217,31 +256,27 @@ private fun OrdersTabContent(
         )
     } else {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
         ) {
             items(orders, key = { it.id }) { ord ->
                 Card(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(HcRadius.md),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(modifier = Modifier.padding(HcSpacing.base)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Đơn hàng #${ord.id.take(8)}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text(
-                                text = if (ord.isPaid) "ĐÃ THANH TOÁN" else "CHỜ THANH TOÁN",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = if (ord.isPaid) Color(0xFF2E7D32) else Color(0xFFE65100)
-                            )
+                            HcStatusBadge(status = ord.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.ORDER)
                         }
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(HcSpacing.sm))
 
                         ord.lines.forEach { line ->
                             Row(
@@ -252,28 +287,30 @@ private fun OrdersTabContent(
                                 Text(
                                     text = "${line.quantity}x ${line.productName}",
                                     fontSize = 13.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                Spacer(Modifier.width(HcSpacing.sm))
                                 Text(text = line.formattedLineTotal, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
-                                // Nút đổi trả nếu đơn đã thanh toán/hoàn tất
-                                if (ord.isPaid) {
-                                    Spacer(Modifier.width(8.dp))
+                                if (ord.status == "DELIVERED" && ord.isPaid) {
+                                    Spacer(Modifier.width(HcSpacing.sm))
                                     OutlinedButton(
                                         onClick = { onNavigateToOrderReturn(ord.id, line.id) },
-                                        shape = RoundedCornerShape(6.dp)
+                                        shape = RoundedCornerShape(HcRadius.sm)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(12.dp))
+                                        Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Đổi/Trả", fontSize = 10.sp)
+                                        Text("Hoàn tiền", fontSize = 11.sp)
                                     }
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(HcSpacing.md))
                         HorizontalDivider()
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(HcSpacing.md))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -283,13 +320,23 @@ private fun OrdersTabContent(
                             Text("Tổng tiền: ${ord.formattedTotalAmount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 
                             if (ord.isPendingPayment) {
-                                Button(
-                                    onClick = { onNavigateToPayOrder(ord.id) },
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Thanh toán VNPAY", fontSize = 11.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
+                                    if (ord.isCancellableUnpaid) {
+                                        OutlinedButton(
+                                            onClick = { orderIdToCancel = ord.id },
+                                            shape = RoundedCornerShape(HcRadius.sm)
+                                        ) {
+                                            Text("Hủy đơn", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onNavigateToPayOrder(ord.id) },
+                                        shape = RoundedCornerShape(HcRadius.sm)
+                                    ) {
+                                        Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Thanh toán VNPAY", fontSize = 12.sp)
+                                    }
                                 }
                             }
                         }

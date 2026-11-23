@@ -30,13 +30,11 @@ data class ProductDto(
     val hasWarranty: Boolean get() = warrantyMonths > 0
     val isReturnable: Boolean get() = returnWindowDays > 0
 
+    val resolvedUnitPrice: Long
+        get() = unitPrice?.toLong() ?: (price.amount.toLongOrNull() ?: 0L)
+
     val formattedPrice: String
-        get() = try {
-            val num = price.amount.toLong()
-            String.format(java.util.Locale.GERMANY, "%,d ₫", num)
-        } catch (e: Exception) {
-            "${price.amount} ₫"
-        }
+        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", resolvedUnitPrice)
 }
 
 @Serializable
@@ -58,13 +56,41 @@ data class ServiceOfferingItemDto(
 @Serializable
 data class OrderLineRequest(
     val productId: String,
-    val quantity: Int
+    val quantity: Int,
+    val targetDeviceId: String? = null
+)
+
+@Serializable
+data class PartCompatibilityResultDto(
+    val partProductId: String,
+    val status: String,
+    val source: String? = null,
+    val version: String? = null
 )
 
 @Serializable
 data class CreateOrderRequest(
     val items: List<OrderLineRequest>,
-    val shippingAddress: String
+    val shippingAddress: String? = null,
+    val shippingAddressId: String? = null,
+    val installOfferingId: String? = null,
+    val serviceAddressId: String? = null,
+    val preferredInstallStart: String? = null
+)
+
+@Serializable
+data class AddressSnapshotDto(
+    val addressId: String? = null,
+    val recipientName: String? = null,
+    val phoneNumber: String? = null,
+    val addressLine: String? = null,
+    val wardCode: String? = null,
+    val wardName: String? = null,
+    val provinceCode: String? = null,
+    val provinceName: String? = null,
+    val formattedAddress: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @Serializable
@@ -104,9 +130,10 @@ data class OrderResponse(
     val buyerProfileId: String? = null,
     val merchantId: String? = null,
     val shippingAddress: String,
+    val shippingAddressSnapshot: AddressSnapshotDto? = null,
     val totalAmount: Long,
-    val status: String, // PENDING_PAYMENT, PAID, CONFIRMED, CANCELLED, REFUNDED
-    val paymentStatus: String, // UNPAID, AUTHORIZED, PAID, FAILED
+    val status: String, // AWAITING_PAYMENT, CONFIRMED, PAYMENT_FAILED, DELIVERED
+    val paymentStatus: String, // UNPAID, PAID, FAILED
     val lines: List<OrderLineResponse> = emptyList(),
     val paymentAttempts: List<PaymentAttemptResponse> = emptyList()
 ) {
@@ -114,10 +141,14 @@ data class OrderResponse(
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", totalAmount)
 
     val isPendingPayment: Boolean
-        get() = status == "PENDING_PAYMENT" || paymentStatus == "UNPAID"
+        get() = status == "AWAITING_PAYMENT" || status == "PENDING_PAYMENT" ||
+            (paymentStatus == "UNPAID" && status != "CANCELLED")
+
+    val isCancellableUnpaid: Boolean
+        get() = status in setOf("PENDING", "AWAITING_PAYMENT") && paymentStatus != "PAID"
 
     val isPaid: Boolean
-        get() = paymentStatus == "PAID"
+        get() = paymentStatus == "PAID" || status == "CONFIRMED" || status == "DELIVERED"
 }
 
 @Serializable

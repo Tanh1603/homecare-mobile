@@ -1,7 +1,5 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
-import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +23,7 @@ import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +38,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -52,46 +52,92 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
+import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
+import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CartCheckoutScreen(
     viewModel: CommerceCheckoutViewModel,
     onBackClick: () -> Unit,
-    onPaymentSuccess: (orderId: String) -> Unit,
+    onPaymentResult: (orderId: String, status: String) -> Unit,
+    savedAddresses: List<UserAddressDto> = emptyList(),
+    onManageAddressesClick: () -> Unit = {},
+    installationOfferingId: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val cartItems by viewModel.cartManager.items.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val networkAvailable = LocalNetworkAvailable.current
+
+    var selectedAddressId by remember(savedAddresses) {
+        mutableStateOf(savedAddresses.firstOrNull { it.defaultShipping }?.id ?: savedAddresses.firstOrNull()?.id)
+    }
 
     var shippingAddress by remember { mutableStateOf("") }
     var orderNotes by remember { mutableStateOf("") }
+    var installationSelected by remember { mutableStateOf(false) }
+    var serviceAddressId by remember(selectedAddressId) { mutableStateOf(selectedAddressId) }
+    var showInstallationFallback by remember { mutableStateOf(false) }
 
-    // Xử lý chuyển trang hoặc mở browser khi state thay đổi
     LaunchedEffect(uiState) {
         when (val state = uiState) {
-            is CheckoutUiState.LaunchingPayment -> {
-                try {
-                    val customTabsIntent = CustomTabsIntent.Builder().build()
-                    customTabsIntent.launchUrl(context, Uri.parse(state.paymentUrl))
-                } catch (e: Exception) {
-                    snackbarHostState.showSnackbar("Không thể mở trình duyệt thanh toán: ${e.message}")
-                }
-            }
             is CheckoutUiState.PaymentSuccess -> {
-                onPaymentSuccess(state.orderId)
+                viewModel.resetState()
+                onPaymentResult(state.orderId, "00")
+            }
+            is CheckoutUiState.PaymentFailed -> {
+                viewModel.resetState()
+                onPaymentResult(state.orderId, state.responseCode)
             }
             is CheckoutUiState.Error -> {
+                val message = state.message.lowercase()
+                if (viewModel.hasInstallationRequest()
+                    && ("installation" in message || "lắp đặt" in message)
+                    && ("unavailable" in message || "coverage" in message || "hỗ trợ" in message)
+                ) {
+                    showInstallationFallback = true
+                }
                 snackbarHostState.showSnackbar(state.message)
             }
             else -> {}
         }
+    }
+
+    val launching = uiState as? CheckoutUiState.LaunchingPayment
+    if (launching != null) {
+        VnpayPaymentWebViewScreen(
+            paymentUrl = launching.paymentUrl,
+            onPaymentFinished = { isSuccess, responseCode ->
+                viewModel.handlePaymentResult(isSuccess, launching.orderId, responseCode)
+            },
+            onCancel = { viewModel.resetState() },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (showInstallationFallback) {
+        AlertDialog(
+            onDismissRequest = { showInstallationFallback = false },
+            title = { Text("Chưa hỗ trợ lắp đặt") },
+            text = { Text("HomeCare chưa có nhà cung cấp lắp đặt tại địa chỉ này. Bạn vẫn có thể mua sản phẩm và đặt lắp đặt sau.") },
+            confirmButton = {
+                Button(onClick = {
+                    showInstallationFallback = false
+                    installationSelected = false
+                    viewModel.continueWithoutInstallation(shippingAddress, selectedAddressId)
+                }) { Text("Tiếp tục mua sản phẩm") }
+            },
+            dismissButton = {
+                Button(onClick = { showInstallationFallback = false }) { Text("Đổi địa chỉ") }
+            }
+        )
     }
 
     Scaffold(
@@ -140,9 +186,14 @@ fun CartCheckoutScreen(
                                 .fillMaxWidth()
                                 .height(50.dp),
                             shape = RoundedCornerShape(12.dp),
-                            enabled = uiState !is CheckoutUiState.CreatingOrder,
+                            enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable,
                             onClick = {
-                                viewModel.checkout(shippingAddress)
+                                viewModel.checkout(
+                                    shippingAddress,
+                                    selectedAddressId,
+                                    if (installationSelected) installationOfferingId else null,
+                                    if (installationSelected) serviceAddressId else null
+                                )
                             }
                         ) {
                             if (uiState is CheckoutUiState.CreatingOrder) {
@@ -238,11 +289,11 @@ fun CartCheckoutScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = { viewModel.cartManager.updateQuantity(item.product.id, item.quantity - 1) },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         if (item.quantity == 1) Icons.Default.Delete else Icons.Default.Remove,
-                                        contentDescription = "Giảm",
+                                        contentDescription = "Giảm số lượng",
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -256,11 +307,11 @@ fun CartCheckoutScreen(
                                 IconButton(
                                     onClick = { viewModel.cartManager.updateQuantity(item.product.id, item.quantity + 1) },
                                     enabled = item.quantity < item.product.availableQty,
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.Add,
-                                        contentDescription = "Tăng",
+                                        contentDescription = "Tăng số lượng",
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -272,17 +323,56 @@ fun CartCheckoutScreen(
                 // Địa chỉ giao hàng & Ghi chú
                 item {
                     Spacer(Modifier.height(8.dp))
+                    if (installationOfferingId != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = installationSelected,
+                                onCheckedChange = { installationSelected = it }
+                            )
+                            Text("Thêm dịch vụ lắp đặt")
+                        }
+                    }
+                    if (installationSelected && installationOfferingId != null) {
+                        Text(
+                            "Chọn địa chỉ lắp đặt riêng. Dịch vụ chỉ được tính phí khi có coverage.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                        if (savedAddresses.isNotEmpty()) {
+                            SavedAddressSelector(
+                                addresses = savedAddresses,
+                                selectedAddressId = serviceAddressId,
+                                onSelectAddress = { addr -> serviceAddressId = addr?.id },
+                                onManageAddressesClick = onManageAddressesClick
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text("Thông tin giao hàng", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.height(8.dp))
 
-                    OutlinedTextField(
-                        value = shippingAddress,
-                        onValueChange = { shippingAddress = it },
-                        label = { Text("Địa chỉ nhận hàng *") },
-                        placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    )
+                    if (savedAddresses.isNotEmpty()) {
+                        SavedAddressSelector(
+                            addresses = savedAddresses,
+                            selectedAddressId = selectedAddressId,
+                            onSelectAddress = { addr ->
+                                selectedAddressId = addr?.id
+                            },
+                            onManageAddressesClick = onManageAddressesClick
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    if (selectedAddressId == null) {
+                        OutlinedTextField(
+                            value = shippingAddress,
+                            onValueChange = { shippingAddress = it },
+                            label = { Text("Địa chỉ nhận hàng *") },
+                            placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
 
                     Spacer(Modifier.height(12.dp))
 

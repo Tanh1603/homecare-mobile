@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,12 +49,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.technician.ScheduleWindowDto
+import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TechScheduleCalendarScreen(
     viewModel: TechnicianScheduleViewModel,
@@ -123,7 +127,7 @@ fun TechScheduleCalendarScreen(
                             Text(
                                 text = "Sắp xếp thời gian rảnh để nhận việc từ AI",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = HcLightTextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { viewModel.loadSchedules() }) {
@@ -171,11 +175,11 @@ fun TechScheduleCalendarScreen(
                 }
             }
 
-            if (uiState.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = HcBrandSecondary)
-                }
-            } else {
+            PullToRefreshBox(
+                isRefreshing = uiState.isLoading,
+                onRefresh = { viewModel.loadSchedules() },
+                modifier = Modifier.fillMaxSize()
+            ) {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -187,28 +191,23 @@ fun TechScheduleCalendarScreen(
                             text = "DANH SÁCH CA TRỰC NGÀY ${uiState.selectedDay}",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = HcLightTextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = HcSpacing.xs)
                         )
                     }
 
-                    if (uiState.schedules.isEmpty()) {
+                    if (uiState.schedules.isEmpty() && !uiState.isLoading) {
                         item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = HcSpacing.xxl),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Chưa có khung giờ nào được đăng ký trong ngày này.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = HcLightTextSecondary
-                                )
-                            }
+                            HcEmptyState(
+                                icon = Icons.Default.CalendarMonth,
+                                title = "Chưa có ca trực nào",
+                                description = "Đăng ký khung giờ rảnh để hệ thống tự động phân công đơn sửa chữa phù hợp.",
+                                actionLabel = "Đăng ký ca trực",
+                                onActionClick = { onOpenScheduleEditor(null) }
+                            )
                         }
                     } else {
-                        items(uiState.schedules, key = { it.id ?: it.startAt }) { window ->
+                        items(uiState.schedules, key = { it.id ?: "${it.startsAt}-${it.endsAt}" }) { window ->
                             ScheduleWindowCard(
                                 window = window,
                                 onClick = { onOpenScheduleEditor(window) }
@@ -243,7 +242,7 @@ private fun ScheduleWindowCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Schedule,
@@ -253,7 +252,7 @@ private fun ScheduleWindowCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "${window.startAt} - ${window.endAt}",
+                        text = "${formatScheduleTime(window.startsAt)} - ${formatScheduleTime(window.endsAt)}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -264,26 +263,22 @@ private fun ScheduleWindowCard(
                     Text(
                         text = window.note,
                         style = MaterialTheme.typography.bodySmall,
-                        color = HcLightTextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (window.status == "AVAILABLE") HcStatusSuccessContainer else MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = if (window.status == "AVAILABLE") "SẴN SÀNG" else "ĐÃ GÁN ĐƠN",
-                    color = if (window.status == "AVAILABLE") HcStatusSuccess else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
-                )
-            }
+            Spacer(modifier = Modifier.width(HcSpacing.sm))
+            HcStatusBadge(status = window.status)
         }
+    }
+}
+
+private fun formatScheduleTime(raw: String): String {
+    val tIndex = raw.indexOf('T')
+    return if (tIndex >= 0 && raw.length >= tIndex + 6) {
+        raw.substring(tIndex + 1, tIndex + 6)
+    } else {
+        raw
     }
 }

@@ -34,12 +34,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,6 +65,10 @@ fun ApplianceDetailScreen(
     onBackClick: () -> Unit,
     onClaimWarrantyClick: (deviceId: String, warrantyId: String) -> Unit,
     onBookMaintenanceClick: (deviceId: String) -> Unit,
+    onBuyCompatiblePartClick: (
+        product: com.tanh.homecare_mobile.feature.customer.commerce.ProductDto,
+        deviceId: String
+    ) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -146,7 +152,7 @@ fun ApplianceDetailScreen(
                     }
                 }
 
-                TabRow(selectedTabIndex = selectedTabIndex) {
+                PrimaryTabRow(selectedTabIndex = selectedTabIndex) {
                     Tab(
                         selected = selectedTabIndex == 0,
                         onClick = { selectedTabIndex = 0 },
@@ -170,7 +176,16 @@ fun ApplianceDetailScreen(
                 }
 
                 when (selectedTabIndex) {
-                    0 -> ApplianceInfoTab(device = device, warranties = warranties)
+                    0 -> ApplianceInfoTab(
+                        device = device,
+                        warranties = warranties,
+                        lifecycle = uiState.lifecycle,
+                        compatibleParts = uiState.compatibleParts,
+                        onRebookClick = { onBookMaintenanceClick(device.id) },
+                        onBuyCompatiblePartClick = { product ->
+                            onBuyCompatiblePartClick(product, device.id)
+                        }
+                    )
                     1 -> ApplianceWarrantyTab(
                         deviceId = device.id,
                         warranties = warranties,
@@ -182,6 +197,9 @@ fun ApplianceDetailScreen(
                     )
                     3 -> ApplianceMaintenanceTab(
                         schedules = schedules,
+                        onCompleteSchedule = { scheduleId ->
+                            viewModel.completeMaintenanceSchedule(device.id, scheduleId)
+                        },
                         onBookMaintenanceClick = { onBookMaintenanceClick(device.id) }
                     )
                 }
@@ -193,7 +211,11 @@ fun ApplianceDetailScreen(
 @Composable
 private fun ApplianceInfoTab(
     device: DeviceDto,
-    warranties: List<WarrantyDto>
+    warranties: List<WarrantyDto>,
+    lifecycle: DeviceLifecycleDto?,
+    compatibleParts: List<CompatiblePartRecommendationDto>,
+    onRebookClick: () -> Unit,
+    onBuyCompatiblePartClick: (com.tanh.homecare_mobile.feature.customer.commerce.ProductDto) -> Unit
 ) {
     val autoWarranty = warranties.firstOrNull { it.isAutoActivated }
 
@@ -203,6 +225,101 @@ private fun ApplianceInfoTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (lifecycle != null) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("Vòng đời thiết bị", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        InfoRow("Lắp đặt", formatInstallationStatusVi(lifecycle.installationStatus))
+                        InfoRow("Nguồn kích hoạt bảo hành", formatWarrantySourceVi(lifecycle.warrantySource))
+                        InfoRow("Đăng ký hãng", formatManufacturerStatusVi(lifecycle.manufacturerRegistrationStatus))
+                        if (lifecycle.linkedPartOrders.isNotEmpty()) {
+                            InfoRow("Đơn linh kiện liên kết", lifecycle.linkedPartOrders.joinToString())
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = onRebookClick) {
+                            Text("Đặt lại dịch vụ")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (compatibleParts.isNotEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Linh kiện tương thích", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        compatibleParts.forEach { rec ->
+                            val isVerified = rec.compatibilityStatus == "VERIFIED_COMPATIBLE"
+                            val isIncompatible = rec.compatibilityStatus == "INCOMPATIBLE"
+                            val badgeText = when (rec.compatibilityStatus) {
+                                "VERIFIED_COMPATIBLE" -> "Tương thích đã xác minh"
+                                "INCOMPATIBLE" -> "Không tương thích"
+                                else -> "Chưa xác minh tương thích"
+                            }
+                            val badgeColor = when (rec.compatibilityStatus) {
+                                "VERIFIED_COMPATIBLE" -> Color(0xFF1B5E20)
+                                "INCOMPATIBLE" -> Color(0xFFB71C1C)
+                                else -> Color(0xFF9A3412)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                    .padding(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = rec.product.name,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = rec.product.formattedPrice,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = badgeText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = badgeColor
+                                )
+                                if (!isIncompatible) {
+                                    Spacer(Modifier.height(6.dp))
+                                    OutlinedButton(
+                                        onClick = { onBuyCompatiblePartClick(rec.product) },
+                                        enabled = rec.product.inStock
+                                    ) {
+                                        Text(if (isVerified) "Mua cho thiết bị này" else "Đặt mua (chưa xác minh)")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (autoWarranty != null) {
             item {
                 Card(
@@ -421,6 +538,7 @@ private fun ApplianceCareRecordsTab(
 @Composable
 private fun ApplianceMaintenanceTab(
     schedules: List<MaintenanceScheduleDto>,
+    onCompleteSchedule: (scheduleId: String) -> Unit,
     onBookMaintenanceClick: () -> Unit
 ) {
     LazyColumn(
@@ -429,6 +547,53 @@ private fun ApplianceMaintenanceTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (schedules.isNotEmpty()) {
+            item {
+                Text("Lịch bảo dưỡng định kỳ (${schedules.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            items(schedules, key = { it.id }) { ms ->
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = ms.title,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            HcStatusBadge(status = ms.status)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Chu kỳ: ${ms.cadenceMonths ?: 6} tháng • Hạn bảo dưỡng: ${ms.dueOn ?: "---"}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (ms.status != "COMPLETED") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = { onCompleteSchedule(ms.id) }) {
+                                    Text("Đánh dấu hoàn tất", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),
@@ -485,4 +650,25 @@ private fun InfoRow(label: String, value: String) {
         Text(text = label, fontSize = 13.sp, color = Color.Gray)
         Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+private fun formatInstallationStatusVi(status: String?): String = when (status) {
+    "COMPLETED" -> "Đã hoàn tất lắp đặt"
+    "PENDING", "SCHEDULED" -> "Đang chờ lắp đặt"
+    else -> status ?: "Chưa cập nhật"
+}
+
+private fun formatWarrantySourceVi(source: String?): String = when (source) {
+    "INSTALLATION_COMPLETED" -> "Hoàn tất lắp đặt"
+    "ORDER_LINE_DELIVERED" -> "Giao hàng đơn hàng"
+    "ORDER_AUTO_ACTIVATED" -> "Tự động từ đơn hàng"
+    "MANUAL" -> "Tạo thủ công"
+    else -> source ?: "Chưa xác định"
+}
+
+private fun formatManufacturerStatusVi(status: String?): String = when (status) {
+    "VERIFIED" -> "Đã xác minh hãng"
+    "EXTERNAL_REQUIRED" -> "Cần đăng ký hãng ngoài"
+    "NOT_VERIFIED", null -> "Chưa xác minh hãng"
+    else -> status
 }

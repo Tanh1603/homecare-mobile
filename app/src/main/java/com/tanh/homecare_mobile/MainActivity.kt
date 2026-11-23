@@ -10,9 +10,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
@@ -20,14 +24,19 @@ import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.RoleDestination
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.core.network.NetworkMonitor
 import com.tanh.homecare_mobile.core.notification.HomeCareFcmService
 import com.tanh.homecare_mobile.feature.auth.AuthRepository
 import com.tanh.homecare_mobile.feature.auth.AuthViewModel
 import com.tanh.homecare_mobile.navigation.AppNavGraph
 import com.tanh.homecare_mobile.navigation.AppRoutes
 import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
+import com.tanh.homecare_mobile.ui.components.HcOfflineBanner
+import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var networkMonitor: NetworkMonitor
 
     private val pendingDeepLinkRoute = mutableStateOf<String?>(null)
 
@@ -53,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
         // 3. Initialize API Client
         HomeCareApiClient.initialize(applicationContext)
+        networkMonitor = NetworkMonitor(applicationContext)
 
         val tokenSessionManager = TokenSessionManager.getInstance(applicationContext)
         val authRepository = AuthRepository(tokenSessionManager = tokenSessionManager)
@@ -81,6 +91,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             HomecaremobileTheme(dynamicColor = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
+                    val isOnline by networkMonitor.isOnline.collectAsState()
                     val navController = rememberNavController()
 
                     LaunchedEffect(pendingDeepLinkRoute.value) {
@@ -95,15 +106,31 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    AppNavGraph(
-                        navController = navController,
-                        authViewModel = authViewModel,
-                        tokenSessionManager = tokenSessionManager,
-                        startDestination = startDestination
-                    )
+                    CompositionLocalProvider(LocalNetworkAvailable provides isOnline) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (!isOnline) HcOfflineBanner()
+                            AppNavGraph(
+                                navController = navController,
+                                authViewModel = authViewModel,
+                                tokenSessionManager = tokenSessionManager,
+                                startDestination = startDestination,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::networkMonitor.isInitialized) networkMonitor.start()
+    }
+
+    override fun onStop() {
+        if (::networkMonitor.isInitialized) networkMonitor.stop()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -116,33 +143,75 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun resolveDeepLinkRoute(intent: Intent?, isLoggedIn: Boolean): String? {
-        if (!isLoggedIn || intent == null) return null
+        return extractDeepLinkFromIntent(intent, isLoggedIn)
+    }
 
-        val bookingId = intent.getStringExtra("bookingId") ?: intent.getStringExtra("booking_id")
-        val orderId = intent.getStringExtra("orderId") ?: intent.getStringExtra("order_id")
-        val eventType = intent.getStringExtra("eventType") ?: intent.getStringExtra("event_type")
+    companion object {
+        fun resolveDeepLinkRoute(
+            bookingId: String?,
+            orderId: String?,
+            eventType: String?,
+            status: String = "00",
+            appFlavor: String = BuildConfig.APP_FLAVOR,
+            isLoggedIn: Boolean = true
+        ): String? {
+            if (!isLoggedIn) return null
 
-        return when {
-            !bookingId.isNullOrBlank() -> {
-                if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
-                    "${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId"
-                } else {
-                    "${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId"
+            return when {
+                !bookingId.isNullOrBlank() -> {
+                    if (appFlavor == "TECHNICIAN") {
+                        "${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId"
+                    } else {
+                        "${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId"
+                    }
                 }
-            }
-            !orderId.isNullOrBlank() -> {
-                if (BuildConfig.APP_FLAVOR == "CUSTOMER") {
-                    "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=00"
-                } else null
-            }
-            !eventType.isNullOrBlank() -> {
-                if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
-                    AppRoutes.TECHNICIAN_NOTIFICATIONS
-                } else {
-                    AppRoutes.CUSTOMER_NOTIFICATIONS
+                !orderId.isNullOrBlank() -> {
+                    if (appFlavor == "CUSTOMER") {
+                        "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=$status"
+                    } else null
                 }
+                !eventType.isNullOrBlank() -> {
+                    if (appFlavor == "TECHNICIAN") {
+                        AppRoutes.TECHNICIAN_NOTIFICATIONS
+                    } else {
+                        AppRoutes.CUSTOMER_NOTIFICATIONS
+                    }
+                }
+                else -> null
             }
-            else -> null
+        }
+
+        fun extractDeepLinkFromIntent(intent: Intent?, isLoggedIn: Boolean): String? {
+            if (!isLoggedIn || intent == null) return null
+
+            val dataUri = intent.data
+            val bookingId = intent.getStringExtra("bookingId")
+                ?: intent.getStringExtra("booking_id")
+                ?: dataUri?.getQueryParameter("bookingId")
+                ?: dataUri?.getQueryParameter("booking_id")
+
+            val orderId = intent.getStringExtra("orderId")
+                ?: intent.getStringExtra("order_id")
+                ?: dataUri?.getQueryParameter("orderId")
+                ?: dataUri?.getQueryParameter("order_id")
+                ?: dataUri?.getQueryParameter("vnp_TxnRef")
+
+            val eventType = intent.getStringExtra("eventType")
+                ?: intent.getStringExtra("event_type")
+                ?: dataUri?.getQueryParameter("eventType")
+                ?: dataUri?.getQueryParameter("event_type")
+
+            val status = dataUri?.getQueryParameter("status")
+                ?: dataUri?.getQueryParameter("vnp_ResponseCode")
+                ?: "00"
+
+            return resolveDeepLinkRoute(
+                bookingId = bookingId,
+                orderId = orderId,
+                eventType = eventType,
+                status = status,
+                isLoggedIn = isLoggedIn
+            )
         }
     }
 }

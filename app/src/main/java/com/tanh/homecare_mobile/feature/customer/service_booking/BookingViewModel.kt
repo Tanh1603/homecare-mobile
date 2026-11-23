@@ -58,7 +58,8 @@ class BookingViewModel(
         warrantyId: String,
         address: String,
         notes: String? = null,
-        scheduledAt: String? = null
+        scheduledAt: String? = null,
+        serviceAddressId: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -66,9 +67,10 @@ class BookingViewModel(
                 deviceId = deviceId,
                 warrantyId = warrantyId,
                 bookingType = "WARRANTY_CLAIM",
-                address = address,
+                address = address.ifBlank { null },
                 notes = notes,
-                preferredStart = scheduledAt
+                preferredStart = scheduledAt,
+                serviceAddressId = serviceAddressId
             )
         )
     }
@@ -80,7 +82,8 @@ class BookingViewModel(
         deviceId: String? = null,
         address: String,
         notes: String? = null,
-        scheduledAt: String? = null
+        scheduledAt: String? = null,
+        serviceAddressId: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -88,9 +91,10 @@ class BookingViewModel(
                 deviceId = deviceId,
                 preferredProviderId = providerId,
                 bookingType = "STANDARD",
-                address = address,
+                address = address.ifBlank { null },
                 notes = notes,
-                preferredStart = scheduledAt
+                preferredStart = scheduledAt,
+                serviceAddressId = serviceAddressId
             )
         )
     }
@@ -101,23 +105,25 @@ class BookingViewModel(
         deviceId: String? = null,
         address: String,
         notes: String? = null,
-        scheduledAt: String? = null
+        scheduledAt: String? = null,
+        serviceAddressId: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
                 serviceId = serviceId,
                 deviceId = deviceId,
                 bookingType = "STANDARD",
-                address = address,
+                address = address.ifBlank { null },
                 notes = notes,
-                preferredStart = scheduledAt
+                preferredStart = scheduledAt,
+                serviceAddressId = serviceAddressId
             )
         )
     }
 
     private fun submitBooking(request: CreateBookingRequest) {
-        if (request.address.isBlank()) {
-            _createState.value = BookingCreateUiState.Error("Vui lòng cung cấp địa chỉ thực hiện dịch vụ")
+        if (request.serviceAddressId.isNullOrBlank() && request.address.isNullOrBlank()) {
+            _createState.value = BookingCreateUiState.Error("Vui lòng chọn hoặc cung cấp địa chỉ thực hiện dịch vụ")
             return
         }
 
@@ -137,5 +143,49 @@ class BookingViewModel(
 
     fun resetCreateState() {
         _createState.value = BookingCreateUiState.Idle
+    }
+
+    private val _quoteAcceptState = MutableStateFlow<Result<QuotationDto>?>(null)
+    val quoteAcceptState: StateFlow<Result<QuotationDto>?> = _quoteAcceptState.asStateFlow()
+
+    fun acceptQuotation(
+        requestId: String,
+        quoteId: String,
+        version: Int,
+        idempotencyKey: String = "quote-accept-$quoteId-v$version"
+    ) {
+        viewModelScope.launch {
+            _quoteAcceptState.value = repository.acceptQuotation(
+                requestId = requestId,
+                quoteId = quoteId,
+                version = version,
+                idempotencyKey = idempotencyKey
+            )
+        }
+    }
+
+    private val _fallbackSelectionState = MutableStateFlow<Result<ServiceRequestDto>?>(null)
+    val fallbackSelectionState: StateFlow<Result<ServiceRequestDto>?> = _fallbackSelectionState.asStateFlow()
+
+    fun selectFallbackProvider(
+        requestId: String,
+        providerId: String,
+        serviceOfferingId: String? = null,
+        priceType: String? = null,
+        requiresOnsiteSurvey: Boolean? = null,
+        inspectionFee: Long? = null
+    ) {
+        viewModelScope.launch {
+            _fallbackSelectionState.value = repository.selectFallbackProvider(
+                requestId = requestId,
+                request = SelectFallbackProviderRequest(
+                    providerId = providerId,
+                    serviceOfferingId = serviceOfferingId,
+                    priceType = priceType,
+                    requiresOnsiteSurvey = requiresOnsiteSurvey,
+                    inspectionFee = inspectionFee
+                )
+            )
+        }
     }
 }

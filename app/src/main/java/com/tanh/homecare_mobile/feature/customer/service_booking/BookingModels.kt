@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import com.tanh.homecare_mobile.feature.customer.commerce.AddressSnapshotDto
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -47,11 +48,28 @@ data class CreateBookingRequest(
     val deviceType: String? = null,
     val preferredStart: String? = null,
     val preferredEnd: String? = null,
-    val address: String,
+    val address: String? = null,
     val notes: String? = null,
     val bookingType: String = "STANDARD", // STANDARD, WARRANTY_CLAIM, EMERGENCY
     val warrantyId: String? = null,
-    val preferredProviderId: String? = null
+    val preferredProviderId: String? = null,
+    val serviceAddressId: String? = null
+)
+
+@Serializable
+data class WorkEvidenceDto(
+    val id: String,
+    val bookingId: String,
+    val contentType: String = "image/jpeg",
+    val sizeBytes: Long = 0L,
+    val createdAt: String? = null,
+    val signedUrl: String? = null
+)
+
+@Serializable
+data class ApproveExtraCostRequest(
+    val approved: Boolean,
+    val note: String? = null
 )
 
 @Serializable
@@ -61,6 +79,9 @@ data class WorkUpdateDto(
     val technicianProfileId: String? = null,
     val kind: String, // ARRIVED, DIAGNOSED, IN_PROGRESS, COMPLETED
     val note: String? = null,
+    val extraCost: Long? = null,
+    val extraCostStatus: String? = null,
+    val evidence: List<WorkEvidenceDto> = emptyList(),
     val createdAt: String? = null
 ) {
     val displayKindVi: String
@@ -85,9 +106,15 @@ data class BookingHistoryDto(
 )
 
 @Serializable
+data class CancelBookingRequest(
+    val reason: String? = "Khách hàng chủ động hủy lịch"
+)
+
+@Serializable
 data class BookingDto(
     val id: String,
     val requesterProfileId: String? = null,
+    val requesterName: String? = null,
     val serviceId: String,
     val serviceName: String? = null,
     val providerId: String? = null,
@@ -101,10 +128,12 @@ data class BookingDto(
     val preferredStart: String? = null,
     val preferredEnd: String? = null,
     val address: String,
+    val addressSnapshot: AddressSnapshotDto? = null,
     val notes: String? = null,
-    val status: String, // PENDING, CONFIRMED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
-    val allocationStatus: String? = null, // UNALLOCATED, ALLOCATED, REJECTED
+    val status: String, // REQUESTED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
+    val allocationStatus: String? = null, // ALLOCATION_PENDING, ALLOCATED, ALLOCATION_FAILED
     val quotedPrice: Long = 0L,
+    val version: Long? = null,
     val createdAt: String? = null,
     val history: List<BookingHistoryDto> = emptyList(),
     val workUpdates: List<WorkUpdateDto> = emptyList()
@@ -112,13 +141,16 @@ data class BookingDto(
     val isWarrantyClaim: Boolean
         get() = bookingType == "WARRANTY_CLAIM"
 
+    val hasPendingExtraCostApproval: Boolean
+        get() = workUpdates.any { it.extraCostStatus == "PENDING_APPROVAL" }
+
     val formattedPrice: String
         get() = if (isWarrantyClaim) "0 ₫ (Bảo hành chính hãng)"
         else String.format(java.util.Locale.GERMANY, "%,d ₫", quotedPrice)
 
     val statusVi: String
         get() = when (status) {
-            "PENDING" -> "Đang tìm thợ kỹ thuật..."
+            "REQUESTED", "PENDING" -> "Đang tìm thợ kỹ thuật..."
             "CONFIRMED" -> "Đã xác nhận đặt lịch"
             "ASSIGNED" -> "Đã phân công thợ kỹ thuật"
             "IN_PROGRESS" -> "Đang thực hiện công việc"
@@ -127,3 +159,64 @@ data class BookingDto(
             else -> status
         }
 }
+
+@Serializable
+data class QuotationItemDto(
+    val id: String? = null,
+    val rowIndex: Int = 1,
+    val type: String,
+    val description: String,
+    val quantity: Int,
+    val unitPrice: Long,
+    val lineTotal: Long
+)
+
+@Serializable
+data class QuotationDto(
+    val id: String,
+    val serviceRequestId: String,
+    val providerId: String,
+    val version: Int,
+    val currency: String = "VND",
+    val items: List<QuotationItemDto> = emptyList(),
+    val itemsTotal: Long = 0L,
+    val inspectionFeePaid: Long = 0L,
+    val inspectionFeeCredit: Long = 0L,
+    val totalDueAfterCredit: Long = 0L,
+    val policyVersion: String = "v1",
+    val validUntil: String? = null,
+    val status: String = "SENT",
+    val repairBookingId: String? = null
+)
+
+@Serializable
+data class AcceptQuotationRequest(
+    val version: Int
+)
+
+@Serializable
+data class SelectFallbackProviderRequest(
+    val providerId: String,
+    val serviceOfferingId: String? = null,
+    val priceType: String? = null,
+    val requiresOnsiteSurvey: Boolean? = null,
+    val inspectionFee: Long? = null
+)
+
+@Serializable
+data class ServiceRequestDto(
+    val id: String,
+    val requestType: String,
+    val serviceCategory: String,
+    val priceType: String = "FIXED",
+    val requiresOnsiteSurvey: Boolean = false,
+    val inspectionFee: Long = 0L,
+    val deviceId: String? = null,
+    val warrantyId: String? = null,
+    val assignedProviderId: String? = null,
+    val fallbackReason: String? = null,
+    val diagnosticBookingId: String? = null,
+    val repairBookingId: String? = null,
+    val acceptedQuotationId: String? = null,
+    val status: String
+)

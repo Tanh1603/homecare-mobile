@@ -1,7 +1,12 @@
 package com.tanh.homecare_mobile.feature.technician
 
+import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
+import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.Locale
 
 class TechnicianRepository(
     private val apiService: TechnicianApiService
@@ -42,6 +47,9 @@ class TechnicianRepository(
             val response = apiService.getBooking(bookingId)
             val remote = response.body()?.data
             if (response.isSuccessful && remote != null) {
+                if (response.headers()["ETag"].isNullOrBlank() && remote.version != null) {
+                    EtagStore.save("/api/v1/bookings/$bookingId", EtagStore.formatEtag(remote.version))
+                }
                 Result.success(remote)
             } else {
                 Result.failure(Exception("Không tìm thấy thông tin đơn hàng #${bookingId.take(8)}"))
@@ -51,25 +59,36 @@ class TechnicianRepository(
         }
     }
 
-    suspend fun acceptDispatchedJob(job: BookingDto): BookingDto {
-        return job.copy(status = "ASSIGNED")
-    }
-
     suspend fun updateWorkProgress(
         bookingId: String,
         kind: String,
         note: String?,
-        extraCost: Long = 0L
+        extraCost: Long = 0L,
+        evidenceIds: List<String> = emptyList(),
+        partSource: String? = null,
+        partOrderLineId: String? = null
     ): Result<BookingDto> {
         val idempotencyKey = "tech-work-${bookingId}-${kind.lowercase()}-${System.currentTimeMillis()}"
         return try {
             val response = apiService.createWorkUpdate(
                 bookingId = bookingId,
                 idempotencyKey = idempotencyKey,
-                request = TechWorkUpdateRequest(kind = kind, note = note)
+                request = TechWorkUpdateRequest(
+                    kind = kind,
+                    note = note,
+                    extraCost = extraCost.takeIf { it > 0L },
+                    evidenceIds = evidenceIds,
+                    partSource = partSource,
+                    partOrderLineId = partOrderLineId
+                ),
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId")
             )
             val remote = response.body()?.data
             if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
                 Result.success(remote)
             } else {
                 Result.failure(Exception("Cập nhật tiến độ thất bại (${response.code()})"))
@@ -79,27 +98,77 @@ class TechnicianRepository(
         }
     }
 
-    suspend fun getJobTimeline(bookingId: String): Result<List<BookingHistoryDto>> {
+    suspend fun uploadWorkEvidence(
+        bookingId: String,
+        fileName: String,
+        contentType: String,
+        bytes: ByteArray
+    ): Result<com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto> {
         return try {
-            val response = apiService.getBookingHistory(bookingId)
+            val mediaType = contentType.toMediaTypeOrNull() ?: "image/jpeg".toMediaTypeOrNull()
+            val body = bytes.toRequestBody(mediaType)
+            val part = okhttp3.MultipartBody.Part.createFormData("file", fileName, body)
+            val response = apiService.uploadWorkEvidence(bookingId, part)
             val remote = response.body()?.data
-            if (response.isSuccessful && !remote.isNullOrEmpty()) {
+            if (response.isSuccessful && remote != null) {
                 Result.success(remote)
             } else {
-                Result.success(emptyList())
+                Result.failure(Exception("Tải ảnh minh chứng thất bại (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun getSchedules(technicianId: String): Result<List<ScheduleWindowDto>> {
+    suspend fun getMyProfile(): Result<TechnicianProfileDto> {
         return try {
-            val response = apiService.listSchedules(technicianId)
+            val response = apiService.getMyProfile()
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Không thể tải hồ sơ kỹ thuật viên (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getJobTimeline(bookingId: String): Result<List<BookingHistoryDto>> {
+        return getJobDetail(bookingId).map { it.history }
+    }
+
+    suspend fun getSchedules(technicianId: String, page: Int = 1, size: Int = 50): Result<List<ScheduleWindowDto>> {
+        return try {
+            val response = apiService.listSchedules(technicianId, page = page, size = size)
             if (response.isSuccessful) {
-                Result.success(response.body()?.data ?: emptyList())
+                Result.success(response.body()?.data?.items ?: emptyList())
             } else {
                 Result.failure(Exception("Lỗi tải lịch làm việc: ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createScheduleWindow(
+        technicianId: String,
+        startsAt: String,
+        endsAt: String
+    ): Result<ScheduleWindowDto> {
+        return try {
+            val response = apiService.createScheduleWindow(
+                technicianId = technicianId,
+                request = CreateScheduleWindowRequest(startsAt = startsAt, endsAt = endsAt)
+            )
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                val errorMsg = when (response.code()) {
+                    409 -> "Xung đột lịch: Khung giờ bị trùng lặp với ca đã đăng ký."
+                    else -> "Lỗi tạo khung giờ làm việc (${response.code()})"
+                }
+                Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -129,30 +198,52 @@ class TechnicianRepository(
         }
     }
 
-    suspend fun getTechnicianProfile(technicianId: String): Result<TechnicianProfileDto> {
+    suspend fun getTechnicianProfile(technicianId: String = "me"): Result<TechnicianProfileDto> {
         return try {
-            val response = apiService.getTechnicianProfile(technicianId)
-            if (response.isSuccessful && response.body()?.data != null) {
-                Result.success(response.body()!!.data!!)
-            } else {
+            if (technicianId == "me" || technicianId == "tech-me") {
+                val listResponse = apiService.listTechnicians(size = 100)
+                if (listResponse.isSuccessful) {
+                    val items = listResponse.body()?.data?.items.orEmpty()
+                    val currentUserId = runCatching { HomeCareSupabaseClient.auth.currentUserOrNull()?.id }.getOrNull()
+                    val matched = items.firstOrNull { !currentUserId.isNullOrBlank() && it.profileId == currentUserId }
+                        ?: items.firstOrNull()
+                    if (matched != null) {
+                        return Result.success(matched)
+                    }
+                }
                 Result.success(createEmptyTechProfile(technicianId))
+            } else {
+                val response = apiService.getTechnicianProfile(technicianId)
+                if (response.isSuccessful && response.body()?.data != null) {
+                    Result.success(response.body()!!.data!!)
+                } else {
+                    Result.success(createEmptyTechProfile(technicianId))
+                }
             }
         } catch (_: Exception) {
             Result.success(createEmptyTechProfile(technicianId))
         }
     }
 
-    private fun createEmptyTechProfile(technicianId: String) = TechnicianProfileDto(
-        id = technicianId,
-        profileId = technicianId,
-        providerId = "",
-        providerName = "Đối tác kỹ thuật HomeCare",
-        fullName = "Kỹ thuật viên HomeCare",
-        phone = "",
-        specialties = emptyList(),
-        experienceYears = 0,
-        ratingAvg = 5.0,
-        activeAllocations = 0,
-        status = "ACTIVE"
-    )
+    private fun createEmptyTechProfile(technicianId: String): TechnicianProfileDto {
+        val user = runCatching { HomeCareSupabaseClient.auth.currentUserOrNull() }.getOrNull()
+        val fullName = user?.userMetadata?.get("full_name")?.toString()?.removeSurrounding("\"")
+            ?.takeIf { it.isNotBlank() && it != "null" }
+            ?: user?.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+            ?: "Kỹ thuật viên HomeCare"
+        val resolvedId = user?.id ?: technicianId
+        return TechnicianProfileDto(
+            id = resolvedId,
+            profileId = resolvedId,
+            providerId = "",
+            providerName = "Đối tác kỹ thuật HomeCare",
+            fullName = fullName,
+            phone = user?.phone ?: "",
+            specialties = emptyList(),
+            experienceYears = 0,
+            ratingAvg = 5.0,
+            activeAllocations = 0,
+            status = "ACTIVE"
+        )
+    }
 }

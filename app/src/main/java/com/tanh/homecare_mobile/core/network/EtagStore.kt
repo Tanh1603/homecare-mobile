@@ -21,4 +21,6 @@ object EtagStore {
     fun clearAll() {
         store.clear()
     }
+
+    fun formatEtag(version: Long): String = "\"v$version\""
 }

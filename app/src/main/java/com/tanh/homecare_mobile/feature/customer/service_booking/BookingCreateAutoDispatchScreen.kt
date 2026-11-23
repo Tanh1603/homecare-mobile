@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
+import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,12 +73,21 @@ fun BookingCreateAutoDispatchScreen(
     viewModel: BookingViewModel,
     onBackClick: () -> Unit,
     onBookingCreated: (bookingId: String) -> Unit,
+    savedAddresses: List<UserAddressDto> = emptyList(),
+    onManageAddressesClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val createState by viewModel.createState.collectAsState()
 
+    var selectedAddressId by remember(savedAddresses, initialAddress) {
+        mutableStateOf(
+            if (initialAddress.isNullOrBlank()) {
+                savedAddresses.firstOrNull { it.defaultShipping }?.id ?: savedAddresses.firstOrNull()?.id
+            } else null
+        )
+    }
     var address by remember { mutableStateOf(initialAddress ?: "") }
     var notes by remember { mutableStateOf("") }
     var selectedTimeSlotIndex by remember { mutableIntStateOf(0) }
@@ -170,6 +182,7 @@ fun BookingCreateAutoDispatchScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .padding(16.dp)
+                .imePadding()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -254,15 +267,25 @@ fun BookingCreateAutoDispatchScreen(
 
             // Nhập Địa chỉ
             Text("Địa chỉ thực hiện dịch vụ", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            OutlinedTextField(
-                value = address,
-                onValueChange = { address = it },
-                label = { Text("Địa chỉ cụ thể *") },
-                placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
-                leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp)
-            )
+            if (savedAddresses.isNotEmpty()) {
+                SavedAddressSelector(
+                    addresses = savedAddresses,
+                    selectedAddressId = selectedAddressId,
+                    onSelectAddress = { addr -> selectedAddressId = addr?.id },
+                    onManageAddressesClick = onManageAddressesClick
+                )
+            }
+            if (selectedAddressId == null) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Địa chỉ cụ thể *") },
+                    placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
+                    leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
 
             // Khung giờ mong muốn
             Text("Khung giờ mong muốn", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -329,7 +352,8 @@ fun BookingCreateAutoDispatchScreen(
                             deviceId = deviceId ?: "dev-default",
                             warrantyId = warrantyId!!,
                             address = address.trim(),
-                            notes = notes.trim().ifEmpty { null }
+                            notes = notes.trim().ifEmpty { null },
+                            serviceAddressId = selectedAddressId
                         )
                     } else if (hasPreferredProvider) {
                         viewModel.createPreferredProviderBooking(
@@ -337,14 +361,16 @@ fun BookingCreateAutoDispatchScreen(
                             providerId = preferredProviderId!!,
                             deviceId = deviceId,
                             address = address.trim(),
-                            notes = notes.trim().ifEmpty { null }
+                            notes = notes.trim().ifEmpty { null },
+                            serviceAddressId = selectedAddressId
                         )
                     } else {
                         viewModel.createStandardMarketplaceBooking(
                             serviceId = serviceId,
                             deviceId = deviceId,
                             address = address.trim(),
-                            notes = notes.trim().ifEmpty { null }
+                            notes = notes.trim().ifEmpty { null },
+                            serviceAddressId = selectedAddressId
                         )
                     }
                 },

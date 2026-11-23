@@ -19,6 +19,12 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.tanh.homecare_mobile", appContext.packageName)
+        assertTrue(
+            "Unexpected app package: ${appContext.packageName}",
+            appContext.packageName in setOf(
+                "com.tanh.homecare_mobile.customer",
+                "com.tanh.homecare_mobile.technician",
+            ),
+        )
     }
 }

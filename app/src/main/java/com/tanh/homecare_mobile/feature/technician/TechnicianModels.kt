@@ -6,7 +6,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class TechWorkUpdateRequest(
     val kind: String, // ARRIVED, DIAGNOSED, STARTED, IN_PROGRESS, NOTE, COMPLETED
-    val note: String? = null
+    val note: String? = null,
+    val extraCost: Long? = null,
+    val evidenceIds: List<String> = emptyList(),
+    val partSource: String? = null,
+    val partOrderLineId: String? = null
 )
 
 @Serializable
@@ -21,11 +25,17 @@ data class SparePartQuoteItem(
 }
 
 @Serializable
+data class CreateScheduleWindowRequest(
+    val startsAt: String,
+    val endsAt: String
+)
+
+@Serializable
 data class ScheduleWindowDto(
     val id: String? = null,
     val technicianId: String? = null,
-    val startAt: String, // e.g. "08:00" or ISO timestamp
-    val endAt: String,   // e.g. "12:00"
+    val startsAt: String, // ISO timestamp or "HH:mm"
+    val endsAt: String,   // ISO timestamp or "HH:mm"
     val status: String = "AVAILABLE", // AVAILABLE, ALLOCATED, OFF
     val allocatedBookingId: String? = null,
     val note: String? = null,
@@ -106,10 +116,10 @@ object TechnicianWorkflowValidator {
 
     fun hasScheduleOverlap(windows: List<ScheduleWindowDto>): Boolean {
         if (windows.size < 2) return false
-        val sorted = windows.sortedBy { it.startAt }
+        val sorted = windows.sortedBy { it.startsAt }
         for (i in 0 until sorted.size - 1) {
-            val currentEnd = sorted[i].endAt
-            val nextStart = sorted[i + 1].startAt
+            val currentEnd = sorted[i].endsAt
+            val nextStart = sorted[i + 1].startsAt
             if (currentEnd > nextStart) {
                 return true
             }

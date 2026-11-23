@@ -24,13 +24,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
@@ -38,14 +38,16 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,6 +56,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,10 +69,12 @@ import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.ui.components.HcBannerCarousel
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
 import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SuperAppHomeScreen(
     viewModel: SuperAppHomeViewModel,
@@ -81,6 +89,7 @@ fun SuperAppHomeScreen(
     onAddToCartClick: (ProductDto) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val haptics = LocalHapticFeedback.current
 
     val categories = listOf(
         null to "Tất cả",
@@ -98,15 +107,16 @@ fun SuperAppHomeScreen(
     ) {
         // Sticky Header: Search Bar & Quick Icons
         Surface(
-            tonalElevation = 2.dp,
+            tonalElevation = 0.dp,
             color = MaterialTheme.colorScheme.surface
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 // Search Input Box (Tapping opens CUS-06)
                 Row(
                     modifier = Modifier
@@ -180,16 +190,26 @@ fun SuperAppHomeScreen(
                     }
                 }
             }
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                )
+            }
         }
 
-        // Main Feed (Grid 2-columns Shopee style)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        // Main Feed (Grid 2-columns Shopee style) with Pull-To-Refresh
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier.fillMaxSize()
         ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             // 1. Promotional Banner Carousel (Span 2)
             item(span = { GridItemSpan(2) }) {
                 HcBannerCarousel(
@@ -261,17 +281,10 @@ fun SuperAppHomeScreen(
                 }
             }
 
-            // Loading Indicator
+            // Loading Skeleton
             if (uiState.isLoading && uiState.products.isEmpty()) {
                 item(span = { GridItemSpan(2) }) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = HcBrandPrimary)
-                    }
+                    HcProductGridShimmer(rows = 2)
                 }
             } else if (!uiState.isLoading && uiState.errorMessage != null && uiState.products.isEmpty()) {
                 item(span = { GridItemSpan(2) }) {
@@ -312,7 +325,10 @@ fun SuperAppHomeScreen(
                 ProductGridCard(
                     product = product,
                     onClick = { onNavigateToProductDetail(product.id) },
-                    onAddToCart = { onAddToCartClick(product) }
+                    onAddToCart = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onAddToCartClick(product)
+                    }
                 )
             }
 
@@ -320,6 +336,7 @@ fun SuperAppHomeScreen(
             item(span = { GridItemSpan(2) }) {
                 Spacer(modifier = Modifier.height(16.dp))
             }
+        }
         }
     }
 }
@@ -344,19 +361,20 @@ fun ProductGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .background(Color(0xFFF1F5F9))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 if (!product.imageUrl.isNullOrBlank()) {
                     AsyncImage(
                         model = product.imageUrl,
                         contentDescription = product.name,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Filled.Build,
                         contentDescription = null,
-                        tint = Color(0xFF94A3B8),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier
                             .size(44.dp)
                             .align(Alignment.Center)
@@ -451,20 +469,23 @@ fun ProductGridCard(
                     Text(
                         text = product.formattedPrice,
                         color = HcBrandAccent,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        )
                     )
 
                     IconButton(
                         onClick = onAddToCart,
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(HcBrandPrimary)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AddShoppingCart,
-                            contentDescription = "Add to cart",
+                            contentDescription = "Thêm vào giỏ",
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
@@ -505,7 +526,7 @@ fun BentoQuickActionsRow(
             modifier = Modifier.weight(1f),
             title = "Đơn & Lịch",
             subtitle = "Theo dõi",
-            icon = Icons.Filled.ReceiptLong,
+            icon = Icons.AutoMirrored.Filled.ReceiptLong,
             iconTint = Color(0xFFC2410C),
             bgColor = Color(0xFFFFEDD5),
             onClick = { onActionClick("activity") }

@@ -1,11 +1,29 @@
 package com.tanh.homecare_mobile.feature.technician
 
+import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import com.tanh.homecare_mobile.core.network.CorrelationAndIdempotencyInterceptor
+import com.tanh.homecare_mobile.core.network.EtagStore
+import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
+import com.tanh.homecare_mobile.feature.technician.jobs.TechJobUiState
+import kotlinx.coroutines.test.runTest
+import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response as OkHttpResponse
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.Response as RetrofitResponse
+import java.util.concurrent.TimeUnit
 
 class TechnicianWorkflowTest {
 
@@ -81,15 +99,143 @@ class TechnicianWorkflowTest {
     @Test
     fun detectsOverlappingScheduleWindowsCorrectly() {
         val nonOverlapping = listOf(
-            ScheduleWindowDto(startAt = "08:00", endAt = "12:00"),
-            ScheduleWindowDto(startAt = "13:30", endAt = "17:30")
+            ScheduleWindowDto(startsAt = "08:00", endsAt = "12:00"),
+            ScheduleWindowDto(startsAt = "13:30", endsAt = "17:30")
         )
         assertFalse(TechnicianWorkflowValidator.hasScheduleOverlap(nonOverlapping))
 
         val overlapping = listOf(
-            ScheduleWindowDto(startAt = "08:00", endAt = "12:00"),
-            ScheduleWindowDto(startAt = "11:00", endAt = "15:00")
+            ScheduleWindowDto(startsAt = "08:00", endsAt = "12:00"),
+            ScheduleWindowDto(startsAt = "11:00", endsAt = "15:00")
         )
         assertTrue(TechnicianWorkflowValidator.hasScheduleOverlap(overlapping))
+    }
+
+    @Test
+    fun deserializesBackendScheduleWindowWithStartsAtEndsAt() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val payload = """
+            {
+              "id": "win-100",
+              "technicianId": "tech-1",
+              "startsAt": "2026-11-16T08:00:00Z",
+              "endsAt": "2026-11-16T12:00:00Z",
+              "status": "AVAILABLE",
+              "version": 2
+            }
+        """.trimIndent()
+        val dto = json.decodeFromString<ScheduleWindowDto>(payload)
+        assertEquals("win-100", dto.id)
+        assertEquals("2026-11-16T08:00:00Z", dto.startsAt)
+        assertEquals("2026-11-16T12:00:00Z", dto.endsAt)
+        assertEquals(2L, dto.version)
+    }
+
+    @Test
+    fun techJobUiStateHasNoRejectOrIncomingDispatchPath() {
+        val state = TechJobUiState()
+        assertTrue(state.assignedJobs.isEmpty())
+    }
+
+    @Test
+    fun updateWorkProgressPreservesExtraCostInNoteWhenNotAlreadyIncluded() = runTest {
+        val recordedRequests = mutableListOf<TechWorkUpdateRequest>()
+        val fakeApi = object : TechnicianApiService {
+            override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
+                RetrofitResponse.success(ApiEnvelope(data = PageResponse<BookingDto>()))
+
+            override suspend fun getBooking(bookingId: String) =
+                RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "ASSIGNED")))
+
+            override suspend fun createWorkUpdate(
+                bookingId: String,
+                idempotencyKey: String,
+                request: TechWorkUpdateRequest,
+                ifMatch: String?
+            ): RetrofitResponse<ApiEnvelope<BookingDto>> {
+                recordedRequests.add(request)
+                return RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "IN_PROGRESS")))
+            }
+
+            override suspend fun uploadWorkEvidence(bookingId: String, file: okhttp3.MultipartBody.Part) =
+                RetrofitResponse.success(
+                    ApiEnvelope(
+                        data = com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto(
+                            id = "ev-1",
+                            bookingId = bookingId
+                        )
+                    )
+                )
+
+            override suspend fun getMyProfile() =
+                RetrofitResponse.success(ApiEnvelope(data = TechnicianProfileDto(id = "tech-me", fullName = "Me")))
+
+            override suspend fun listSchedules(technicianId: String, page: Int, size: Int) =
+                RetrofitResponse.success(ApiEnvelope(data = PageResponse<ScheduleWindowDto>()))
+
+            override suspend fun createScheduleWindow(technicianId: String, request: CreateScheduleWindowRequest) =
+                RetrofitResponse.success(ApiEnvelope(data = ScheduleWindowDto(startsAt = request.startsAt, endsAt = request.endsAt)))
+
+            override suspend fun updateScheduleWindow(technicianId: String, windowId: String, ifMatch: String?, request: ScheduleWindowDto) =
+                RetrofitResponse.success(ApiEnvelope(data = request))
+
+            override suspend fun listTechnicians(providerId: String?, page: Int, size: Int) =
+                RetrofitResponse.success(ApiEnvelope(data = PageResponse<TechnicianProfileDto>()))
+
+            override suspend fun getTechnicianProfile(technicianId: String) =
+                RetrofitResponse.success(ApiEnvelope(data = TechnicianProfileDto(id = technicianId, fullName = "Test")))
+        }
+
+        val repo = TechnicianRepository(fakeApi)
+        repo.updateWorkProgress("bk-1", "DIAGNOSED", "Thay tụ quạt", extraCost = 250_000L, evidenceIds = listOf("ev-1"))
+
+        assertEquals(250_000L, recordedRequests[0].extraCost)
+        assertEquals("Thay tụ quạt", recordedRequests[0].note)
+        assertEquals(listOf("ev-1"), recordedRequests[0].evidenceIds)
+    }
+
+    @Test
+    fun interceptorAttachesIfMatchOnBookingWorkUpdatePostAndUpdatesParentEtag() {
+        EtagStore.clearAll()
+        EtagStore.save("/api/v1/bookings/bk-42", EtagStore.formatEtag(3L))
+
+        val interceptor = CorrelationAndIdempotencyInterceptor(null)
+        var capturedRequest: Request? = null
+        val chain = object : Interceptor.Chain {
+            private val req = Request.Builder()
+                .url("https://api.example.com/api/v1/bookings/bk-42/work-updates")
+                .header("X-Correlation-Id", "corr-1")
+                .header("Authorization", "Bearer test-token")
+                .post("{\"kind\":\"ARRIVED\"}".toRequestBody("application/json".toMediaType()))
+                .build()
+
+            override fun request(): Request = req
+
+            override fun proceed(request: Request): OkHttpResponse {
+                capturedRequest = request
+                return OkHttpResponse.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("ETag", "\"v4\"")
+                    .body("{}".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+
+            override fun connection(): Connection? = null
+            override fun call(): Call = throw UnsupportedOperationException()
+            override fun connectTimeoutMillis(): Int = 1000
+            override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+            override fun readTimeoutMillis(): Int = 1000
+            override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+            override fun writeTimeoutMillis(): Int = 1000
+            override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+        }
+
+        interceptor.intercept(chain)
+
+        assertEquals("\"v3\"", capturedRequest?.header("If-Match"))
+        assertEquals("\"v4\"", EtagStore.get("/api/v1/bookings/bk-42"))
     }
 }

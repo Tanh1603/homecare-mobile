@@ -8,10 +8,10 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="PLACEHOLDER" />
-                  <option name="mobileSdkAppId" value="" />
-                  <option name="projectId" value="" />
-                  <option name="projectNumber" value="" />
+                  <option name="appId" value="com.tanh.homecare_mobile.customer" />
+                  <option name="mobileSdkAppId" value="1:380640315242:android:638a90d098774a38f30713" />
+                  <option name="projectId" value="homecare-b87ce" />
+                  <option name="projectNumber" value="380640315242" />
                 </ConnectionSetting>
               </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />

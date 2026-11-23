@@ -16,15 +16,43 @@ interface CommerceRepository {
 
     suspend fun getProductDetail(productId: String): Result<ProductDto>
 
+    suspend fun getPartCompatibility(
+        partProductId: String,
+        deviceType: String,
+        deviceBrand: String,
+        deviceModel: String
+    ): Result<PartCompatibilityResultDto> = Result.success(
+        PartCompatibilityResultDto(
+            partProductId = partProductId,
+            status = "UNKNOWN",
+            source = "UNMAPPED"
+        )
+    )
+
     suspend fun createOrder(items: List<OrderLineRequest>, shippingAddress: String): Result<OrderResponse>
+
+    suspend fun createOrderWithAddress(
+        items: List<OrderLineRequest>,
+        shippingAddress: String? = null,
+        shippingAddressId: String? = null,
+        installOfferingId: String? = null,
+        serviceAddressId: String? = null,
+        preferredInstallStart: String? = null
+    ): Result<OrderResponse> = createOrder(items, shippingAddress ?: "")
 
     suspend fun listOrders(page: Int = 1, size: Int = 20): Result<List<OrderResponse>>
 
     suspend fun getOrder(orderId: String): Result<OrderResponse>
 
+    suspend fun cancelOrder(orderId: String): Result<OrderResponse> =
+        Result.failure(UnsupportedOperationException("Not implemented"))
+
     suspend fun createPaymentAttempt(orderId: String, returnUrl: String = "homecare://payment-result"): Result<PaymentAttemptResponse>
 
     suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String): Result<OrderReturnResponse>
+
+    suspend fun listOrderReturns(orderId: String): Result<List<OrderReturnResponse>> =
+        Result.success(emptyList())
 }
 
 class DefaultCommerceRepository(
@@ -53,7 +81,7 @@ class DefaultCommerceRepository(
                 sort = sort
             )
             if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()?.data ?: emptyList())
+                Result.success(response.body()?.data?.items ?: emptyList())
             } else {
                 Result.failure(Exception(response.errorBody()?.string() ?: "Failed to fetch products"))
             }
@@ -66,7 +94,7 @@ class DefaultCommerceRepository(
         return try {
             val response = apiService.getFeaturedServices()
             if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()?.data ?: emptyList())
+                Result.success(response.body()?.data?.items ?: emptyList())
             } else {
                 Result.failure(Exception("Failed to fetch featured services"))
             }
@@ -88,12 +116,53 @@ class DefaultCommerceRepository(
         }
     }
 
+    override suspend fun getPartCompatibility(
+        partProductId: String,
+        deviceType: String,
+        deviceBrand: String,
+        deviceModel: String
+    ): Result<PartCompatibilityResultDto> {
+        return try {
+            val response = apiService.getPartCompatibility(
+                partProductId = partProductId,
+                deviceType = deviceType,
+                deviceBrand = deviceBrand,
+                deviceModel = deviceModel
+            )
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                Result.failure(Exception(response.errorBody()?.string() ?: "Không kiểm tra được tương thích linh kiện"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun createOrder(
         items: List<OrderLineRequest>,
         shippingAddress: String
+    ): Result<OrderResponse> = createOrderWithAddress(items, shippingAddress, null)
+
+    override suspend fun createOrderWithAddress(
+        items: List<OrderLineRequest>,
+        shippingAddress: String?,
+        shippingAddressId: String?,
+        installOfferingId: String?,
+        serviceAddressId: String?,
+        preferredInstallStart: String?
     ): Result<OrderResponse> {
         return try {
-            val response = apiService.createOrder(CreateOrderRequest(items, shippingAddress))
+            val response = apiService.createOrder(
+                CreateOrderRequest(
+                    items,
+                    shippingAddress,
+                    shippingAddressId,
+                    installOfferingId,
+                    serviceAddressId,
+                    preferredInstallStart
+                )
+            )
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)
             } else {
@@ -163,6 +232,32 @@ class DefaultCommerceRepository(
                 Result.success(response.body()!!.data!!)
             } else {
                 Result.failure(Exception(response.errorBody()?.string() ?: "Failed to create return request"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun listOrderReturns(orderId: String): Result<List<OrderReturnResponse>> {
+        return try {
+            val response = apiService.listOrderReturns(orderId)
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!.items)
+            } else {
+                Result.success(emptyList())
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun cancelOrder(orderId: String): Result<OrderResponse> {
+        return try {
+            val response = apiService.cancelOrder(orderId)
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                Result.failure(Exception("Không thể hủy đơn hàng (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)

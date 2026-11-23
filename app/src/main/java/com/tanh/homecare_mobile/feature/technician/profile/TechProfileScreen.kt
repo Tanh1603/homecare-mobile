@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.feature.technician.profile
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,28 +35,52 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
+import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TechProfileScreen(
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    repository: TechnicianRepository? = null
 ) {
+    val context = LocalContext.current
+    var profile by remember { mutableStateOf<TechnicianProfileDto?>(null) }
+
+    LaunchedEffect(repository) {
+        repository?.getTechnicianProfile("me")?.onSuccess { profile = it }
+    }
+
+    val displayName = profile?.fullName ?: "Kỹ thuật viên HomeCare"
+    val shortCode = (profile?.id ?: "TECH").take(8).uppercase()
+    val providerName = profile?.providerName ?: "Đối tác kỹ thuật HomeCare"
+    val ratingText = String.format(Locale.US, "%.1f", profile?.ratingAvg ?: 5.0)
+    val allocationsText = "${profile?.activeAllocations ?: 0}"
+    val expText = "${profile?.experienceYears ?: 0} năm"
+    val specialties = profile?.specialties.orEmpty()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -94,21 +120,21 @@ fun TechProfileScreen(
                 Spacer(modifier = Modifier.height(HcSpacing.sm))
 
                 Text(
-                    text = "Nguyễn Văn Hùng",
+                    text = displayName,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
 
                 Text(
-                    text = "Kỹ thuật viên Trưởng • Mã NV: #TECH-8821",
+                    text = "Kỹ thuật viên • Mã NV: #$shortCode",
                     style = MaterialTheme.typography.bodySmall,
-                    color = HcLightTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Đơn vị: Trung tâm Điện lạnh & Gia dụng Sài Gòn",
+                    text = "Đơn vị: $providerName",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = HcBrandSecondary
@@ -159,19 +185,19 @@ fun TechProfileScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Star, contentDescription = null, tint = HcStarGold, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("4.9", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text(ratingText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     }
-                    Text("Đánh giá sao", fontSize = 11.sp, color = HcLightTextSecondary)
+                    Text("Đánh giá sao", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("142", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = HcBrandSecondary)
-                    Text("Ca hoàn thành", fontSize = 11.sp, color = HcLightTextSecondary)
+                    Text(allocationsText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = HcBrandSecondary)
+                    Text("Ca đang nhận", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("5 năm", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                    Text("Kinh nghiệm", fontSize = 11.sp, color = HcLightTextSecondary)
+                    Text(expText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                    Text("Kinh nghiệm", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -188,23 +214,31 @@ fun TechProfileScreen(
                     text = "Chuyên môn & Chứng chỉ kỹ thuật",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = HcLightTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(HcSpacing.sm))
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("Máy lạnh Inverter", "Tủ lạnh Side-by-Side", "Máy giặt cửa trước", "Máy lọc nước RO", "Điện gia dụng").forEach { spec ->
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text(spec, style = MaterialTheme.typography.bodySmall) },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = HcBrandSecondary.copy(alpha = 0.08f),
-                                labelColor = HcBrandSecondary
+                if (specialties.isEmpty()) {
+                    Text(
+                        text = "Chưa cập nhật chuyên môn kỹ thuật",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        specialties.forEach { spec ->
+                            SuggestionChip(
+                                onClick = {},
+                                label = { Text(spec, style = MaterialTheme.typography.bodySmall) },
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = HcBrandSecondary.copy(alpha = 0.08f),
+                                    labelColor = HcBrandSecondary
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -225,7 +259,11 @@ fun TechProfileScreen(
             ) {
                 HcOutlinedButton(
                     text = "Hỗ trợ kỹ thuật: 1900 8821",
-                    onClick = {},
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:19008821")))
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
 

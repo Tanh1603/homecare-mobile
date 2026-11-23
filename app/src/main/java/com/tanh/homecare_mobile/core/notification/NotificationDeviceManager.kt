@@ -42,12 +42,30 @@ object NotificationDeviceManager {
             val api = HomeCareApiClient.createService<NotificationApiService>()
             val response = api.registerDevice(RegisterDeviceRequest("ANDROID", token))
             if (response.isSuccessful) {
+                response.body()?.data?.id?.let { HomeCareFcmService.saveRegisteredDeviceId(context, it) }
                 Log.i(TAG, "FCM token synced successfully with backend")
             } else {
                 Log.w(TAG, "Sync FCM token responded with code ${response.code()}")
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error syncing FCM device token: ${e.message}")
+        }
+    }
+
+    suspend fun unregisterDevice(context: Context) = withContext(Dispatchers.IO) {
+        val deviceId = HomeCareFcmService.getRegisteredDeviceId(context) ?: return@withContext
+        try {
+            HomeCareApiClient.initialize(context)
+            val api = HomeCareApiClient.createService<NotificationApiService>()
+            val response = api.unregisterDevice(deviceId)
+            if (response.isSuccessful || response.code() == 404) {
+                HomeCareFcmService.clearRegisteredDeviceId(context)
+                Log.i(TAG, "FCM device $deviceId unregistered from backend")
+            } else {
+                Log.w(TAG, "Unregister FCM device responded with code ${response.code()}")
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to unregister notification device: ${e.message}")
         }
     }
 }

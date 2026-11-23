@@ -21,18 +21,26 @@ interface CommerceApiService {
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 20,
         @Query("sort") sort: String? = null
-    ): Response<ApiEnvelope<List<ProductDto>>>
+    ): Response<ApiEnvelope<PageResponse<ProductDto>>>
 
     @GET("products/{productId}")
     suspend fun getProductDetail(
         @Path("productId") productId: String
     ): Response<ApiEnvelope<ProductDto>>
 
+    @GET("products/compatible")
+    suspend fun getPartCompatibility(
+        @Query("partProductId") partProductId: String,
+        @Query("deviceType") deviceType: String,
+        @Query("deviceBrand") deviceBrand: String,
+        @Query("deviceModel") deviceModel: String
+    ): Response<ApiEnvelope<PartCompatibilityResultDto>>
+
     @GET("services")
     suspend fun getFeaturedServices(
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 6
-    ): Response<ApiEnvelope<List<ServiceOfferingItemDto>>>
+    ): Response<ApiEnvelope<PageResponse<ServiceOfferingItemDto>>>
 
     @POST("orders")
     suspend fun createOrder(
@@ -50,6 +58,11 @@ interface CommerceApiService {
         @Path("orderId") orderId: String
     ): Response<ApiEnvelope<OrderResponse>>
 
+    @POST("orders/{orderId}/cancel")
+    suspend fun cancelOrder(
+        @Path("orderId") orderId: String
+    ): Response<ApiEnvelope<OrderResponse>>
+
     @POST("orders/{orderId}/payment-attempts")
     suspend fun createPaymentAttempt(
         @Path("orderId") orderId: String,
@@ -62,4 +75,11 @@ interface CommerceApiService {
         @Path("lineId") lineId: String,
         @Body request: CreateOrderReturnRequest
     ): Response<ApiEnvelope<OrderReturnResponse>>
+
+    @GET("orders/{orderId}/returns")
+    suspend fun listOrderReturns(
+        @Path("orderId") orderId: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<OrderReturnResponse>>>
 }

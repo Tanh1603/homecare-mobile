@@ -7,14 +7,74 @@ data class HouseholdDto(
     val id: String,
     val name: String,
     val address: String,
-    val timezone: String? = "Asia/Ho_Chi_Minh"
+    val timezone: String? = "Asia/Ho_Chi_Minh",
+    val defaultServiceAddressId: String? = null
 )
 
 @Serializable
 data class CreateHouseholdRequest(
     val name: String,
-    val address: String,
-    val timezone: String = "Asia/Ho_Chi_Minh"
+    val address: String? = null,
+    val timezone: String = "Asia/Ho_Chi_Minh",
+    val defaultServiceAddressId: String? = null
+)
+
+@Serializable
+data class LocationDto(
+    val officialCode: String,
+    val name: String,
+    val level: String,
+    val codename: String = "",
+    val divisionType: String = "",
+    val phoneCode: Int? = null,
+    val parentCode: String? = null
+)
+
+@Serializable
+data class UserAddressDto(
+    val id: String,
+    val label: String,
+    val recipientName: String,
+    val phoneNumber: String,
+    val addressLine: String,
+    val wardCode: String,
+    val wardName: String,
+    val provinceCode: String,
+    val provinceName: String,
+    val formattedAddress: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val defaultShipping: Boolean = false,
+    val createdAt: String? = null,
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class CreateUserAddressRequest(
+    val label: String,
+    val recipientName: String,
+    val phoneNumber: String,
+    val addressLine: String,
+    val locationCode: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val defaultShipping: Boolean = false
+)
+
+@Serializable
+data class UpdateUserAddressRequest(
+    val label: String? = null,
+    val recipientName: String? = null,
+    val phoneNumber: String? = null,
+    val addressLine: String? = null,
+    val locationCode: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
+
+@Serializable
+data class AssignHouseholdServiceAddressRequest(
+    val addressId: String
 )
 
 @Serializable
@@ -40,6 +100,36 @@ data class DeviceDto(
             else -> "Thiết bị điện tử"
         }
 }
+
+@Serializable
+data class DeviceLifecycleDto(
+    val deviceId: String,
+    val householdId: String,
+    val ownerProfileId: String? = null,
+    val name: String,
+    val deviceType: String,
+    val brand: String,
+    val model: String,
+    val serialNumber: String? = null,
+    val installationStatus: String? = null,
+    val installationCompletedAt: String? = null,
+    val installationBookingId: String? = null,
+    val orderId: String? = null,
+    val orderLineId: String? = null,
+    val warrantyStatus: String? = null,
+    val warrantySource: String? = null,
+    val manufacturerRegistrationStatus: String? = null,
+    val triggerEvidenceRef: String? = null,
+    val maintenanceSchedule: List<MaintenanceScheduleDto> = emptyList(),
+    val careTimeline: List<CareRecordDto> = emptyList(),
+    val linkedPartOrders: List<String> = emptyList()
+)
+
+data class CompatiblePartRecommendationDto(
+    val product: com.tanh.homecare_mobile.feature.customer.commerce.ProductDto,
+    val compatibilityStatus: String,
+    val source: String? = null
+)
 
 @Serializable
 data class CreateDeviceRequest(
@@ -101,8 +191,77 @@ data class MaintenanceScheduleDto(
     val title: String,
     val cadenceMonths: Int? = 6,
     val dueOn: String? = null,
-    val status: String = "PENDING" // PENDING, OVERDUE, COMPLETED
+    val status: String = "SCHEDULED" // SCHEDULED, COMPLETED, OVERDUE
 ) {
     val isOverdue: Boolean
         get() = status == "OVERDUE"
 }
+
+@Serializable
+data class UpdateHouseholdRequest(
+    val name: String? = null,
+    val address: String? = null,
+    val timezone: String? = null
+)
+
+@Serializable
+data class UpdateDeviceRequest(
+    val name: String? = null,
+    val deviceType: String? = null,
+    val brand: String? = null,
+    val model: String? = null,
+    val serialNumber: String? = null,
+    val purchaseDate: String? = null,
+    val status: String? = null
+)
+
+@Serializable
+data class CreateWarrantyRequest(
+    val providerName: String,
+    val startsOn: String,
+    val endsOn: String,
+    val notes: String? = null,
+    val documentUrl: String? = null
+)
+
+@Serializable
+data class UpdateWarrantyRequest(
+    val providerName: String? = null,
+    val startsOn: String? = null,
+    val endsOn: String? = null,
+    val notes: String? = null,
+    val documentUrl: String? = null,
+    val status: String? = null
+)
+
+@Serializable
+data class CreateMaintenanceScheduleRequest(
+    val title: String,
+    val cadenceMonths: Int? = 6,
+    val dueOn: String
+)
+
+@Serializable
+data class UpdateMaintenanceScheduleRequest(
+    val title: String? = null,
+    val cadenceMonths: Int? = null,
+    val dueOn: String? = null,
+    val status: String? = null
+)
+
+@Serializable
+data class CreateCareRecordRequest(
+    val kind: String = "MAINTENANCE",
+    val occurredAt: String? = null,
+    val title: String,
+    val notes: String? = null,
+    val bookingId: String? = null
+)
+
+@Serializable
+data class UpdateCareRecordRequest(
+    val kind: String? = null,
+    val occurredAt: String? = null,
+    val title: String? = null,
+    val notes: String? = null
+)

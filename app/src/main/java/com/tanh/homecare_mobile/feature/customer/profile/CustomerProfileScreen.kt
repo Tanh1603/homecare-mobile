@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.profile
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,10 +71,13 @@ fun CustomerProfileScreen(
     onNavigateToServices: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onNavigateToForgotPassword: () -> Unit,
+    onNavigateToAddressBook: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showPolicyDialog by remember { mutableStateOf(false) }
 
     val currentUser = remember { HomeCareSupabaseClient.auth.currentUserOrNull() }
     val userEmail = currentUser?.email ?: "khachhang@homecare.vn"
@@ -185,6 +190,13 @@ fun CustomerProfileScreen(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 ProfileMenuItem(
+                    icon = Icons.Default.LocationOn,
+                    title = "Sổ địa chỉ",
+                    subtitle = "Quản lý địa chỉ nhận hàng và sửa chữa",
+                    onClick = onNavigateToAddressBook
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                ProfileMenuItem(
                     icon = Icons.Default.Handyman,
                     title = "Đặt dịch vụ sửa chữa & bảo trì",
                     subtitle = "Kỹ thuật viên tận nơi, AI điều phối nhanh",
@@ -229,19 +241,42 @@ fun CustomerProfileScreen(
                     icon = Icons.Default.HeadsetMic,
                     title = "Tổng đài hỗ trợ 24/7",
                     subtitle = "Hotline: 1900 8821 (Miễn phí cước gọi)",
-                    onClick = { /* Hotline action */ }
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:19008821")))
+                        }
+                    }
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 ProfileMenuItem(
                     icon = Icons.Default.Policy,
                     title = "Điều khoản & Chính sách HomeCare",
                     subtitle = "Quy định bảo mật và bảo hành minh bạch",
-                    onClick = { /* Policy action */ }
+                    onClick = { showPolicyDialog = true }
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+
+        if (showPolicyDialog) {
+            AlertDialog(
+                onDismissRequest = { showPolicyDialog = false },
+                title = { Text("Điều khoản & Chính sách HomeCare") },
+                text = {
+                    Text(
+                        "• Bảo hành chính hãng 0 ₫ cho các thiết bị đủ điều kiện.\n" +
+                            "• Đổi/trả linh kiện trong thời hạn quy định theo từng sản phẩm.\n" +
+                            "• Thông tin cá nhân và thiết bị gia đình được bảo mật qua Supabase Auth."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showPolicyDialog = false }) {
+                        Text("Đã hiểu")
+                    }
+                }
+            )
+        }
 
         // 4. Logout Button
         Button(

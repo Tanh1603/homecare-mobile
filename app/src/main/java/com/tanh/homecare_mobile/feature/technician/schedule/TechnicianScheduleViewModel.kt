@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 
 data class TechScheduleUiState(
     val isLoading: Boolean = false,
-    val technicianId: String = "tech-me",
+    val technicianId: String = "me",
     val schedules: List<ScheduleWindowDto> = emptyList(),
     val selectedDay: String = "T2",
     val errorMessage: String? = null,
@@ -27,7 +27,7 @@ class TechnicianScheduleViewModel(
     val uiState: StateFlow<TechScheduleUiState> = _uiState.asStateFlow()
 
     init {
-        loadSchedules("tech-me")
+        loadSchedules("me")
     }
 
     fun selectDay(day: String) {
@@ -42,14 +42,12 @@ class TechnicianScheduleViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     technicianId = technicianId,
-                    schedules = list.ifEmpty { defaultMockSchedules() }
+                    schedules = list
                 )
             }.onFailure { err ->
-                // Fallback to local default schedule so technician can always operate
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    schedules = defaultMockSchedules(),
-                    errorMessage = null
+                    errorMessage = err.message ?: "Không thể tải lịch làm việc."
                 )
             }
         }
@@ -59,75 +57,60 @@ class TechnicianScheduleViewModel(
         window: ScheduleWindowDto,
         onSuccess: () -> Unit = {}
     ) {
-        if (window.startAt >= window.endAt) {
+        if (window.startsAt >= window.endsAt) {
             _uiState.value = _uiState.value.copy(errorMessage = "Giờ bắt đầu phải trước giờ kết thúc.")
             return
         }
 
-        val updatedList = _uiState.value.schedules.toMutableList()
-        val existingIndex = updatedList.indexOfFirst { it.id == window.id }
-
+        val currentList = _uiState.value.schedules.toMutableList()
+        val existingIndex = window.id?.let { id -> currentList.indexOfFirst { it.id == id } } ?: -1
         if (existingIndex >= 0) {
-            updatedList[existingIndex] = window
+            currentList[existingIndex] = window
         } else {
-            updatedList.add(window.copy(id = "win-${System.currentTimeMillis()}"))
+            currentList.add(window)
         }
 
-        if (TechnicianWorkflowValidator.hasScheduleOverlap(updatedList)) {
+        if (TechnicianWorkflowValidator.hasScheduleOverlap(currentList)) {
             _uiState.value = _uiState.value.copy(errorMessage = "Khung giờ này bị trùng lặp với khung giờ khác đã đăng ký.")
             return
         }
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val ifMatch = "\"v${window.version}\""
-            val result = repository.updateScheduleWindow(
-                technicianId = _uiState.value.technicianId,
-                windowId = window.id ?: "new",
-                ifMatch = ifMatch,
-                window = window
-            )
+            val result = if (window.id == null) {
+                repository.createScheduleWindow(
+                    technicianId = _uiState.value.technicianId,
+                    startsAt = window.startsAt,
+                    endsAt = window.endsAt
+                )
+            } else {
+                repository.updateScheduleWindow(
+                    technicianId = _uiState.value.technicianId,
+                    windowId = window.id,
+                    ifMatch = "\"v${window.version}\"",
+                    window = window
+                )
+            }
             result.onSuccess { saved ->
+                val syncedList = _uiState.value.schedules.toMutableList()
+                val idx = syncedList.indexOfFirst { it.id == saved.id }
+                if (idx >= 0) syncedList[idx] = saved else syncedList.add(saved)
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    schedules = updatedList,
+                    schedules = syncedList,
                     successMessage = "Đã lưu khung giờ làm việc thành công."
                 )
                 onSuccess()
-            }.onFailure {
-                // If backend gRPC / mock endpoint not fully deployed, update client state locally
+            }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    schedules = updatedList,
-                    successMessage = "Đã cập nhật khung giờ làm việc (cục bộ)."
+                    errorMessage = err.message ?: "Không thể lưu khung giờ làm việc."
                 )
-                onSuccess()
             }
         }
     }
 
     fun clearMessages() {
         _uiState.value = _uiState.value.copy(errorMessage = null, successMessage = null)
-    }
-
-    private fun defaultMockSchedules(): List<ScheduleWindowDto> {
-        return listOf(
-            ScheduleWindowDto(
-                id = "win-1",
-                startAt = "08:00",
-                endAt = "12:00",
-                status = "AVAILABLE",
-                note = "Ca sáng (Đã đăng ký)",
-                version = 1L
-            ),
-            ScheduleWindowDto(
-                id = "win-2",
-                startAt = "13:30",
-                endAt = "17:30",
-                status = "AVAILABLE",
-                note = "Ca chiều (Đã đăng ký)",
-                version = 1L
-            )
-        )
     }
 }

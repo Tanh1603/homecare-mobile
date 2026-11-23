@@ -1,5 +1,11 @@
 package com.tanh.homecare_mobile.navigation
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +51,9 @@ import com.tanh.homecare_mobile.feature.auth.RegisterScreen
 import com.tanh.homecare_mobile.feature.auth.VerifyAndForgotScreen
 import com.tanh.homecare_mobile.feature.auth.VerifyMode
 import com.tanh.homecare_mobile.feature.auth.WebOnlyRoleGateScreen
+import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.core.notification.NotificationApiService
+import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
 import com.tanh.homecare_mobile.feature.customer.CustomerMainScaffold
 import com.tanh.homecare_mobile.feature.customer.CustomerTab
@@ -59,6 +68,7 @@ import com.tanh.homecare_mobile.feature.customer.commerce.ProductSearchCatalogSc
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScreen
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddApplianceScreen
+import com.tanh.homecare_mobile.feature.customer.household.AddressBookScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
@@ -83,7 +93,6 @@ import com.tanh.homecare_mobile.feature.technician.profile.TechProfileScreen
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.runBlocking
 
 object AppRoutes {
     const val LOGIN = "login"
@@ -96,6 +105,7 @@ object AppRoutes {
     const val CUSTOMER_PRODUCT_DETAIL = "customer_product_detail"
     const val CUSTOMER_PRODUCT_SEARCH = "customer_product_search"
     const val CUSTOMER_CART_CHECKOUT = "customer_cart_checkout"
+    const val CUSTOMER_ADDRESS_BOOK = "customer_address_book"
     const val CUSTOMER_VNPAY_RESULT = "customer_vnpay_result"
     const val CUSTOMER_ADD_APPLIANCE = "customer_add_appliance"
     const val CUSTOMER_APPLIANCE_DETAIL = "customer_appliance_detail"
@@ -118,17 +128,27 @@ fun AppNavGraph(
     navController: NavHostController,
     authViewModel: AuthViewModel,
     tokenSessionManager: TokenSessionManager,
-    startDestination: String = AppRoutes.LOGIN
+    startDestination: String = AppRoutes.LOGIN,
+    modifier: Modifier = Modifier
 ) {
-    val homeViewModel = remember { CustomerDependencies.provideHomeViewModel() }
-    val checkoutViewModel = remember { CustomerDependencies.provideCheckoutViewModel() }
-    val householdViewModel = remember { CustomerDependencies.provideHouseholdViewModel() }
-    val bookingViewModel = remember { CustomerDependencies.provideBookingViewModel() }
-    val activityViewModel = remember { CustomerDependencies.provideActivityViewModel() }
+    val homeViewModel by remember { lazy { CustomerDependencies.provideHomeViewModel() } }
+    val checkoutViewModel by remember { lazy { CustomerDependencies.provideCheckoutViewModel() } }
+    val householdViewModel by remember { lazy { CustomerDependencies.provideHouseholdViewModel() } }
+    val bookingViewModel by remember { lazy { CustomerDependencies.provideBookingViewModel() } }
+    val activityViewModel by remember { lazy { CustomerDependencies.provideActivityViewModel() } }
     val cartManager = CustomerDependencies.cartManager
 
-    val techJobViewModel = remember { TechnicianDependencies.provideJobViewModel() }
-    val techScheduleViewModel = remember { TechnicianDependencies.provideScheduleViewModel() }
+    val techJobViewModel by remember { lazy { TechnicianDependencies.provideJobViewModel() } }
+    val techScheduleViewModel by remember { lazy { TechnicianDependencies.provideScheduleViewModel() } }
+
+    val notificationRepository = remember {
+        try {
+            NotificationRepository(HomeCareApiClient.createService<NotificationApiService>())
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val unreadNotificationCount = notificationRepository?.unreadCount?.collectAsState()?.value ?: 0
 
     val coroutineScope = rememberCoroutineScope()
     val cartItems by cartManager.items.collectAsState()
@@ -183,8 +203,30 @@ fun AppNavGraph(
     }
 
     NavHost(
+        modifier = modifier,
         navController = navController,
-        startDestination = startDestination
+        startDestination = startDestination,
+        enterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { it / 5 },
+                animationSpec = tween(240, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(200))
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(160))
+        },
+        popEnterTransition = {
+            slideInHorizontally(
+                initialOffsetX = { -it / 6 },
+                animationSpec = tween(220, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(200))
+        },
+        popExitTransition = {
+            slideOutHorizontally(
+                targetOffsetX = { it / 5 },
+                animationSpec = tween(220, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(180))
+        }
     ) {
         composable(AppRoutes.LOGIN) {
             if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
@@ -290,14 +332,14 @@ fun AppNavGraph(
                 currentTab = currentTab,
                 onTabSelected = { currentTab = it },
                 cartBadgeCount = cartItems.sumOf { it.quantity },
-                notificationBadgeCount = 2
-            ) {
-                when (currentTab) {
+                notificationBadgeCount = unreadNotificationCount
+            ) { tab ->
+                when (tab) {
                     CustomerTab.HOME -> {
                         SuperAppHomeScreen(
                             viewModel = homeViewModel,
                             cartItemCount = cartItems.sumOf { it.quantity },
-                            notificationCount = 2,
+                            notificationCount = unreadNotificationCount,
                             onNavigateToSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
                             onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) },
                             onNavigateToNotifications = { navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS) },
@@ -309,9 +351,10 @@ fun AppNavGraph(
                             },
                             onQuickActionClick = { action ->
                                 when (action) {
-                                    "BOOK_REPAIR" -> currentTab = CustomerTab.SERVICES
-                                    "BUY_PARTS" -> navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH)
-                                    "MY_DEVICES" -> currentTab = CustomerTab.DEVICES
+                                    "BOOK_REPAIR", "services" -> currentTab = CustomerTab.SERVICES
+                                    "BUY_PARTS", "marketplace" -> navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH)
+                                    "MY_DEVICES", "devices" -> currentTab = CustomerTab.DEVICES
+                                    "activity" -> currentTab = CustomerTab.ACTIVITY
                                     "PROMOTIONS" -> navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS)
                                 }
                             },
@@ -356,7 +399,7 @@ fun AppNavGraph(
                                 navController.navigate("${AppRoutes.CUSTOMER_ORDER_RETURN}/$orderId/$lineId")
                             },
                             onNavigateToPayOrder = { orderId ->
-                                checkoutViewModel.checkout("Địa chỉ khách hàng")
+                                checkoutViewModel.payExistingOrder(orderId)
                             }
                         )
                     }
@@ -371,7 +414,8 @@ fun AppNavGraph(
                             onNavigateToDevices = { currentTab = CustomerTab.DEVICES },
                             onNavigateToServices = { currentTab = CustomerTab.SERVICES },
                             onNavigateToNotifications = { navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS) },
-                            onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) }
+                            onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) },
+                            onNavigateToAddressBook = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) }
                         )
                     }
                 }
@@ -408,12 +452,27 @@ fun AppNavGraph(
             )
         }
 
+        composable(AppRoutes.CUSTOMER_ADDRESS_BOOK) {
+            AddressBookScreen(
+                viewModel = householdViewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
         composable(AppRoutes.CUSTOMER_CART_CHECKOUT) {
+            val hhState by householdViewModel.uiState.collectAsState()
+            LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
             CartCheckoutScreen(
                 viewModel = checkoutViewModel,
+                savedAddresses = hhState.addresses,
+                onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
                 onBackClick = { navController.popBackStack() },
-                onPaymentSuccess = { orderId ->
-                    navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=00")
+                onPaymentResult = { orderId, status ->
+                    navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=$status") {
+                        if (status == "00") {
+                            popUpTo(AppRoutes.CUSTOMER_CART_CHECKOUT) { inclusive = true }
+                        }
+                    }
                 }
             )
         }
@@ -445,6 +504,9 @@ fun AppNavGraph(
             VnpayPaymentResultScreen(
                 orderId = orderId,
                 isSuccess = isSuccess,
+                onFetchPaymentStatus = { id ->
+                    CustomerDependencies.commerceRepository.getOrder(id).getOrNull()?.paymentStatus
+                },
                 onNavigateToHome = {
                     navController.navigate(AppRoutes.CUSTOMER_HOME) {
                         popUpTo(AppRoutes.CUSTOMER_HOME) { inclusive = true }
@@ -494,6 +556,10 @@ fun AppNavGraph(
                 },
                 onBookMaintenanceClick = { devId ->
                     navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?deviceId=$devId")
+                },
+                onBuyCompatiblePartClick = { product, devId ->
+                    checkoutViewModel.cartManager.clearAndAdd(product, 1, targetDeviceId = devId)
+                    navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
                 }
             )
         }
@@ -558,12 +624,17 @@ fun AppNavGraph(
             val warrantyId = backStackEntry.arguments?.getString("warrantyId")
             val preferredProviderId = backStackEntry.arguments?.getString("preferredProviderId")
 
+            val hhState by householdViewModel.uiState.collectAsState()
+            LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
+
             BookingCreateAutoDispatchScreen(
                 serviceId = serviceId,
                 deviceId = deviceId,
                 warrantyId = warrantyId,
                 preferredProviderId = preferredProviderId,
                 viewModel = bookingViewModel,
+                savedAddresses = hhState.addresses,
+                onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
                 onBackClick = { navController.popBackStack() },
                 onBookingCreated = { bookingId ->
                     navController.popBackStack()
@@ -623,6 +694,7 @@ fun AppNavGraph(
 
         composable(AppRoutes.CUSTOMER_NOTIFICATIONS) {
             NotificationInboxScreen(
+                repository = notificationRepository,
                 onBackClick = { navController.popBackStack() }
             )
         }
@@ -641,7 +713,7 @@ fun AppNavGraph(
             TechnicianMainScaffold(
                 isShiftOnline = techUiState.isShiftOnline,
                 onToggleShiftOnline = { techJobViewModel.toggleShiftOnline() },
-                unreadNotificationCount = 1,
+                unreadNotificationCount = unreadNotificationCount,
                 onNavigateToNotifications = {
                     navController.navigate(AppRoutes.TECHNICIAN_NOTIFICATIONS)
                 }
@@ -674,6 +746,7 @@ fun AppNavGraph(
                         }
                     )
                     3 -> TechProfileScreen(
+                        repository = TechnicianDependencies.technicianRepository,
                         onLogout = {
                             coroutineScope.launch { tokenSessionManager.clearSession() }
                             navController.navigate(AppRoutes.LOGIN) {
@@ -684,14 +757,20 @@ fun AppNavGraph(
                 }
 
                 if (activeExecutionBookingId != null) {
+                    val activeExecJob = techUiState.assignedJobs.firstOrNull { it.id == activeExecutionBookingId }
+                        ?: techUiState.activeJob
                     TechWorkExecutionSheet(
                         sheetState = executionSheetState,
                         bookingId = activeExecutionBookingId!!,
                         actionKind = activeExecutionKind,
                         isLoading = techUiState.isLoading,
+                        hasPendingExtraCostApproval = activeExecJob?.hasPendingExtraCostApproval == true,
+                        onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
+                            techJobViewModel.uploadEvidence(activeExecutionBookingId!!, fileName, contentType, bytes, onUploaded)
+                        },
                         onDismiss = { activeExecutionBookingId = null },
-                        onSubmit = { kind, note, extraCost ->
-                            techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost) {
+                        onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
+                            techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {
                                 activeExecutionBookingId = null
                             }
                         }
@@ -737,9 +816,13 @@ fun AppNavGraph(
                     bookingId = bookingId,
                     actionKind = activeSheetKind!!,
                     isLoading = techUiState.isLoading,
+                    hasPendingExtraCostApproval = techUiState.activeJob?.hasPendingExtraCostApproval == true,
+                    onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
+                        techJobViewModel.uploadEvidence(bookingId, fileName, contentType, bytes, onUploaded)
+                    },
                     onDismiss = { activeSheetKind = null },
-                    onSubmit = { kind, note, extraCost ->
-                        techJobViewModel.updateProgress(bookingId, kind, note, extraCost) {
+                    onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
+                        techJobViewModel.updateProgress(bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {
                             activeSheetKind = null
                         }
                     }
@@ -761,6 +844,7 @@ fun AppNavGraph(
 
         composable(AppRoutes.TECHNICIAN_NOTIFICATIONS) {
             TechNotificationInboxScreen(
+                repository = notificationRepository,
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToJobDetail = { bookingId ->
                     navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")

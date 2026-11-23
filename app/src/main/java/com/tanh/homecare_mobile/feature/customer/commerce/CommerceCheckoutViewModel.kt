@@ -13,6 +13,7 @@ sealed interface CheckoutUiState {
     data class OrderCreated(val order: OrderResponse) : CheckoutUiState
     data class LaunchingPayment(val orderId: String, val paymentUrl: String) : CheckoutUiState
     data class PaymentSuccess(val orderId: String) : CheckoutUiState
+    data class PaymentFailed(val orderId: String, val responseCode: String) : CheckoutUiState
     data class Error(val message: String) : CheckoutUiState
 }
 
@@ -23,52 +24,50 @@ class CommerceCheckoutViewModel(
 
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Idle)
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
+    private var lastInstallationRequest: InstallationRequest? = null
 
-    fun checkout(shippingAddress: String) {
+    fun checkout(
+        shippingAddress: String,
+        shippingAddressId: String? = null,
+        installOfferingId: String? = null,
+        serviceAddressId: String? = null
+    ) {
         val currentItems = cartManager.items.value
         if (currentItems.isEmpty()) {
             _uiState.value = CheckoutUiState.Error("Giỏ hàng đang trống")
             return
         }
 
-        if (shippingAddress.isBlank()) {
+        if (shippingAddressId.isNullOrBlank() && shippingAddress.isBlank()) {
             _uiState.value = CheckoutUiState.Error("Vui lòng nhập địa chỉ nhận hàng")
             return
         }
 
         val orderLines = currentItems.map {
-            OrderLineRequest(productId = it.product.id, quantity = it.quantity)
+            OrderLineRequest(
+                productId = it.product.id,
+                quantity = it.quantity,
+                targetDeviceId = it.targetDeviceId
+            )
         }
 
         _uiState.value = CheckoutUiState.CreatingOrder
+        lastInstallationRequest = InstallationRequest(installOfferingId, serviceAddressId)
 
         viewModelScope.launch {
-            val orderRes = repository.createOrder(orderLines, shippingAddress.trim())
+            val orderRes = repository.createOrderWithAddress(
+                items = orderLines,
+                shippingAddress = shippingAddress.trim().ifBlank { null },
+                shippingAddressId = shippingAddressId?.takeIf { it.isNotBlank() },
+                installOfferingId = installOfferingId?.takeIf { it.isNotBlank() },
+                serviceAddressId = serviceAddressId?.takeIf { it.isNotBlank() }
+            )
             orderRes.fold(
                 onSuccess = { order ->
+                    // Order is already persisted and stock reserved; clear cart so payment-init retry cannot duplicate orders.
+                    cartManager.clearCart()
                     _uiState.value = CheckoutUiState.OrderCreated(order)
-                    // Tự động tạo payment attempt với returnUrl VNPAY
-                    val paymentRes = repository.createPaymentAttempt(
-                        orderId = order.id,
-                        returnUrl = "homecare://payment-result"
-                    )
-                    paymentRes.fold(
-                        onSuccess = { attempt ->
-                            if (!attempt.paymentUrl.isNullOrBlank()) {
-                                _uiState.value = CheckoutUiState.LaunchingPayment(
-                                    orderId = order.id,
-                                    paymentUrl = attempt.paymentUrl
-                                )
-                            } else {
-                                // Nếu không có URL thanh toán (ví dụ COD hoặc 0đ)
-                                cartManager.clearCart()
-                                _uiState.value = CheckoutUiState.PaymentSuccess(order.id)
-                            }
-                        },
-                        onFailure = { error ->
-                            _uiState.value = CheckoutUiState.Error("Tạo thanh toán thất bại: ${error.message}")
-                        }
-                    )
+                    launchPaymentForOrder(order.id, orderTotalAmount = order.totalAmount)
                 },
                 onFailure = { error ->
                     _uiState.value = CheckoutUiState.Error("Tạo đơn hàng thất bại: ${error.message}")
@@ -77,10 +76,49 @@ class CommerceCheckoutViewModel(
         }
     }
 
-    fun handlePaymentResult(isSuccess: Boolean, orderId: String?) {
+    fun continueWithoutInstallation(shippingAddress: String, shippingAddressId: String? = null) {
+        checkout(shippingAddress, shippingAddressId, null, null)
+    }
+
+    fun hasInstallationRequest(): Boolean = lastInstallationRequest?.offeringId != null
+
+    fun payExistingOrder(orderId: String) {
+        _uiState.value = CheckoutUiState.CreatingOrder
+        viewModelScope.launch {
+            launchPaymentForOrder(orderId)
+        }
+    }
+
+    private suspend fun launchPaymentForOrder(orderId: String, orderTotalAmount: Long? = null) {
+        val paymentRes = repository.createPaymentAttempt(
+            orderId = orderId,
+            returnUrl = "homecare://payment-result"
+        )
+        paymentRes.fold(
+            onSuccess = { attempt ->
+                if (!attempt.paymentUrl.isNullOrBlank()) {
+                    _uiState.value = CheckoutUiState.LaunchingPayment(
+                        orderId = orderId,
+                        paymentUrl = attempt.paymentUrl
+                    )
+                } else if (orderTotalAmount == 0L) {
+                    _uiState.value = CheckoutUiState.PaymentSuccess(orderId)
+                } else {
+                    _uiState.value = CheckoutUiState.Error("Không nhận được liên kết thanh toán")
+                }
+            },
+            onFailure = { error ->
+                _uiState.value = CheckoutUiState.Error("Tạo thanh toán thất bại: ${error.message}")
+            }
+        )
+    }
+
+    fun handlePaymentResult(isSuccess: Boolean, orderId: String?, responseCode: String = "00") {
         if (isSuccess && !orderId.isNullOrBlank()) {
             cartManager.clearCart()
             _uiState.value = CheckoutUiState.PaymentSuccess(orderId)
+        } else if (!isSuccess && !orderId.isNullOrBlank()) {
+            _uiState.value = CheckoutUiState.PaymentFailed(orderId, responseCode)
         } else {
             _uiState.value = CheckoutUiState.Error("Thanh toán chưa hoàn tất hoặc đã bị hủy")
         }
@@ -89,4 +127,6 @@ class CommerceCheckoutViewModel(
     fun resetState() {
         _uiState.value = CheckoutUiState.Idle
     }
+
+    private data class InstallationRequest(val offeringId: String?, val serviceAddressId: String?)
 }

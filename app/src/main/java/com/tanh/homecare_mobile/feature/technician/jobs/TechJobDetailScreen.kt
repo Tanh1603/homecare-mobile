@@ -60,7 +60,6 @@ import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
@@ -223,7 +222,7 @@ fun TechJobDetailScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            HcStatusBadge(status = job.status)
+                            HcStatusBadge(status = job.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.BOOKING)
                         }
 
                         if (!job.preferredStart.isNullOrBlank()) {
@@ -268,7 +267,7 @@ fun TechJobDetailScreen(
                             text = "ĐỊA ĐIỂM TÁC NGHIỆP & LIÊN HỆ KHÁCH",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = HcLightTextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(HcSpacing.sm))
 
@@ -332,7 +331,7 @@ fun TechJobDetailScreen(
                             text = "THÔNG TIN THIẾT BỊ & HIỆN TRẠNG BÁO HỎNG",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = HcLightTextSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(HcSpacing.sm))
                         Text(
@@ -376,7 +375,7 @@ fun TechJobDetailScreen(
                                 text = "BIÊN BẢN CẬP NHẬT TẠI HIỆN TRƯỜNG (${job.workUpdates.size})",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = HcLightTextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             TextButton(onClick = { onNavigateToTimeline(bookingId) }) {
                                 Text("Nhật ký Audit", color = HcBrandSecondary, fontWeight = FontWeight.ExtraBold)
@@ -413,7 +412,7 @@ fun TechJobDetailScreen(
                             Text(
                                 text = "Chưa có bước tác nghiệp nào được ghi nhận. Hãy bấm Check-in Đã đến nơi khi có mặt tại nhà khách.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = HcLightTextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

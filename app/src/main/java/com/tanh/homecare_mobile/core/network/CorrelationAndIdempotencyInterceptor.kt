@@ -28,11 +28,17 @@ class CorrelationAndIdempotencyInterceptor(
             }
         }
 
-        // 3. Attach ETag / If-Match for PUT / PATCH if not provided
+        // 3. Attach ETag / If-Match for PUT, PATCH, and booking work-updates / cancel POST requests
         val method = originalRequest.method.uppercase()
         val path = originalRequest.url.encodedPath
-        if ((method == "PUT" || method == "PATCH") && originalRequest.header("If-Match").isNullOrBlank()) {
-            val cachedEtag = EtagStore.get(path)
+        if (originalRequest.header("If-Match").isNullOrBlank()) {
+            val etagLookupPath = when {
+                method == "PUT" || method == "PATCH" -> path
+                method == "POST" && path.endsWith("/work-updates") -> path.removeSuffix("/work-updates")
+                method == "POST" && path.endsWith("/cancel") -> path.removeSuffix("/cancel")
+                else -> null
+            }
+            val cachedEtag = etagLookupPath?.let { EtagStore.get(it) }
             if (!cachedEtag.isNullOrBlank()) {
                 requestBuilder.header("If-Match", cachedEtag)
             }
@@ -41,10 +47,15 @@ class CorrelationAndIdempotencyInterceptor(
         val request = requestBuilder.build()
         val response = chain.proceed(request)
 
-        // 4. Capture ETag from response
+        // 4. Capture ETag from response (also update parent booking resource for work-updates / cancel)
         val etag = response.header("ETag")
         if (!etag.isNullOrBlank()) {
             EtagStore.save(path, etag)
+            if (path.endsWith("/work-updates")) {
+                EtagStore.save(path.removeSuffix("/work-updates"), etag)
+            } else if (path.endsWith("/cancel")) {
+                EtagStore.save(path.removeSuffix("/cancel"), etag)
+            }
         }
 
         return response

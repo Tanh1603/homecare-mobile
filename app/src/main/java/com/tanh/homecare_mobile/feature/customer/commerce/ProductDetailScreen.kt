@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,10 +61,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
+import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlueLight
+import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
 import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
@@ -84,12 +89,14 @@ fun ProductDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var product by remember { mutableStateOf<ProductDto?>(null) }
+    var reviews by remember { mutableStateOf<List<ReviewDto>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var selectedQuantity by remember { mutableIntStateOf(1) }
     var conflictProduct by remember { mutableStateOf<ProductDto?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(productId) {
+    LaunchedEffect(productId, reloadKey) {
         isLoading = true
         errorMessage = null
         val res = repository.getProductDetail(productId)
@@ -103,6 +110,13 @@ fun ProductDetailScreen(
                 isLoading = false
             }
         )
+        try {
+            val reviewApi = HomeCareApiClient.createService<ReviewApiService>()
+            val revRes = reviewApi.listProductReviews(productId)
+            if (revRes.isSuccessful) {
+                reviews = revRes.body()?.data?.items ?: emptyList()
+            }
+        } catch (_: Exception) {}
     }
 
     if (conflictProduct != null) {
@@ -237,9 +251,7 @@ fun ProductDetailScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(errorMessage ?: "", color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = {
-                            // Retry
-                        }) {
+                        Button(onClick = { reloadKey++ }) {
                             Text("Thử lại")
                         }
                     }
@@ -449,6 +461,67 @@ fun ProductDetailScreen(
                             lineHeight = 20.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        Spacer(Modifier.height(24.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(16.dp))
+
+                        // Đánh giá sản phẩm
+                        Text(
+                            text = "Đánh giá sản phẩm (${reviews.size})",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        if (reviews.isEmpty()) {
+                            Text(
+                                text = "Chưa có đánh giá nào cho sản phẩm này.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                reviews.forEach { rev ->
+                                    Surface(
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    repeat(rev.rating.coerceIn(1, 5)) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Star,
+                                                            contentDescription = null,
+                                                            tint = HcStarGold,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = rev.createdAt?.take(10) ?: "",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = rev.comment.ifBlank { "Đánh giá ${rev.rating}/5 sao" },
+                                                fontSize = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         Spacer(Modifier.height(40.dp))
                     }

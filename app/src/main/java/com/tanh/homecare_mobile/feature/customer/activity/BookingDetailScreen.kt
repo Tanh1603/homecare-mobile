@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -42,13 +46,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
+import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,13 +69,24 @@ fun BookingDetailScreen(
     onNavigateToReview: (bookingId: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val reviewRepo = remember { ReviewRepository() }
+    var existingReview by remember { mutableStateOf<ReviewDto?>(null) }
 
     LaunchedEffect(bookingId) {
         viewModel.loadBookingDetail(bookingId)
     }
 
     val booking = uiState.selectedBooking
+
+    LaunchedEffect(bookingId, booking?.status) {
+        if (booking?.status == "COMPLETED") {
+            reviewRepo.getServiceReviewByBooking(bookingId).onSuccess { found ->
+                existingReview = found?.takeIf { it.status != "DELETED" }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -168,7 +189,13 @@ fun BookingDetailScreen(
                                 )
                             }
                             if (booking.assignedTechnicianName != null) {
-                                IconButton(onClick = {}) {
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:19008821")))
+                                        }
+                                    }
+                                ) {
                                     Icon(Icons.Default.Call, contentDescription = "Gọi thợ", tint = Color(0xFF2E7D32))
                                 }
                             }
@@ -192,16 +219,74 @@ fun BookingDetailScreen(
                             colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(text = wu.displayKindVi, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    if (!wu.note.isNullOrBlank()) {
-                                        Text(text = wu.note, fontSize = 12.sp, color = Color.DarkGray)
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(text = wu.displayKindVi, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        if (!wu.note.isNullOrBlank()) {
+                                            Text(text = wu.note, fontSize = 12.sp, color = Color.DarkGray)
+                                        }
+                                    }
+                                }
+                                if (wu.evidence.isNotEmpty()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        wu.evidence.forEach { ev ->
+                                            if (!ev.signedUrl.isNullOrBlank()) {
+                                                coil3.compose.AsyncImage(
+                                                    model = ev.signedUrl,
+                                                    contentDescription = "Ảnh minh chứng công việc",
+                                                    modifier = Modifier
+                                                        .size(64.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                val extraCost = wu.extraCost
+                                if (extraCost != null && extraCost > 0L) {
+                                    val formattedExtra = String.format(java.util.Locale.GERMANY, "%,d ₫", extraCost)
+                                    Text(
+                                        text = "Chi phí phát sinh: $formattedExtra (${wu.extraCostStatus ?: "PENDING_APPROVAL"})",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    if (wu.extraCostStatus == "PENDING_APPROVAL") {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = { viewModel.approveExtraCost(booking.id, wu.id, true) },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("Đồng ý")
+                                            }
+                                            OutlinedButton(
+                                                onClick = { viewModel.approveExtraCost(booking.id, wu.id, false, "Khách hàng từ chối") },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("Từ chối")
+                                            }
+                                        }
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Nút Hủy lịch đặt nếu đang chờ / mới phân công
+                if (booking.status in listOf("REQUESTED", "PENDING", "ASSIGNED")) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { viewModel.cancelBooking(booking.id) },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Text("Hủy lịch đặt dịch vụ", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -210,6 +295,29 @@ fun BookingDetailScreen(
                 if (booking.status == "COMPLETED") {
                     item {
                         Spacer(Modifier.height(10.dp))
+                        if (existingReview != null) {
+                            Card(
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "Đánh giá của bạn: ${existingReview!!.rating}/5 sao",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    if (existingReview!!.comment.isNotBlank()) {
+                                        Text(
+                                            text = existingReview!!.comment,
+                                            fontSize = 12.sp,
+                                            color = Color.DarkGray
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
                         Button(
                             onClick = { onNavigateToReview(booking.id) },
                             shape = RoundedCornerShape(12.dp),
@@ -217,7 +325,9 @@ fun BookingDetailScreen(
                         ) {
                             Icon(Icons.Default.Star, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Đánh giá chất lượng dịch vụ")
+                            Text(
+                                if (existingReview != null) "Chỉnh sửa / xóa đánh giá" else "Đánh giá chất lượng dịch vụ"
+                            )
                         }
                     }
                 }

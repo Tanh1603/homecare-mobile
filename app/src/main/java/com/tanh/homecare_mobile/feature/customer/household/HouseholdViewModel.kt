@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.household
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,14 +16,23 @@ data class HouseholdUiState(
     val selectedHousehold: HouseholdDto? = null,
     val devices: List<DeviceDto> = emptyList(),
     val selectedDevice: DeviceDto? = null,
+    val lifecycle: DeviceLifecycleDto? = null,
+    val compatibleParts: List<CompatiblePartRecommendationDto> = emptyList(),
+    val isLoadingCompatibleParts: Boolean = false,
     val warranties: List<WarrantyDto> = emptyList(),
     val careRecords: List<CareRecordDto> = emptyList(),
     val maintenanceSchedules: List<MaintenanceScheduleDto> = emptyList(),
+    val addresses: List<UserAddressDto> = emptyList(),
+    val provinces: List<LocationDto> = emptyList(),
+    val wards: List<LocationDto> = emptyList(),
+    val isLoadingAddresses: Boolean = false,
+    val isSavingAddress: Boolean = false,
     val errorMessage: String? = null
 )
 
 class HouseholdViewModel(
-    private val repository: HouseholdRepository
+    private val repository: HouseholdRepository,
+    private val commerceRepository: CommerceRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HouseholdUiState(isLoading = true))
@@ -149,15 +159,155 @@ class HouseholdViewModel(
             val wRes = repository.getDeviceWarranties(deviceId)
             val crRes = repository.getDeviceCareRecords(deviceId)
             val msRes = repository.getDeviceMaintenanceSchedules(deviceId)
+            val lifecycleRes = repository.getDeviceLifecycle(deviceId)
 
             _uiState.update {
                 it.copy(
                     selectedDevice = dev,
+                    lifecycle = lifecycleRes.getOrNull(),
                     warranties = wRes.getOrDefault(emptyList()),
                     careRecords = crRes.getOrDefault(emptyList()),
                     maintenanceSchedules = msRes.getOrDefault(emptyList())
                 )
             }
+
+            if (dev != null && commerceRepository != null) {
+                loadCompatibleParts(dev)
+            } else {
+                _uiState.update { it.copy(compatibleParts = emptyList(), isLoadingCompatibleParts = false) }
+            }
+        }
+    }
+
+    private suspend fun loadCompatibleParts(device: DeviceDto) {
+        val repo = commerceRepository ?: return
+        _uiState.update { it.copy(isLoadingCompatibleParts = true) }
+        val products = repo.getProducts(page = 1, size = 20).getOrDefault(emptyList())
+            .filter { it.productType == "SMALL_PART" || it.productType == "SUPPLY" }
+        val resolved = products.mapNotNull { product ->
+            val compat = repo.getPartCompatibility(
+                partProductId = product.id,
+                deviceType = device.deviceType,
+                deviceBrand = device.brand,
+                deviceModel = device.model
+            ).getOrNull() ?: return@mapNotNull null
+            CompatiblePartRecommendationDto(
+                product = product,
+                compatibilityStatus = compat.status,
+                source = compat.source
+            )
+        }.sortedBy {
+            when (it.compatibilityStatus) {
+                "VERIFIED_COMPATIBLE" -> 0
+                "UNKNOWN" -> 1
+                else -> 2
+            }
+        }
+        _uiState.update {
+            it.copy(
+                compatibleParts = resolved,
+                isLoadingCompatibleParts = false
+            )
+        }
+    }
+
+    fun completeMaintenanceSchedule(deviceId: String, scheduleId: String) {
+        viewModelScope.launch {
+            repository.updateMaintenanceSchedule(
+                deviceId = deviceId,
+                scheduleId = scheduleId,
+                request = UpdateMaintenanceScheduleRequest(status = "COMPLETED")
+            ).onSuccess {
+                loadDeviceDetail(deviceId)
+            }.onFailure { err ->
+                _uiState.update { it.copy(errorMessage = err.message) }
+            }
+        }
+    }
+
+    fun loadAddresses() {
+        _uiState.update { it.copy(isLoadingAddresses = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.listAddresses().fold(
+                onSuccess = { list ->
+                    _uiState.update { it.copy(isLoadingAddresses = false, addresses = list) }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isLoadingAddresses = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun loadProvinces(query: String? = null) {
+        viewModelScope.launch {
+            repository.listProvinces(query).onSuccess { list ->
+                _uiState.update { it.copy(provinces = list) }
+            }
+        }
+    }
+
+    fun loadWards(provinceCode: String, query: String? = null) {
+        viewModelScope.launch {
+            repository.listWards(provinceCode, query).onSuccess { list ->
+                _uiState.update { it.copy(wards = list) }
+            }
+        }
+    }
+
+    fun createAddress(
+        request: CreateUserAddressRequest,
+        onSuccess: (UserAddressDto) -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        _uiState.update { it.copy(isSavingAddress = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.createAddress(request).fold(
+                onSuccess = { created ->
+                    _uiState.update { it.copy(isSavingAddress = false) }
+                    loadAddresses()
+                    onSuccess(created)
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Không thể lưu địa chỉ"
+                    _uiState.update { it.copy(isSavingAddress = false, errorMessage = msg) }
+                    onError(msg)
+                }
+            )
+        }
+    }
+
+    fun setDefaultAddress(addressId: String) {
+        viewModelScope.launch {
+            repository.setDefaultAddress(addressId)
+                .onSuccess { loadAddresses() }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message) } }
+        }
+    }
+
+    fun deleteAddress(addressId: String) {
+        viewModelScope.launch {
+            repository.deleteAddress(addressId)
+                .onSuccess {
+                    loadAddresses()
+                    loadHouseholds()
+                }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message) } }
+        }
+    }
+
+    fun assignHouseholdServiceAddress(
+        householdId: String,
+        addressId: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.assignHouseholdServiceAddress(householdId, addressId)
+                .onSuccess {
+                    loadHouseholds()
+                    onSuccess()
+                }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message) } }
         }
     }
 }

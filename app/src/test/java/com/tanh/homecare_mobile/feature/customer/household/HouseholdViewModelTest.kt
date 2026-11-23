@@ -105,6 +105,94 @@ class HouseholdViewModelTest {
         assertEquals("ORDER_AUTO_ACTIVATED", warranty.source)
     }
 
+    @Test
+    fun loadDeviceDetailRetrievesLifecycleProvenanceAndPartLinks() = runTest {
+        advanceUntilIdle()
+
+        viewModel.loadDeviceDetail("dev-1")
+        advanceUntilIdle()
+
+        val lifecycle = viewModel.uiState.value.lifecycle
+        assertNotNull(lifecycle)
+        assertEquals("ACTIVE", lifecycle?.warrantyStatus)
+        assertEquals("NOT_VERIFIED", lifecycle?.manufacturerRegistrationStatus)
+        assertEquals(listOf("order-part-1"), lifecycle?.linkedPartOrders)
+    }
+
+    @Test
+    fun loadDeviceDetailResolvesCompatiblePartsAndCartPreservesTargetDeviceId() = runTest {
+        val fakeCommerceRepo = FakeCommerceRepository()
+        val vmWithCommerce = HouseholdViewModel(fakeRepo, fakeCommerceRepo)
+        advanceUntilIdle()
+
+        vmWithCommerce.loadDeviceDetail("dev-1")
+        advanceUntilIdle()
+
+        val parts = vmWithCommerce.uiState.value.compatibleParts
+        assertEquals(2, parts.size)
+        assertEquals("VERIFIED_COMPATIBLE", parts[0].compatibilityStatus)
+        assertEquals("part-verified", parts[0].product.id)
+        assertEquals("UNKNOWN", parts[1].compatibilityStatus)
+
+        val cartManager = com.tanh.homecare_mobile.feature.customer.commerce.CartManager()
+        cartManager.clearAndAdd(parts[0].product, 1, targetDeviceId = "dev-1")
+        assertEquals("dev-1", cartManager.items.value.first().targetDeviceId)
+    }
+
+    private class FakeCommerceRepository : com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository {
+        override suspend fun getProducts(
+            query: String?,
+            category: String?,
+            minPrice: Long?,
+            maxPrice: Long?,
+            inStock: Boolean?,
+            page: Int,
+            size: Int,
+            sort: String?
+        ) = Result.success(
+            listOf(
+                com.tanh.homecare_mobile.feature.customer.commerce.ProductDto(
+                    id = "part-unknown",
+                    merchantId = "m-1",
+                    name = "Lưới lọc chưa xác minh",
+                    category = "AC",
+                    productType = "SMALL_PART"
+                ),
+                com.tanh.homecare_mobile.feature.customer.commerce.ProductDto(
+                    id = "part-verified",
+                    merchantId = "m-1",
+                    name = "Lưới lọc Daikin chuẩn",
+                    category = "AC",
+                    productType = "SMALL_PART"
+                )
+            )
+        )
+
+        override suspend fun getPartCompatibility(
+            partProductId: String,
+            deviceType: String,
+            deviceBrand: String,
+            deviceModel: String
+        ) = Result.success(
+            com.tanh.homecare_mobile.feature.customer.commerce.PartCompatibilityResultDto(
+                partProductId = partProductId,
+                status = if (partProductId == "part-verified") "VERIFIED_COMPATIBLE" else "UNKNOWN",
+                source = if (partProductId == "part-verified") "CURATED_PILOT" else "UNMAPPED"
+            )
+        )
+
+        override suspend fun getFeaturedServices() = Result.success(emptyList<com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto>())
+        override suspend fun getProductDetail(productId: String) = Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.ProductDto>(Exception("unused"))
+        override suspend fun createOrder(items: List<com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest>, shippingAddress: String) =
+            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>(Exception("unused"))
+        override suspend fun listOrders(page: Int, size: Int) = Result.success(emptyList<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>())
+        override suspend fun getOrder(orderId: String) = Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>(Exception("unused"))
+        override suspend fun createPaymentAttempt(orderId: String, returnUrl: String) =
+            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse>(Exception("unused"))
+        override suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String) =
+            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse>(Exception("unused"))
+    }
+
     private class FakeHouseholdRepository(
         val initialHouseholds: List<HouseholdDto> = emptyList(),
         val initialDevices: List<DeviceDto> = emptyList(),
@@ -155,5 +243,29 @@ class HouseholdViewModelTest {
 
         override suspend fun getDeviceMaintenanceSchedules(deviceId: String): Result<List<MaintenanceScheduleDto>> =
             Result.success(emptyList())
+
+        override suspend fun getDeviceLifecycle(deviceId: String): Result<DeviceLifecycleDto> =
+            Result.success(
+                DeviceLifecycleDto(
+                    deviceId = deviceId,
+                    householdId = "hh-1",
+                    ownerProfileId = "owner-1",
+                    name = "Điều hòa phòng khách",
+                    deviceType = "AIR_CONDITIONER",
+                    brand = "Daikin",
+                    model = "FTKC25UAVMV",
+                    serialNumber = "SN-DAIKIN-9988",
+                    installationStatus = "COMPLETED",
+                    installationCompletedAt = "2026-01-20T10:00:00Z",
+                    installationBookingId = "booking-1",
+                    orderId = "order-1",
+                    orderLineId = "line-1",
+                    warrantyStatus = "ACTIVE",
+                    warrantySource = "INSTALLATION_COMPLETED",
+                    manufacturerRegistrationStatus = "NOT_VERIFIED",
+                    triggerEvidenceRef = "evidence-1",
+                    linkedPartOrders = listOf("order-part-1")
+                )
+            )
     }
 }

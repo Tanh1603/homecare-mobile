@@ -52,7 +52,6 @@ import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
@@ -202,7 +201,7 @@ fun TechServiceHistoryScreen(
                 label = "Tìm theo mã đơn, dịch vụ hoặc địa chỉ",
                 placeholder = "Nhập mã #BK hoặc tên đường...",
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = HcLightTextSecondary)
+                    Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -233,14 +232,14 @@ fun TechServiceHistoryScreen(
                                 Icon(
                                     imageVector = Icons.Default.History,
                                     contentDescription = null,
-                                    tint = HcLightTextSecondary,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(48.dp)
                                 )
                                 Spacer(modifier = Modifier.height(HcSpacing.sm))
                                 Text(
                                     text = "Chưa có đơn hàng hoàn thành nào khớp tìm kiếm.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = HcLightTextSecondary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -318,14 +317,14 @@ private fun CompletedJobCard(
                 Icon(
                     imageVector = Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = HcLightTextSecondary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = job.address,
                     style = MaterialTheme.typography.bodySmall,
-                    color = HcLightTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -350,7 +349,7 @@ private fun CompletedJobCard(
                         text = "Khách đánh giá 5.0",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = HcLightTextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 HcOutlinedButton(
