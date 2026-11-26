@@ -69,6 +69,7 @@ interface BookingApiService {
     @POST("bookings/{bookingId}/cancel")
     suspend fun cancelBooking(
         @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
         @Body request: CancelBookingRequest = CancelBookingRequest()
     ): Response<ApiEnvelope<BookingDto>>
 
@@ -86,6 +87,23 @@ interface BookingApiService {
         @Body request: LinkDeviceRequest
     ): Response<ApiEnvelope<BookingDto>>
 
+    @POST("service-requests")
+    suspend fun createServiceRequest(
+        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: CreateServiceRequestInput
+    ): Response<ApiEnvelope<ServiceRequestDto>>
+
+    @GET("service-requests")
+    suspend fun listServiceRequests(
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<ServiceRequestDto>>>
+
+    @GET("service-requests/{requestId}")
+    suspend fun getServiceRequest(
+        @Path("requestId") requestId: String
+    ): Response<ApiEnvelope<ServiceRequestDto>>
+
     @GET("service-requests/{requestId}/quotations")
     suspend fun listQuotations(
         @Path("requestId") requestId: String
@@ -99,9 +117,62 @@ interface BookingApiService {
         @Body request: AcceptQuotationRequest
     ): Response<ApiEnvelope<QuotationDto>>
 
+    @POST("service-requests/{requestId}/quotations/{quoteId}/reject")
+    suspend fun rejectQuotation(
+        @Path("requestId") requestId: String,
+        @Path("quoteId") quoteId: String,
+        @Body request: RejectQuotationRequest
+    ): Response<ApiEnvelope<QuotationDto>>
+
     @POST("service-requests/{requestId}/fallback-provider")
     suspend fun selectFallbackProvider(
         @Path("requestId") requestId: String,
         @Body request: SelectFallbackProviderRequest
     ): Response<ApiEnvelope<ServiceRequestDto>>
+
+    @POST("service-requests/{requestId}/cancel")
+    suspend fun cancelServiceRequest(
+        @Path("requestId") requestId: String,
+        @Body request: CancelServiceRequestRequest
+    ): Response<ApiEnvelope<ServiceRequestDto>>
+
+    @POST("bookings/{bookingId}/reschedule-request")
+    suspend fun requestReschedule(
+        @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Body request: RescheduleBookingRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/reschedule-confirm")
+    suspend fun confirmReschedule(
+        @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Body request: ConfirmRescheduleRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/report-no-show")
+    suspend fun reportTechnicianNoShow(
+        @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
+        @Body request: ReportNoShowRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @GET("bookings/{bookingId}/revised-quotations")
+    suspend fun listRevisedQuotations(
+        @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<List<QuotationDto>>>
+
+    @POST("bookings/{bookingId}/revised-quotations/{quoteId}/accept")
+    suspend fun acceptRevisedQuotation(
+        @Path("bookingId") bookingId: String,
+        @Path("quoteId") quoteId: String,
+        @Body request: AcceptQuotationRequest
+    ): Response<ApiEnvelope<QuotationDto>>
+
+    @POST("bookings/{bookingId}/revised-quotations/{quoteId}/reject")
+    suspend fun rejectRevisedQuotation(
+        @Path("bookingId") bookingId: String,
+        @Path("quoteId") quoteId: String,
+        @Body request: RejectQuotationRequest
+    ): Response<ApiEnvelope<QuotationDto>>
 }

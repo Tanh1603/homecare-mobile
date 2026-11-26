@@ -66,7 +66,9 @@ import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import androidx.compose.material3.OutlinedTextField
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -90,6 +92,8 @@ fun BookingDetailScreen(
     val reviewRepo = remember { ReviewRepository() }
     var existingReview by remember { mutableStateOf<ReviewDto?>(null) }
     var showLinkDeviceSheet by remember { mutableStateOf(false) }
+    var showNoShowSheet by remember { mutableStateOf(false) }
+    var noShowReason by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -111,6 +115,36 @@ fun BookingDetailScreen(
     }
 
     val booking = uiState.selectedBooking
+
+    if (showNoShowSheet && booking != null) {
+        HcFormBottomSheet(
+            title = "Báo thợ không đến",
+            subtitle = "Phí khảo sát (nếu có) sẽ được miễn và yêu cầu sẽ mở lại để chọn đơn vị khác.",
+            hasUnsavedChanges = noShowReason.isNotBlank(),
+            confirmLabel = "Xác nhận báo cáo",
+            onDismiss = {
+                showNoShowSheet = false
+                noShowReason = ""
+            },
+            onConfirm = {
+                viewModel.reportTechnicianNoShow(
+                    booking.id,
+                    "REOPEN_FALLBACK",
+                    noShowReason.trim().ifBlank { "Thợ không đến đúng hẹn" }
+                )
+                showNoShowSheet = false
+                noShowReason = ""
+            }
+        ) {
+            OutlinedTextField(
+                value = noShowReason,
+                onValueChange = { noShowReason = it },
+                label = { Text("Ghi chú (tùy chọn)") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2
+            )
+        }
+    }
 
     if (showLinkDeviceSheet && booking != null) {
         ModalBottomSheet(onDismissRequest = { showLinkDeviceSheet = false }) {
@@ -368,6 +402,49 @@ fun BookingDetailScreen(
                 if (booking.status in listOf("REQUESTED", "PENDING", "ASSIGNED")) {
                     item {
                         Spacer(Modifier.height(6.dp))
+                        if (!booking.pendingRescheduleStart.isNullOrBlank()) {
+                            Card(
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Đề xuất đổi lịch: ${booking.pendingRescheduleStart}",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp
+                                    )
+                                    if (booking.pendingRescheduleBy == "CUSTOMER") {
+                                        Text(
+                                            text = "Đang chờ đối tác xác nhận đề xuất đổi lịch của bạn.",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    } else {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Button(
+                                                onClick = { viewModel.confirmReschedule(booking.id, true) },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Đồng ý") }
+                                            OutlinedButton(
+                                                onClick = { viewModel.confirmReschedule(booking.id, false, "Không phù hợp") },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Từ chối") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (booking.status == "ASSIGNED") {
+                            OutlinedButton(
+                                onClick = { showNoShowSheet = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("Báo thợ không đến (Miễn phí khảo sát)", fontWeight = FontWeight.SemiBold)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
                         OutlinedButton(
                             onClick = { viewModel.cancelBooking(booking.id) },
                             shape = RoundedCornerShape(12.dp),

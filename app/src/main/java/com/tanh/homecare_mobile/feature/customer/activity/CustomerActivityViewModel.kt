@@ -6,6 +6,8 @@ import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +18,7 @@ data class ActivityUiState(
     val isLoading: Boolean = false,
     val orders: List<OrderResponse> = emptyList(),
     val bookings: List<BookingDto> = emptyList(),
+    val serviceRequests: List<ServiceRequestDto> = emptyList(),
     val selectedBooking: BookingDto? = null,
     val errorMessage: String? = null
 )
@@ -37,13 +40,17 @@ class CustomerActivityViewModel(
         viewModelScope.launch {
             val ordersRes = commerceRepository.listOrders()
             val bookingsRes = bookingRepository.listBookings()
+            val requestsRes = bookingRepository.listServiceRequests()
 
             _uiState.update {
                 it.copy(
                     isLoading = false,
                     orders = ordersRes.getOrDefault(emptyList()),
                     bookings = bookingsRes.getOrDefault(emptyList()),
-                    errorMessage = if (ordersRes.isFailure && bookingsRes.isFailure) "Không thể tải dữ liệu hoạt động" else null
+                    serviceRequests = requestsRes.getOrDefault(emptyList()),
+                    errorMessage = if (ordersRes.isFailure && bookingsRes.isFailure && requestsRes.isFailure) {
+                        "Không thể tải dữ liệu hoạt động"
+                    } else null
                 )
             }
         }
@@ -121,6 +128,71 @@ class CustomerActivityViewModel(
             val res = commerceRepository.cancelOrder(orderId)
             res.fold(
                 onSuccess = { loadAll() },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun cancelServiceRequest(requestId: String, reason: String? = "Khách hàng hủy yêu cầu") {
+        viewModelScope.launch {
+            bookingRepository.cancelServiceRequest(requestId, reason).fold(
+                onSuccess = { loadAll() },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun requestReschedule(
+        bookingId: String,
+        preferredStart: String,
+        preferredEnd: String,
+        reason: String? = null
+    ) {
+        viewModelScope.launch {
+            bookingRepository.requestReschedule(
+                bookingId,
+                RescheduleBookingRequest(preferredStart, preferredEnd, reason)
+            ).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated, errorMessage = null) }
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun confirmReschedule(bookingId: String, approved: Boolean, reason: String? = null) {
+        viewModelScope.launch {
+            bookingRepository.confirmReschedule(bookingId, approved, reason).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated, errorMessage = null) }
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun reportTechnicianNoShow(
+        bookingId: String,
+        resolutionAction: String = "REOPEN_FALLBACK",
+        reason: String? = null
+    ) {
+        viewModelScope.launch {
+            bookingRepository.reportTechnicianNoShow(bookingId, resolutionAction, reason).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated, errorMessage = null) }
+                    loadAll()
+                },
                 onFailure = { err ->
                     _uiState.update { it.copy(errorMessage = err.message) }
                 }

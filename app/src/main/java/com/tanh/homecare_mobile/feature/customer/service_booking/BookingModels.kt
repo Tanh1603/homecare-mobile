@@ -136,7 +136,13 @@ data class BookingDto(
     val version: Long? = null,
     val createdAt: String? = null,
     val history: List<BookingHistoryDto> = emptyList(),
-    val workUpdates: List<WorkUpdateDto> = emptyList()
+    val workUpdates: List<WorkUpdateDto> = emptyList(),
+    val rescheduleCount: Int = 0,
+    val pendingRescheduleStart: String? = null,
+    val pendingRescheduleEnd: String? = null,
+    val pendingRescheduleBy: String? = null,
+    val pendingRescheduleReason: String? = null,
+    val inspectionFeePolicy: String? = null
 ) {
     val displayAddress: String
         get() = addressSnapshot?.formattedAddress?.takeIf { it.isNotBlank() } ?: address
@@ -177,7 +183,9 @@ data class QuotationItemDto(
 @Serializable
 data class QuotationDto(
     val id: String,
-    val serviceRequestId: String,
+    val serviceRequestId: String? = null,
+    val bookingId: String? = null,
+    val quoteKind: String = "INITIAL",
     val providerId: String,
     val version: Int,
     val currency: String = "VND",
@@ -187,6 +195,9 @@ data class QuotationDto(
     val inspectionFeeCredit: Long = 0L,
     val totalDueAfterCredit: Long = 0L,
     val policyVersion: String = "v1",
+    val supersedeReason: String? = null,
+    val revisionReason: String? = null,
+    val rejectionReason: String? = null,
     val validUntil: String? = null,
     val status: String = "SENT",
     val repairBookingId: String? = null
@@ -195,6 +206,53 @@ data class QuotationDto(
 @Serializable
 data class AcceptQuotationRequest(
     val version: Int
+)
+
+@Serializable
+data class RejectQuotationRequest(
+    val reason: String
+)
+
+@Serializable
+data class CancelServiceRequestRequest(
+    val reason: String? = null
+)
+
+@Serializable
+data class CreateServiceRequestInput(
+    val requestType: String = "PAID_REPAIR",
+    val serviceCategory: String,
+    val serviceOfferingId: String? = null,
+    val priceType: String = "QUOTE_REQUIRED",
+    val requiresOnsiteSurvey: Boolean = false,
+    val inspectionFee: Long = 0L,
+    val inspectionFeePolicy: String? = "CREDIT_FULL",
+    val deviceId: String? = null,
+    val warrantyId: String? = null,
+    val preferredProviderId: String? = null,
+    val preferredStart: String? = null,
+    val address: String? = null,
+    val serviceAddressId: String? = null,
+    val issueDescription: String? = null
+)
+
+@Serializable
+data class RescheduleBookingRequest(
+    val preferredStart: String,
+    val preferredEnd: String,
+    val reason: String? = null
+)
+
+@Serializable
+data class ConfirmRescheduleRequest(
+    val approved: Boolean,
+    val reason: String? = null
+)
+
+@Serializable
+data class ReportNoShowRequest(
+    val resolutionAction: String = "REOPEN_FALLBACK",
+    val reason: String? = null
 )
 
 @Serializable
@@ -214,6 +272,9 @@ data class ServiceRequestDto(
     val priceType: String = "FIXED",
     val requiresOnsiteSurvey: Boolean = false,
     val inspectionFee: Long = 0L,
+    val inspectionFeePolicy: String? = null,
+    val inspectionFeeWarningFlag: Boolean = false,
+    val fallbackCount: Int = 0,
     val deviceId: String? = null,
     val warrantyId: String? = null,
     val assignedProviderId: String? = null,

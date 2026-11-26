@@ -169,24 +169,96 @@ class BookingViewModel(
     private val _quoteAcceptState = MutableStateFlow<Result<QuotationDto>?>(null)
     val quoteAcceptState: StateFlow<Result<QuotationDto>?> = _quoteAcceptState.asStateFlow()
 
+    private val _quotationSubmitting = MutableStateFlow(false)
+    val quotationSubmitting: StateFlow<Boolean> = _quotationSubmitting.asStateFlow()
+
+    fun resetQuoteAcceptState() {
+        _quoteAcceptState.value = null
+    }
+
     fun acceptQuotation(
         requestId: String,
         quoteId: String,
         version: Int,
         idempotencyKey: String = "quote-accept-$quoteId-v$version"
     ) {
+        if (_quotationSubmitting.value) return
+        _quotationSubmitting.value = true
+        _quotationActionError.value = null
         viewModelScope.launch {
-            _quoteAcceptState.value = repository.acceptQuotation(
+            val result = repository.acceptQuotation(
                 requestId = requestId,
                 quoteId = quoteId,
                 version = version,
                 idempotencyKey = idempotencyKey
             )
+            _quotationSubmitting.value = false
+            result.onFailure { err ->
+                _quotationActionError.value = err.message ?: "Chấp nhận báo giá thất bại"
+            }
+            _quoteAcceptState.value = result
         }
     }
 
     private val _fallbackSelectionState = MutableStateFlow<Result<ServiceRequestDto>?>(null)
     val fallbackSelectionState: StateFlow<Result<ServiceRequestDto>?> = _fallbackSelectionState.asStateFlow()
+
+    private val _quotations = MutableStateFlow<List<QuotationDto>>(emptyList())
+    val quotations: StateFlow<List<QuotationDto>> = _quotations.asStateFlow()
+
+    private val _quotationsLoading = MutableStateFlow(false)
+    val quotationsLoading: StateFlow<Boolean> = _quotationsLoading.asStateFlow()
+
+    private val _quotationActionError = MutableStateFlow<String?>(null)
+    val quotationActionError: StateFlow<String?> = _quotationActionError.asStateFlow()
+
+    fun loadQuotations(requestId: String) {
+        _quotationsLoading.value = true
+        _quotationActionError.value = null
+        viewModelScope.launch {
+            repository.listQuotations(requestId).fold(
+                onSuccess = { list ->
+                    _quotations.value = list
+                    _quotationsLoading.value = false
+                },
+                onFailure = { err ->
+                    _quotationActionError.value = err.message ?: "Không thể tải báo giá"
+                    _quotationsLoading.value = false
+                }
+            )
+        }
+    }
+
+    fun rejectQuotation(requestId: String, quoteId: String, reason: String) {
+        if (_quotationSubmitting.value) return
+        val clean = reason.trim()
+        if (clean.isEmpty()) {
+            _quotationActionError.value = "Vui lòng nhập lý do từ chối báo giá"
+            return
+        }
+        _quotationSubmitting.value = true
+        _quotationActionError.value = null
+        viewModelScope.launch {
+            repository.rejectQuotation(requestId, quoteId, clean).fold(
+                onSuccess = {
+                    _quotationSubmitting.value = false
+                    loadQuotations(requestId)
+                },
+                onFailure = { err ->
+                    _quotationSubmitting.value = false
+                    _quotationActionError.value = err.message ?: "Từ chối báo giá thất bại"
+                }
+            )
+        }
+    }
+
+    fun cancelServiceRequest(requestId: String, reason: String? = null) {
+        viewModelScope.launch {
+            repository.cancelServiceRequest(requestId, reason).onFailure { err ->
+                _quotationActionError.value = err.message ?: "Hủy yêu cầu thất bại"
+            }
+        }
+    }
 
     fun selectFallbackProvider(
         requestId: String,

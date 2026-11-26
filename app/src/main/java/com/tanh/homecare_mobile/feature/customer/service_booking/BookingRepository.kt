@@ -25,16 +25,61 @@ interface BookingRepository {
         approved: Boolean,
         note: String? = null
     ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun createServiceRequest(
+        request: CreateServiceRequestInput,
+        idempotencyKey: String
+    ): Result<ServiceRequestDto> = Result.failure(NotImplementedError())
+    suspend fun listServiceRequests(page: Int = 1, size: Int = 20): Result<List<ServiceRequestDto>> =
+        Result.success(emptyList())
+    suspend fun getServiceRequest(requestId: String): Result<ServiceRequestDto> =
+        Result.failure(NotImplementedError())
+    suspend fun listQuotations(requestId: String): Result<List<QuotationDto>> =
+        Result.success(emptyList())
     suspend fun acceptQuotation(
         requestId: String,
         quoteId: String,
         version: Int,
         idempotencyKey: String
     ): Result<QuotationDto> = Result.failure(NotImplementedError())
+    suspend fun rejectQuotation(
+        requestId: String,
+        quoteId: String,
+        reason: String
+    ): Result<QuotationDto> = Result.failure(NotImplementedError())
     suspend fun selectFallbackProvider(
         requestId: String,
         request: SelectFallbackProviderRequest
     ): Result<ServiceRequestDto> = Result.failure(NotImplementedError())
+    suspend fun cancelServiceRequest(
+        requestId: String,
+        reason: String? = null
+    ): Result<ServiceRequestDto> = Result.failure(NotImplementedError())
+    suspend fun requestReschedule(
+        bookingId: String,
+        request: RescheduleBookingRequest
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun confirmReschedule(
+        bookingId: String,
+        approved: Boolean,
+        reason: String? = null
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun reportTechnicianNoShow(
+        bookingId: String,
+        resolutionAction: String = "REOPEN_FALLBACK",
+        reason: String? = null
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun listRevisedQuotations(bookingId: String): Result<List<QuotationDto>> =
+        Result.success(emptyList())
+    suspend fun acceptRevisedQuotation(
+        bookingId: String,
+        quoteId: String,
+        version: Int
+    ): Result<QuotationDto> = Result.failure(NotImplementedError())
+    suspend fun rejectRevisedQuotation(
+        bookingId: String,
+        quoteId: String,
+        reason: String
+    ): Result<QuotationDto> = Result.failure(NotImplementedError())
     suspend fun linkDeviceToBooking(
         bookingId: String,
         deviceId: String
@@ -161,9 +206,15 @@ class DefaultBookingRepository(
 
     override suspend fun cancelBooking(bookingId: String, reason: String?): Result<BookingDto> {
         return try {
-            val res = apiService.cancelBooking(bookingId, CancelBookingRequest(reason = reason))
-            if (res.isSuccessful && res.body()?.data != null) {
-                Result.success(res.body()!!.data!!)
+            val res = apiService.cancelBooking(
+                bookingId = bookingId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = CancelBookingRequest(reason = reason)
+            )
+            val dto = res.body()?.data
+            if (res.isSuccessful && dto != null) {
+                EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
+                Result.success(dto)
             } else {
                 Result.failure(Exception("Hủy lịch đặt thất bại (${res.code()})"))
             }
@@ -211,5 +262,145 @@ class DefaultBookingRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    override suspend fun createServiceRequest(
+        request: CreateServiceRequestInput,
+        idempotencyKey: String
+    ): Result<ServiceRequestDto> = runCatching {
+        val res = apiService.createServiceRequest(idempotencyKey, request)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Tạo yêu cầu dịch vụ thất bại (${res.code()})")
+    }
+
+    override suspend fun listServiceRequests(page: Int, size: Int): Result<List<ServiceRequestDto>> = runCatching {
+        val res = apiService.listServiceRequests(page, size)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!.items
+        else throw Exception("Không thể tải danh sách yêu cầu dịch vụ (${res.code()})")
+    }
+
+    override suspend fun getServiceRequest(requestId: String): Result<ServiceRequestDto> = runCatching {
+        val res = apiService.getServiceRequest(requestId)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception("Không tìm thấy yêu cầu dịch vụ (${res.code()})")
+    }
+
+    override suspend fun listQuotations(requestId: String): Result<List<QuotationDto>> = runCatching {
+        val res = apiService.listQuotations(requestId)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception("Không thể tải danh sách báo giá (${res.code()})")
+    }
+
+    override suspend fun acceptQuotation(
+        requestId: String,
+        quoteId: String,
+        version: Int,
+        idempotencyKey: String
+    ): Result<QuotationDto> = runCatching {
+        val res = apiService.acceptQuotation(requestId, quoteId, idempotencyKey, AcceptQuotationRequest(version))
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Chấp nhận báo giá thất bại (${res.code()})")
+    }
+
+    override suspend fun rejectQuotation(
+        requestId: String,
+        quoteId: String,
+        reason: String
+    ): Result<QuotationDto> = runCatching {
+        val cleanReason = reason.trim().ifBlank { throw IllegalArgumentException("Lý do từ chối là bắt buộc") }
+        val res = apiService.rejectQuotation(requestId, quoteId, RejectQuotationRequest(cleanReason))
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Từ chối báo giá thất bại (${res.code()})")
+    }
+
+    override suspend fun selectFallbackProvider(
+        requestId: String,
+        request: SelectFallbackProviderRequest
+    ): Result<ServiceRequestDto> = runCatching {
+        val res = apiService.selectFallbackProvider(requestId, request)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Chọn nhà cung cấp thay thế thất bại (${res.code()})")
+    }
+
+    override suspend fun cancelServiceRequest(
+        requestId: String,
+        reason: String?
+    ): Result<ServiceRequestDto> = runCatching {
+        val res = apiService.cancelServiceRequest(requestId, CancelServiceRequestRequest(reason))
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Hủy yêu cầu dịch vụ thất bại (${res.code()})")
+    }
+
+    override suspend fun requestReschedule(
+        bookingId: String,
+        request: RescheduleBookingRequest
+    ): Result<BookingDto> = runCatching {
+        val res = apiService.requestReschedule(bookingId, EtagStore.get("/api/v1/bookings/$bookingId"), request)
+        val dto = res.body()?.data
+        if (res.isSuccessful && dto != null) {
+            EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
+            dto
+        } else throw Exception(res.errorBody()?.string() ?: "Đề xuất đổi lịch thất bại (${res.code()})")
+    }
+
+    override suspend fun confirmReschedule(
+        bookingId: String,
+        approved: Boolean,
+        reason: String?
+    ): Result<BookingDto> = runCatching {
+        val res = apiService.confirmReschedule(
+            bookingId,
+            EtagStore.get("/api/v1/bookings/$bookingId"),
+            ConfirmRescheduleRequest(approved = approved, reason = reason)
+        )
+        val dto = res.body()?.data
+        if (res.isSuccessful && dto != null) {
+            EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
+            dto
+        } else throw Exception(res.errorBody()?.string() ?: "Xác nhận đổi lịch thất bại (${res.code()})")
+    }
+
+    override suspend fun reportTechnicianNoShow(
+        bookingId: String,
+        resolutionAction: String,
+        reason: String?
+    ): Result<BookingDto> = runCatching {
+        val res = apiService.reportTechnicianNoShow(
+            bookingId = bookingId,
+            ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+            request = ReportNoShowRequest(resolutionAction = resolutionAction, reason = reason)
+        )
+        val dto = res.body()?.data
+        if (res.isSuccessful && dto != null) {
+            EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
+            dto
+        } else throw Exception(res.errorBody()?.string() ?: "Báo cáo thợ không đến thất bại (${res.code()})")
+    }
+
+    override suspend fun listRevisedQuotations(bookingId: String): Result<List<QuotationDto>> = runCatching {
+        val res = apiService.listRevisedQuotations(bookingId)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception("Không thể tải báo giá điều chỉnh (${res.code()})")
+    }
+
+    override suspend fun acceptRevisedQuotation(
+        bookingId: String,
+        quoteId: String,
+        version: Int
+    ): Result<QuotationDto> = runCatching {
+        val res = apiService.acceptRevisedQuotation(bookingId, quoteId, AcceptQuotationRequest(version))
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Chấp nhận báo giá điều chỉnh thất bại (${res.code()})")
+    }
+
+    override suspend fun rejectRevisedQuotation(
+        bookingId: String,
+        quoteId: String,
+        reason: String
+    ): Result<QuotationDto> = runCatching {
+        val cleanReason = reason.trim().ifBlank { throw IllegalArgumentException("Lý do từ chối là bắt buộc") }
+        val res = apiService.rejectRevisedQuotation(bookingId, quoteId, RejectQuotationRequest(cleanReason))
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Từ chối báo giá điều chỉnh thất bại (${res.code()})")
     }
 }
