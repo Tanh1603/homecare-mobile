@@ -153,9 +153,32 @@ class TechnicianJobViewModel(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.updateWorkProgress(
-                bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId
-            )
+            val result = when (kind.uppercase()) {
+                "COMPLETED" -> repository.submitCompletionForAcceptance(
+                    bookingId = bookingId,
+                    workSummary = note.orEmpty(),
+                    evidenceIds = evidenceIds
+                )
+                "WAITING_FOR_PARTS" -> repository.markWaitingForParts(
+                    bookingId = bookingId,
+                    reason = note.orEmpty().ifBlank { "Đang chờ linh kiện thay thế" }
+                )
+                "CUSTOMER_NO_SHOW" -> {
+                    val evId = evidenceIds.firstOrNull()
+                    if (evId.isNullOrBlank()) {
+                        Result.failure(Exception("Bắt buộc đính kèm ảnh hiện trường khi báo khách vắng mặt."))
+                    } else {
+                        repository.reportCustomerNoShow(
+                            bookingId = bookingId,
+                            evidenceId = evId,
+                            callLogNote = note.orEmpty().ifBlank { "Đã chờ tối thiểu 30 phút và gọi điện xác nhận" }
+                        )
+                    }
+                }
+                else -> repository.updateWorkProgress(
+                    bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId
+                )
+            }
             result.onSuccess { updatedJob ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,

@@ -129,7 +129,7 @@ fun TechJobDetailScreen(
                             .fillMaxWidth()
                             .padding(HcSpacing.md)
                     ) {
-                        if (completedStepCount >= 4 || job.status == "COMPLETED") {
+                        if (completedStepCount >= 4 || job.status in setOf("COMPLETED", "COMPLETED_PENDING_ACCEPTANCE", "ACCEPTED", "CUSTOMER_NO_SHOW", "CLOSED_UNRESOLVED")) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -142,34 +142,60 @@ fun TechJobDetailScreen(
                                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = HcStatusSuccess)
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "Đã nghiệm thu & Hoàn tất toàn bộ quy trình",
+                                        text = when (job.status) {
+                                            "COMPLETED_PENDING_ACCEPTANCE" -> "Đã gửi nghiệm thu — đang chờ khách xác nhận"
+                                            "CUSTOMER_NO_SHOW" -> "Đã ghi nhận khách vắng mặt (0 đ)"
+                                            "CLOSED_UNRESOLVED" -> "Đã đóng hồ sơ chưa giải quyết"
+                                            else -> "Đã nghiệm thu & Hoàn tất toàn bộ quy trình"
+                                        },
                                         fontWeight = FontWeight.ExtraBold,
                                         color = HcStatusSuccess
                                     )
                                 }
                             }
                         } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
                                 if (completedStepCount >= 1) {
-                                    HcOutlinedButton(
-                                        text = "+ Ghi chú",
-                                        onClick = { onOpenExecutionSheet("NOTE") },
-                                        modifier = Modifier.weight(0.8f)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                                    ) {
+                                        if (job.status == "IN_PROGRESS") {
+                                            HcOutlinedButton(
+                                                text = "Chờ linh kiện",
+                                                onClick = { onOpenExecutionSheet("WAITING_FOR_PARTS") },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        HcOutlinedButton(
+                                            text = "Khách vắng mặt",
+                                            onClick = { onOpenExecutionSheet("CUSTOMER_NO_SHOW") },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                                ) {
+                                    if (completedStepCount >= 1) {
+                                        HcOutlinedButton(
+                                            text = "+ Ghi chú",
+                                            onClick = { onOpenExecutionSheet("NOTE") },
+                                            modifier = Modifier.weight(0.8f)
+                                        )
+                                    }
+                                    HcPrimaryButton(
+                                        text = when (nextActionKind) {
+                                            "ARRIVED" -> "Bước 1/4: Check-in Đã đến nơi (ARRIVED)"
+                                            "DIAGNOSED" -> "Bước 2/4: Chẩn đoán & Báo giá (DIAGNOSED)"
+                                            "IN_PROGRESS" -> "Bước 3/4: Bắt đầu sửa chữa (IN_PROGRESS)"
+                                            else -> "Bước 4/4: Gửi nghiệm thu cho khách"
+                                        },
+                                        onClick = { onOpenExecutionSheet(nextActionKind) },
+                                        modifier = Modifier.weight(1.6f)
                                     )
                                 }
-                                HcPrimaryButton(
-                                    text = when (nextActionKind) {
-                                        "ARRIVED" -> "Bước 1/4: Check-in Đã đến nơi (ARRIVED)"
-                                        "DIAGNOSED" -> "Bước 2/4: Chẩn đoán & Báo giá (DIAGNOSED)"
-                                        "IN_PROGRESS" -> "Bước 3/4: Bắt đầu sửa chữa (IN_PROGRESS)"
-                                        else -> "Bước 4/4: Nghiệm thu & Hoàn tất (COMPLETED)"
-                                    },
-                                    onClick = { onOpenExecutionSheet(nextActionKind) },
-                                    modifier = Modifier.weight(1.6f)
-                                )
                             }
                         }
                     }
@@ -193,10 +219,17 @@ fun TechJobDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
             ) {
                 // 1. 4-Step Field Progress Stepper Card
+                val lockedStatuses = setOf(
+                    "COMPLETED",
+                    "COMPLETED_PENDING_ACCEPTANCE",
+                    "ACCEPTED",
+                    "CUSTOMER_NO_SHOW",
+                    "CLOSED_UNRESOLVED"
+                )
                 FieldWorkflowStepperCard(
                     completedSteps = completedSteps,
                     onStepClick = { stepKind ->
-                        if (job.status != "COMPLETED") {
+                        if (job.status !in lockedStatuses) {
                             onOpenExecutionSheet(stepKind)
                         }
                     }

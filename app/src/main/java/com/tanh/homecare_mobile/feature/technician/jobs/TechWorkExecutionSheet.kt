@@ -410,10 +410,22 @@ fun TechWorkExecutionSheet(
                 )
             }
 
-            if (actionKind == "COMPLETED" && hasPendingExtraCostApproval) {
+            if ((actionKind == "COMPLETED" || actionKind == "CUSTOMER_NO_SHOW") && (hasPendingExtraCostApproval || uploadedEvidenceIds.isEmpty() || note.isBlank())) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Khách hàng chưa phê duyệt chi phí phát sinh — chưa thể hoàn tất đơn.",
+                    text = when {
+                        actionKind == "COMPLETED" && hasPendingExtraCostApproval -> "Khách hàng chưa phê duyệt chi phí phát sinh — chưa thể hoàn tất đơn."
+                        uploadedEvidenceIds.isEmpty() -> if (actionKind == "CUSTOMER_NO_SHOW") "Bắt buộc đính kèm ảnh hiện trường khi báo khách vắng mặt (D-26)." else "Bắt buộc đính kèm ít nhất 1 ảnh minh chứng hoàn thành (D-11.2)."
+                        else -> if (actionKind == "CUSTOMER_NO_SHOW") "Bắt buộc nhập ghi chú lịch sử cuộc gọi với khách hàng (D-26)." else "Bắt buộc nhập biên bản tóm tắt công việc đã hoàn thành (D-11.2)."
+                    },
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            } else if (actionKind == "WAITING_FOR_PARTS" && note.isBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Vui lòng nhập lý do chờ linh kiện (tối đa 14 ngày).",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold
@@ -427,7 +439,9 @@ fun TechWorkExecutionSheet(
                     "ARRIVED" -> "Xác nhận Đã đến nơi (ARRIVED)"
                     "DIAGNOSED" -> if (totalExtraCost > 0) "Lưu Chẩn đoán & Báo giá (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else "Xác nhận Đã chẩn đoán (DIAGNOSED)"
                     "IN_PROGRESS", "STARTED" -> "Xác nhận Bắt đầu sửa chữa (IN_PROGRESS)"
-                    "COMPLETED" -> "Hoàn thành & Bàn giao nghiệm thu (COMPLETED)"
+                    "WAITING_FOR_PARTS" -> "Xác nhận Chờ linh kiện (WAITING_FOR_PARTS)"
+                    "CUSTOMER_NO_SHOW" -> "Báo Khách vắng mặt (CUSTOMER_NO_SHOW)"
+                    "COMPLETED" -> "Gửi nghiệm thu cho khách hàng"
                     else -> "Lưu ghi chú kỹ thuật"
                 },
                 onClick = {
@@ -449,7 +463,10 @@ fun TechWorkExecutionSheet(
                     )
                 },
                 isLoading = isLoading,
-                enabled = networkAvailable && !(actionKind == "COMPLETED" && hasPendingExtraCostApproval),
+                enabled = networkAvailable &&
+                    !(actionKind == "COMPLETED" && (hasPendingExtraCostApproval || uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
+                    !(actionKind == "CUSTOMER_NO_SHOW" && (uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
+                    !(actionKind == "WAITING_FOR_PARTS" && note.isBlank()),
                 modifier = Modifier.fillMaxWidth()
             )
         }

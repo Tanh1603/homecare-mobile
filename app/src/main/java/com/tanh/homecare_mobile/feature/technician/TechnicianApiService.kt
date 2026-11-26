@@ -41,6 +41,27 @@ interface TechnicianApiService {
         @Header("If-Match") ifMatch: String? = null
     ): Response<ApiEnvelope<BookingDto>>
 
+    @POST("bookings/{bookingId}/complete")
+    suspend fun submitCompletion(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechSubmitCompletionRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/waiting-for-parts")
+    suspend fun markWaitingForParts(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechWaitingForPartsRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/customer-no-show")
+    suspend fun reportCustomerNoShow(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechCustomerNoShowRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
     @Multipart
     @POST("bookings/{bookingId}/work-evidence")
     suspend fun uploadWorkEvidence(

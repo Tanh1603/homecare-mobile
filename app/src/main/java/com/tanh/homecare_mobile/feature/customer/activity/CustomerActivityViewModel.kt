@@ -199,4 +199,46 @@ class CustomerActivityViewModel(
             )
         }
     }
+
+    fun acceptBooking(bookingId: String, note: String? = null) {
+        viewModelScope.launch {
+            bookingRepository.acceptBooking(bookingId, note).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated, errorMessage = null) }
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun requestRevision(bookingId: String, reason: String) {
+        viewModelScope.launch {
+            bookingRepository.requestRevision(bookingId, reason).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated, errorMessage = null) }
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun openDispute(bookingId: String, category: String, description: String) {
+        viewModelScope.launch {
+            bookingRepository.openDispute(bookingId, category, description).fold(
+                onSuccess = {
+                    loadBookingDetail(bookingId)
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
 }

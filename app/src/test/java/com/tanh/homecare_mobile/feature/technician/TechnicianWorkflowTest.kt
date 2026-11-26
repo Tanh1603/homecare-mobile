@@ -157,6 +157,24 @@ class TechnicianWorkflowTest {
                 return RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "IN_PROGRESS")))
             }
 
+            override suspend fun submitCompletion(
+                bookingId: String,
+                ifMatch: String?,
+                request: TechSubmitCompletionRequest
+            ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "COMPLETED_PENDING_ACCEPTANCE")))
+
+            override suspend fun markWaitingForParts(
+                bookingId: String,
+                ifMatch: String?,
+                request: TechWaitingForPartsRequest
+            ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "WAITING_FOR_PARTS")))
+
+            override suspend fun reportCustomerNoShow(
+                bookingId: String,
+                ifMatch: String?,
+                request: TechCustomerNoShowRequest
+            ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "CUSTOMER_NO_SHOW")))
+
             override suspend fun uploadWorkEvidence(bookingId: String, file: okhttp3.MultipartBody.Part) =
                 RetrofitResponse.success(
                     ApiEnvelope(

@@ -16,8 +16,9 @@ class TechnicianRepository(
         return try {
             val response = apiService.listAssignedBookings(status = null, page = 1, size = 50)
             if (response.isSuccessful) {
+                val activeStatuses = setOf("ASSIGNED", "IN_PROGRESS", "WAITING_FOR_PARTS", "REVISION_REQUESTED")
                 val remoteItems = response.body()?.data?.items.orEmpty()
-                    .filter { it.status == "ASSIGNED" || it.status == "IN_PROGRESS" }
+                    .filter { it.status in activeStatuses }
                 Result.success(remoteItems)
             } else {
                 Result.failure(Exception("Lỗi tải danh sách công việc: ${response.code()}"))
@@ -29,10 +30,17 @@ class TechnicianRepository(
 
     suspend fun getCompletedJobs(): Result<List<BookingDto>> {
         return try {
-            val response = apiService.listAssignedBookings(status = "COMPLETED", page = 1, size = 50)
+            val response = apiService.listAssignedBookings(status = null, page = 1, size = 50)
             if (response.isSuccessful) {
+                val completedStatuses = setOf(
+                    "COMPLETED",
+                    "COMPLETED_PENDING_ACCEPTANCE",
+                    "ACCEPTED",
+                    "CUSTOMER_NO_SHOW",
+                    "CLOSED_UNRESOLVED"
+                )
                 val remoteItems = response.body()?.data?.items.orEmpty()
-                    .filter { it.status == "COMPLETED" }
+                    .filter { it.status in completedStatuses }
                 Result.success(remoteItems)
             } else {
                 Result.failure(Exception("Lỗi tải lịch sử công việc: ${response.code()}"))
@@ -92,6 +100,89 @@ class TechnicianRepository(
                 Result.success(remote)
             } else {
                 Result.failure(Exception("Cập nhật tiến độ thất bại (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitCompletionForAcceptance(
+        bookingId: String,
+        workSummary: String,
+        evidenceIds: List<String>
+    ): Result<BookingDto> {
+        return try {
+            val response = apiService.submitCompletion(
+                bookingId = bookingId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = TechSubmitCompletionRequest(
+                    workSummary = workSummary.trim(),
+                    evidenceIds = evidenceIds
+                )
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Gửi nghiệm thu thất bại (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markWaitingForParts(
+        bookingId: String,
+        reason: String
+    ): Result<BookingDto> {
+        return try {
+            val response = apiService.markWaitingForParts(
+                bookingId = bookingId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = TechWaitingForPartsRequest(reason = reason.trim())
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Chuyển chờ linh kiện thất bại (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reportCustomerNoShow(
+        bookingId: String,
+        evidenceId: String,
+        callLogNote: String
+    ): Result<BookingDto> {
+        return try {
+            val response = apiService.reportCustomerNoShow(
+                bookingId = bookingId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = TechCustomerNoShowRequest(
+                    evidenceId = evidenceId,
+                    callLogNote = callLogNote.trim()
+                )
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Báo khách vắng mặt thất bại (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)

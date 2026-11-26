@@ -57,6 +57,23 @@ data class TechnicianProfileDto(
     val status: String = "ACTIVE"
 )
 
+@Serializable
+data class TechSubmitCompletionRequest(
+    val workSummary: String,
+    val evidenceIds: List<String> = emptyList()
+)
+
+@Serializable
+data class TechWaitingForPartsRequest(
+    val reason: String
+)
+
+@Serializable
+data class TechCustomerNoShowRequest(
+    val evidenceId: String,
+    val callLogNote: String
+)
+
 data class ValidationResult(
     val isValid: Boolean,
     val errorMessage: String? = null
@@ -83,7 +100,10 @@ object TechnicianWorkflowValidator {
      * 4 = COMPLETED
      */
     fun resolveCompletedStepCount(job: BookingDto): Int {
-        if (job.status.equals("COMPLETED", ignoreCase = true)) return 4
+        if (job.status.equals("COMPLETED", ignoreCase = true) ||
+            job.status.equals("COMPLETED_PENDING_ACCEPTANCE", ignoreCase = true) ||
+            job.status.equals("ACCEPTED", ignoreCase = true)
+        ) return 4
         val kinds = job.workUpdates.map { it.kind.uppercase() }.toSet()
         return when {
             kinds.contains("IN_PROGRESS") || kinds.contains("STARTED") -> 3

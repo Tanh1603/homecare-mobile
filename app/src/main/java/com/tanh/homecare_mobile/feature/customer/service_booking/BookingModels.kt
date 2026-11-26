@@ -256,6 +256,39 @@ data class ReportNoShowRequest(
 )
 
 @Serializable
+data class AcceptBookingRequest(
+    val note: String? = null
+)
+
+@Serializable
+data class RequestRevisionRequest(
+    val reason: String
+)
+
+@Serializable
+data class OpenDisputeRequest(
+    val category: String,
+    val description: String,
+    val evidenceIds: List<String> = emptyList()
+)
+
+@Serializable
+data class DisputeDto(
+    val id: String,
+    val bookingId: String,
+    val openedStage: String = "PRE_ACCEPTANCE",
+    val category: String,
+    val description: String,
+    val status: String,
+    val providerResponse: String? = null,
+    val providerNoResponse: Boolean = false,
+    val slaDueAt: String? = null,
+    val resolutionProposal: String? = null,
+    val resolutionNote: String? = null,
+    val createdAt: String? = null
+)
+
+@Serializable
 data class SelectFallbackProviderRequest(
     val providerId: String,
     val serviceOfferingId: String? = null,
