@@ -138,6 +138,9 @@ data class BookingDto(
     val history: List<BookingHistoryDto> = emptyList(),
     val workUpdates: List<WorkUpdateDto> = emptyList()
 ) {
+    val displayAddress: String
+        get() = addressSnapshot?.formattedAddress?.takeIf { it.isNotBlank() } ?: address
+
     val isWarrantyClaim: Boolean
         get() = bookingType == "WARRANTY_CLAIM"
 

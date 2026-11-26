@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.tanh.homecare_mobile.ui.components.HcBrandLogo
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
@@ -88,10 +89,13 @@ fun LoginScreen(
         ) {
             Spacer(modifier = Modifier.height(HcSpacing.xl))
 
+            HcBrandLogo(size = 68.dp, withContainer = true)
+            Spacer(modifier = Modifier.height(HcSpacing.md))
+
             Text(
                 text = "HomeCare",
                 style = MaterialTheme.typography.headlineLarge,
-                color = HcBrandPrimary,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(HcSpacing.xs))

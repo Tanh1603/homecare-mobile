@@ -3,12 +3,18 @@ package com.tanh.homecare_mobile.feature.customer.service_booking
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
+import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+
+@Serializable
+data class LinkDeviceRequest(
+    val deviceId: String
+)
 
 interface BookingApiService {
 
@@ -72,6 +78,12 @@ interface BookingApiService {
         @Path("updateId") updateId: String,
         @retrofit2.http.Header("If-Match") ifMatch: String?,
         @Body request: ApproveExtraCostRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/link-device")
+    suspend fun linkDevice(
+        @Path("bookingId") bookingId: String,
+        @Body request: LinkDeviceRequest
     ): Response<ApiEnvelope<BookingDto>>
 
     @GET("service-requests/{requestId}/quotations")

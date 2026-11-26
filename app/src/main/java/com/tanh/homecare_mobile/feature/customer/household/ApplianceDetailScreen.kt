@@ -17,25 +17,36 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,8 +58,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,15 +87,112 @@ fun ApplianceDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var showRemoveDialog by remember { mutableStateOf(false) }
+    var showEditDeviceSheet by remember { mutableStateOf(false) }
+    var showAddCareRecordSheet by remember { mutableStateOf(false) }
+    var editingSchedule by remember { mutableStateOf<MaintenanceScheduleDto?>(null) }
+    var showCreateScheduleSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(deviceId) {
         viewModel.loadDeviceDetail(deviceId)
+    }
+
+    LaunchedEffect(uiState.errorMessage) {
+        uiState.errorMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearError()
+        }
     }
 
     val device = uiState.selectedDevice
     val warranties = uiState.warranties
     val careRecords = uiState.careRecords
     val schedules = uiState.maintenanceSchedules
+
+    if (showRemoveDialog && device != null) {
+        AlertDialog(
+            onDismissRequest = { showRemoveDialog = false },
+            title = { Text("Lưu trữ hoặc xóa thiết bị?") },
+            text = {
+                Text(
+                    "Nếu thiết bị đã có lịch đặt, nhật ký chăm sóc hoặc bảo hành, HomeCare sẽ chuyển sang trạng thái Đã lưu trữ (chỉ đọc) để giữ nguyên lịch sử. Nếu thiết bị chưa có lịch sử, thiết bị sẽ được xóa hẳn."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRemoveDialog = false
+                    viewModel.removeDevice(device.id) { outcome ->
+                        if (outcome.equals("DELETED", ignoreCase = true)) {
+                            onBackClick()
+                        } else {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Đã chuyển thiết bị sang Đã lưu trữ (lịch sử được giữ nguyên).")
+                            }
+                        }
+                    }
+                }) {
+                    Text("Xác nhận", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveDialog = false }) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
+
+    if (showEditDeviceSheet && device != null) {
+        EditDeviceBottomSheet(
+            device = device,
+            isSubmitting = uiState.isSavingDeviceDetail,
+            onDismiss = { showEditDeviceSheet = false },
+            onConfirm = { req ->
+                viewModel.updateDevice(device.id, req) {
+                    showEditDeviceSheet = false
+                    scope.launch { snackbarHostState.showSnackbar("Đã cập nhật thông tin thiết bị.") }
+                }
+            }
+        )
+    }
+
+    if (showAddCareRecordSheet && device != null) {
+        AddManualCareRecordBottomSheet(
+            isSubmitting = uiState.isSavingDeviceDetail,
+            onDismiss = { showAddCareRecordSheet = false },
+            onConfirm = { kind, title, notes ->
+                viewModel.createManualCareRecord(device.id, kind, title, notes) {
+                    showAddCareRecordSheet = false
+                    scope.launch { snackbarHostState.showSnackbar("Đã thêm ghi chú chăm sóc.") }
+                }
+            }
+        )
+    }
+
+    if ((showCreateScheduleSheet || editingSchedule != null) && device != null) {
+        MaintenanceScheduleEditorBottomSheet(
+            existing = editingSchedule,
+            isSubmitting = uiState.isSavingDeviceDetail,
+            onDismiss = {
+                showCreateScheduleSheet = false
+                editingSchedule = null
+            },
+            onConfirm = { title, cadenceMonths, dueOn ->
+                val targetId = editingSchedule?.id
+                viewModel.saveMaintenanceSchedule(device.id, targetId, title, cadenceMonths, dueOn) {
+                    showCreateScheduleSheet = false
+                    editingSchedule = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (targetId == null) "Đã tạo lịch bảo dưỡng mới." else "Đã cập nhật chu kỳ bảo dưỡng."
+                        )
+                    }
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -92,20 +203,28 @@ fun ApplianceDetailScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
+                actions = {
+                    if (device != null && !device.isArchived) {
+                        IconButton(onClick = { showEditDeviceSheet = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Chỉnh sửa thiết bị")
+                        }
+                        IconButton(onClick = { showRemoveDialog = true }) {
+                            Icon(Icons.Default.Archive, contentDescription = "Lưu trữ / Xóa thiết bị")
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
         if (device == null) {
-            Box(
+            HcDetailSkeleton(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
+                    .padding(paddingValues)
+            )
         } else {
             Column(
                 modifier = Modifier
@@ -137,17 +256,42 @@ fun ApplianceDetailScreen(
 
                     Spacer(Modifier.width(14.dp))
 
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = device.name,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
                         Spacer(Modifier.height(2.dp))
+                        val modelSuffix = device.model?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
                         Text(
-                            text = "${device.brand} • ${device.model}",
+                            text = "${device.brand}$modelSuffix",
                             fontSize = 13.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    HcStatusBadge(status = device.status)
+                }
+
+                if (device.isArchived) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Thiết bị đã lưu trữ (chỉ đọc). Lịch sử chăm sóc và bảo hành được giữ nguyên, không thể đặt lịch mới.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -193,12 +337,20 @@ fun ApplianceDetailScreen(
                     )
                     2 -> ApplianceCareRecordsTab(
                         careRecords = careRecords,
+                        isArchived = device.isArchived,
+                        onAddManualRecordClick = { showAddCareRecordSheet = true },
                         onBookRepairClick = { onBookMaintenanceClick(device.id) }
                     )
                     3 -> ApplianceMaintenanceTab(
                         schedules = schedules,
-                        onCompleteSchedule = { scheduleId ->
-                            viewModel.completeMaintenanceSchedule(device.id, scheduleId)
+                        isArchived = device.isArchived,
+                        onAddScheduleClick = { showCreateScheduleSheet = true },
+                        onEditScheduleClick = { schedule -> editingSchedule = schedule },
+                        onSkipSchedule = { scheduleId ->
+                            viewModel.skipMaintenanceSchedule(device.id, scheduleId)
+                        },
+                        onToggleReminder = { scheduleId, enabled ->
+                            viewModel.toggleMaintenanceReminder(device.id, scheduleId, enabled)
                         },
                         onBookMaintenanceClick = { onBookMaintenanceClick(device.id) }
                     )
@@ -367,10 +519,10 @@ private fun ApplianceInfoTab(
                     Spacer(Modifier.height(12.dp))
                     InfoRow(label = "Loại thiết bị", value = device.displayTypeVi)
                     InfoRow(label = "Hãng sản xuất", value = device.brand)
-                    InfoRow(label = "Mã Model", value = device.model)
+                    InfoRow(label = "Mã Model", value = device.model?.takeIf { it.isNotBlank() } ?: "Chưa cập nhật")
                     InfoRow(label = "Số Serial (S/N)", value = device.serialNumber ?: "Chưa cập nhật")
                     InfoRow(label = "Ngày mua", value = device.purchaseDate ?: "Chưa rõ")
-                    InfoRow(label = "Trạng thái vận hành", value = if (device.status == "ACTIVE") "Đang hoạt động tốt" else "Cần bảo trì")
+                    InfoRow(label = "Trạng thái", value = if (device.isArchived) "Đã lưu trữ (chỉ đọc)" else "Đang sử dụng")
                 }
             }
         }
@@ -472,6 +624,8 @@ private fun ApplianceWarrantyTab(
 @Composable
 private fun ApplianceCareRecordsTab(
     careRecords: List<CareRecordDto>,
+    isArchived: Boolean,
+    onAddManualRecordClick: () -> Unit,
     onBookRepairClick: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -482,11 +636,20 @@ private fun ApplianceCareRecordsTab(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Lịch sử chăm sóc & sửa chữa", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            OutlinedButton(onClick = onBookRepairClick, shape = RoundedCornerShape(8.dp)) {
-                Icon(Icons.Default.Handyman, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Đặt thợ", fontSize = 12.sp)
+            Text("Lịch sử chăm sóc & sửa chữa", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            if (!isArchived) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onAddManualRecordClick, shape = RoundedCornerShape(8.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Ghi chú", fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = onBookRepairClick, shape = RoundedCornerShape(8.dp)) {
+                        Icon(Icons.Default.Handyman, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Đặt thợ", fontSize = 12.sp)
+                    }
+                }
             }
         }
 
@@ -497,7 +660,7 @@ private fun ApplianceCareRecordsTab(
                     .padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Chưa có ghi nhận sửa chữa nào", color = Color.Gray)
+                Text("Chưa có ghi nhận sửa chữa nào", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(
@@ -516,17 +679,33 @@ private fun ApplianceCareRecordsTab(
                         Column(modifier = Modifier.padding(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(cr.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(cr.displayKindVi, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                Text(cr.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (cr.isVerifiedFromBooking) "Xác thực từ Booking" else "Ghi chú thủ công",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (cr.isVerifiedFromBooking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(
+                                            if (cr.isVerifiedFromBooking) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceVariant
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
                             }
+                            Spacer(Modifier.height(2.dp))
+                            Text(cr.displayKindVi, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                             if (!cr.notes.isNullOrBlank()) {
                                 Spacer(Modifier.height(4.dp))
-                                Text(cr.notes, fontSize = 12.sp, color = Color.DarkGray)
+                                Text(cr.notes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("Ngày thực hiện: ${cr.occurredAt ?: "---"}", fontSize = 11.sp, color = Color.Gray)
+                            Text("Ngày thực hiện: ${cr.occurredAt ?: "---"}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
                         }
                     }
                 }
@@ -538,7 +717,11 @@ private fun ApplianceCareRecordsTab(
 @Composable
 private fun ApplianceMaintenanceTab(
     schedules: List<MaintenanceScheduleDto>,
-    onCompleteSchedule: (scheduleId: String) -> Unit,
+    isArchived: Boolean,
+    onAddScheduleClick: () -> Unit,
+    onEditScheduleClick: (MaintenanceScheduleDto) -> Unit,
+    onSkipSchedule: (scheduleId: String) -> Unit,
+    onToggleReminder: (scheduleId: String, enabled: Boolean) -> Unit,
     onBookMaintenanceClick: () -> Unit
 ) {
     LazyColumn(
@@ -547,10 +730,23 @@ private fun ApplianceMaintenanceTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (schedules.isNotEmpty()) {
-            item {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text("Lịch bảo dưỡng định kỳ (${schedules.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (!isArchived) {
+                    OutlinedButton(onClick = onAddScheduleClick, shape = RoundedCornerShape(8.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Thêm lịch", fontSize = 12.sp)
+                    }
+                }
             }
+        }
+        if (schedules.isNotEmpty()) {
             items(schedules, key = { it.id }) { ms ->
                 Card(
                     shape = RoundedCornerShape(12.dp),
@@ -558,7 +754,7 @@ private fun ApplianceMaintenanceTab(
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -573,19 +769,35 @@ private fun ApplianceMaintenanceTab(
                             Spacer(Modifier.width(8.dp))
                             HcStatusBadge(status = ms.status)
                         }
-                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Chu kỳ: ${ms.cadenceMonths ?: 6} tháng • Hạn bảo dưỡng: ${ms.dueOn ?: "---"}",
+                            text = "Chu kỳ: ${ms.cadenceMonths ?: 6} tháng • Hạn tiếp theo: ${ms.dueOn ?: "---"}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (ms.status != "COMPLETED") {
+                        if (!isArchived && ms.status != "CANCELLED") {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TextButton(onClick = { onCompleteSchedule(ms.id) }) {
-                                    Text("Đánh dấu hoàn tất", fontWeight = FontWeight.SemiBold)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Nhắc lịch", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.width(6.dp))
+                                    Switch(
+                                        checked = ms.reminderEnabled,
+                                        onCheckedChange = { enabled -> onToggleReminder(ms.id, enabled) }
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextButton(onClick = { onEditScheduleClick(ms) }) {
+                                        Text("Sửa chu kỳ", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onSkipSchedule(ms.id) },
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text("Bỏ qua kỳ này", fontSize = 12.sp)
+                                    }
                                 }
                             }
                         }
@@ -597,43 +809,45 @@ private fun ApplianceMaintenanceTab(
         item {
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3E0)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null, tint = Color(0xFFE65100))
+                    Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "AI Gợi ý chu kỳ bảo dưỡng",
+                            text = "Nhắc lịch bảo dưỡng chủ động",
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFBF360C),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "Bảo dưỡng định kỳ 6 tháng một lần giúp máy lạnh tiết kiệm 20% điện năng và tăng tuổi thọ lốc máy.",
+                            text = "Hệ thống chỉ gửi tối đa 1 thông báo khi đến hạn và không bao giờ tự động đặt lịch thợ thay bạn.",
                             fontSize = 12.sp,
-                            color = Color(0xFFE65100)
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
                 }
             }
         }
 
-        item {
-            Button(
-                onClick = onBookMaintenanceClick,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Icon(Icons.Default.Build, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Đặt lịch bảo dưỡng ngay")
+        if (!isArchived) {
+            item {
+                Button(
+                    onClick = onBookMaintenanceClick,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Default.Build, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Đặt lịch bảo dưỡng ngay")
+                }
             }
         }
     }
@@ -671,4 +885,228 @@ private fun formatManufacturerStatusVi(status: String?): String = when (status) 
     "EXTERNAL_REQUIRED" -> "Cần đăng ký hãng ngoài"
     "NOT_VERIFIED", null -> "Chưa xác minh hãng"
     else -> status
+}
+
+@Composable
+private fun EditDeviceBottomSheet(
+    device: DeviceDto,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (UpdateDeviceRequest) -> Unit
+) {
+    var name by remember(device) { mutableStateOf(device.name) }
+    var brand by remember(device) { mutableStateOf(device.brand) }
+    var model by remember(device) { mutableStateOf(device.model.orEmpty()) }
+    var serialNumber by remember(device) { mutableStateOf(device.serialNumber.orEmpty()) }
+    var purchaseDate by remember(device) { mutableStateOf(device.purchaseDate.orEmpty()) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val hasUnsavedChanges = name != device.name ||
+        brand != device.brand ||
+        model != device.model.orEmpty() ||
+        serialNumber != device.serialNumber.orEmpty() ||
+        purchaseDate != device.purchaseDate.orEmpty()
+
+    HcFormBottomSheet(
+        title = "Chỉnh sửa thiết bị",
+        subtitle = "Cập nhật tên gợi nhớ, hãng sản xuất, model hoặc số serial.",
+        isSubmitting = isSubmitting,
+        hasUnsavedChanges = hasUnsavedChanges,
+        confirmLabel = "Lưu thay đổi",
+        onDismiss = onDismiss,
+        onConfirm = {
+            if (name.isBlank() || brand.isBlank()) {
+                validationError = "Tên thiết bị và Hãng sản xuất không được để trống."
+            } else {
+                validationError = null
+                onConfirm(
+                    UpdateDeviceRequest(
+                        name = name.trim(),
+                        brand = brand.trim(),
+                        model = model.trim().ifEmpty { null },
+                        serialNumber = serialNumber.trim().ifEmpty { null },
+                        purchaseDate = purchaseDate.trim().ifEmpty { null }
+                    )
+                )
+            }
+        }
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Tên thiết bị *") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = brand,
+                onValueChange = { brand = it },
+                label = { Text("Hãng sản xuất *") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = model,
+                onValueChange = { model = it },
+                label = { Text("Model") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        OutlinedTextField(
+            value = serialNumber,
+            onValueChange = { serialNumber = it },
+            label = { Text("Số Serial / S/N") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = purchaseDate,
+            onValueChange = { purchaseDate = it },
+            label = { Text("Ngày mua (YYYY-MM-DD)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (!validationError.isNullOrBlank()) {
+            Text(validationError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun AddManualCareRecordBottomSheet(
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (kind: String, title: String, notes: String?) -> Unit
+) {
+    var kind by remember { mutableStateOf("MAINTENANCE") }
+    var title by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val kinds = listOf(
+        "MAINTENANCE" to "Bảo dưỡng",
+        "PAID_REPAIR" to "Sửa chữa",
+        "INSPECTION" to "Kiểm tra"
+    )
+
+    HcFormBottomSheet(
+        title = "Thêm ghi chú chăm sóc",
+        subtitle = "Lưu lại lịch sử vệ sinh, thay linh kiện hoặc sửa chữa ngoài hệ thống.",
+        isSubmitting = isSubmitting,
+        hasUnsavedChanges = title.isNotBlank() || notes.isNotBlank(),
+        confirmLabel = "Lưu ghi chú",
+        onDismiss = onDismiss,
+        onConfirm = {
+            if (title.isBlank()) {
+                validationError = "Vui lòng nhập tiêu đề công việc đã thực hiện."
+            } else {
+                validationError = null
+                onConfirm(kind, title.trim(), notes.trim().ifEmpty { null })
+            }
+        }
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            kinds.forEach { (code, label) ->
+                FilterChip(
+                    selected = kind == code,
+                    onClick = { kind = code },
+                    label = { Text(label, fontSize = 12.sp) }
+                )
+            }
+        }
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Tiêu đề *") },
+            placeholder = { Text("VD: Vệ sinh lưới lọc dàn lạnh") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = notes,
+            onValueChange = { notes = it },
+            label = { Text("Ghi chú chi tiết (tùy chọn)") },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (!validationError.isNullOrBlank()) {
+            Text(validationError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun MaintenanceScheduleEditorBottomSheet(
+    existing: MaintenanceScheduleDto?,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (title: String, cadenceMonths: Int, dueOn: String?) -> Unit
+) {
+    val initialTitle = existing?.title ?: "Bảo dưỡng định kỳ"
+    val initialCadence = (existing?.cadenceMonths ?: 6).toString()
+    val initialDueOn = existing?.dueOn ?: java.time.LocalDate.now().plusMonths(6).toString()
+
+    var title by remember(existing) { mutableStateOf(initialTitle) }
+    var cadenceText by remember(existing) { mutableStateOf(initialCadence) }
+    var dueOn by remember(existing) { mutableStateOf(initialDueOn) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val hasUnsavedChanges = title != initialTitle || cadenceText != initialCadence || dueOn != initialDueOn
+
+    HcFormBottomSheet(
+        title = if (existing == null) "Thêm lịch bảo dưỡng" else "Chỉnh sửa chu kỳ bảo dưỡng",
+        subtitle = "Tùy chỉnh chu kỳ từ 1 đến 60 tháng; hệ thống chỉ gửi thông báo nhắc lịch.",
+        isSubmitting = isSubmitting,
+        hasUnsavedChanges = hasUnsavedChanges,
+        confirmLabel = if (existing == null) "Tạo lịch" else "Cập nhật",
+        onDismiss = onDismiss,
+        onConfirm = {
+            val cadence = cadenceText.trim().toIntOrNull()
+            when {
+                title.isBlank() -> validationError = "Vui lòng nhập tên lịch bảo dưỡng."
+                cadence == null || cadence !in 1..60 -> validationError = "Chu kỳ phải là số nguyên từ 1 đến 60 tháng."
+                existing == null && dueOn.isBlank() -> validationError = "Vui lòng nhập ngày đến hạn (YYYY-MM-DD)."
+                else -> {
+                    validationError = null
+                    onConfirm(title.trim(), cadence, dueOn.trim().ifEmpty { null })
+                }
+            }
+        }
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Tên lịch bảo dưỡng *") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(3, 6, 12).forEach { months ->
+                FilterChip(
+                    selected = cadenceText.trim() == months.toString(),
+                    onClick = { cadenceText = months.toString() },
+                    label = { Text("$months tháng", fontSize = 12.sp) }
+                )
+            }
+        }
+        OutlinedTextField(
+            value = cadenceText,
+            onValueChange = { cadenceText = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Chu kỳ (tháng, 1–60) *") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = dueOn,
+            onValueChange = { dueOn = it },
+            label = { Text("Ngày đến hạn tiếp theo (YYYY-MM-DD)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (!validationError.isNullOrBlank()) {
+            Text(validationError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+    }
 }

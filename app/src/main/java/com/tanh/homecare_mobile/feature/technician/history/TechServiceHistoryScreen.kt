@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,8 @@ import com.tanh.homecare_mobile.feature.technician.jobs.TechnicianJobViewModel
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
+import com.tanh.homecare_mobile.ui.theme.HcBrandRail
+import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -97,7 +100,7 @@ fun TechServiceHistoryScreen(
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF0F172A), Color(0xFF134E4A))
+                            colors = listOf(HcBrandRail, HcBrandSecondary)
                         )
                     )
                     .padding(HcSpacing.md)
@@ -210,9 +213,7 @@ fun TechServiceHistoryScreen(
         Spacer(modifier = Modifier.height(HcSpacing.sm))
 
         if (uiState.isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = HcBrandSecondary)
-            }
+            HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
         } else {
             LazyColumn(
                 modifier = Modifier

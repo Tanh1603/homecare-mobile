@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcRadius
@@ -101,7 +102,7 @@ fun CustomerActivityListScreen(
                 )
             }
 
-            if (uiState.errorMessage != null && uiState.bookings.isEmpty() && uiState.orders.isEmpty()) {
+            if (uiState.errorMessage != null && !uiState.isLoading && uiState.bookings.isEmpty() && uiState.orders.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(HcSpacing.base), contentAlignment = Alignment.Center) {
                     HcEmptyState(
                         icon = Icons.Default.Build,
@@ -112,22 +113,27 @@ fun CustomerActivityListScreen(
                     )
                 }
             } else {
+                val hasLoadedData = if (selectedTab == 0) uiState.bookings.isNotEmpty() else uiState.orders.isNotEmpty()
                 PullToRefreshBox(
-                    isRefreshing = uiState.isLoading,
+                    isRefreshing = uiState.isLoading && hasLoadedData,
                     onRefresh = { viewModel.loadAll() },
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    when (selectedTab) {
-                        0 -> BookingsTabContent(
-                            bookings = uiState.bookings,
-                            onNavigateToBookingDetail = onNavigateToBookingDetail
-                        )
-                        1 -> OrdersTabContent(
-                            orders = uiState.orders,
-                            onNavigateToOrderReturn = onNavigateToOrderReturn,
-                            onNavigateToPayOrder = onNavigateToPayOrder,
-                            onCancelOrder = { viewModel.cancelOrder(it) }
-                        )
+                    if (uiState.isLoading && !hasLoadedData) {
+                        HcListSkeleton(itemCount = 4, itemHeight = 110.dp)
+                    } else {
+                        when (selectedTab) {
+                            0 -> BookingsTabContent(
+                                bookings = uiState.bookings,
+                                onNavigateToBookingDetail = onNavigateToBookingDetail
+                            )
+                            1 -> OrdersTabContent(
+                                orders = uiState.orders,
+                                onNavigateToOrderReturn = onNavigateToOrderReturn,
+                                onNavigateToPayOrder = onNavigateToPayOrder,
+                                onCancelOrder = { viewModel.cancelOrder(it) }
+                            )
+                        }
                     }
                 }
             }
@@ -184,7 +190,7 @@ private fun BookingsTabContent(
 
                         Spacer(Modifier.height(HcSpacing.xs))
                         Text(
-                            text = bk.address,
+                            text = bk.displayAddress,
                             fontSize = 12.sp,
                             color = HcLightTextSecondary,
                             maxLines = 1,

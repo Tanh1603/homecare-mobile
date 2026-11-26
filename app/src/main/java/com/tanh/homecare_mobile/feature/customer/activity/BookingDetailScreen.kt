@@ -57,8 +57,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
+import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,18 +77,97 @@ fun BookingDetailScreen(
     viewModel: CustomerActivityViewModel,
     onBackClick: () -> Unit,
     onNavigateToReview: (bookingId: String) -> Unit,
+    householdViewModel: HouseholdViewModel? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val householdState = householdViewModel?.uiState?.collectAsState()?.value
+    val activeDevices = remember(householdState?.allDevices, householdState?.devices) {
+        val source = householdState?.allDevices?.ifEmpty { householdState.devices }.orEmpty()
+        source.filter { !it.isArchived }
+    }
     val reviewRepo = remember { ReviewRepository() }
     var existingReview by remember { mutableStateOf<ReviewDto?>(null) }
+    var showLinkDeviceSheet by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(bookingId) {
         viewModel.loadBookingDetail(bookingId)
     }
 
+    LaunchedEffect(showLinkDeviceSheet) {
+        if (showLinkDeviceSheet) {
+            householdViewModel?.loadAllOwnerDevices()
+        }
+    }
+
+    LaunchedEffect(uiState.errorMessage) {
+        uiState.errorMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearError()
+        }
+    }
+
     val booking = uiState.selectedBooking
+
+    if (showLinkDeviceSheet && booking != null) {
+        ModalBottomSheet(onDismissRequest = { showLinkDeviceSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Chọn thiết bị để gắn lịch sử dịch vụ",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                if (householdState?.isLoadingAllDevices == true && activeDevices.isEmpty()) {
+                    HcListSkeleton(itemCount = 2, itemHeight = 64.dp)
+                } else if (activeDevices.isEmpty()) {
+                    Text(
+                        text = "Bạn chưa có thiết bị đang sử dụng nào. Hãy thêm thiết bị trong mục Thiết bị rồi quay lại gắn nhé.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    activeDevices.forEach { dev ->
+                        Card(
+                            shape = RoundedCornerShape(10.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showLinkDeviceSheet = false
+                                    viewModel.linkDeviceToBooking(booking.id, dev.id) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Đã gắn lịch dịch vụ vào ${dev.name}.")
+                                        }
+                                    }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Devices, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(dev.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    val modelPart = dev.model?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
+                                    Text("${dev.brand}$modelPart", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
 
     LaunchedEffect(bookingId, booking?.status) {
         if (booking?.status == "COMPLETED") {
@@ -100,12 +189,11 @@ fun BookingDetailScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
         if (booking == null) {
-            Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            HcDetailSkeleton(modifier = Modifier.fillMaxSize().padding(paddingValues))
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -150,7 +238,7 @@ fun BookingDetailScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(text = booking.address, fontSize = 12.sp, color = Color.Gray)
+                                Text(text = booking.displayAddress, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -287,6 +375,43 @@ fun BookingDetailScreen(
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Text("Hủy lịch đặt dịch vụ", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                // Gắn bù thiết bị cho booking đã nghiệm thu (BR-CARE-02, D-31)
+                if (booking.status == "ACCEPTED" && booking.deviceId.isNullOrBlank() && householdViewModel != null) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Chưa gắn thiết bị vào nhật ký chăm sóc",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = "Gắn lịch dịch vụ đã nghiệm thu này vào một thiết bị đang sử dụng để lưu nhật ký chăm sóc tự động.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Button(
+                                    onClick = { showLinkDeviceSheet = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Devices, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Gắn vào thiết bị")
+                                }
+                            }
                         }
                     }
                 }

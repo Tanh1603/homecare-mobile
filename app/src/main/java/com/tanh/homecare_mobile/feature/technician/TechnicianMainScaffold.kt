@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.technician
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -55,6 +56,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.components.HcBrandLogo
+import com.tanh.homecare_mobile.ui.theme.HcBrandRail
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
@@ -101,6 +104,11 @@ fun TechnicianMainScaffold(
     val haptics = LocalHapticFeedback.current
     var currentTab by rememberSaveable { mutableIntStateOf(selectedTabIndex) }
 
+    BackHandler(enabled = currentTab != 0) {
+        currentTab = 0
+        onTabSelected(0)
+    }
+
     val navItems = listOf(
         TechNavigationItem.Jobs,
         TechNavigationItem.Schedule,
@@ -108,7 +116,7 @@ fun TechnicianMainScaffold(
         TechNavigationItem.Profile
     )
 
-    val industrialSlate = Color(0xFF0F172A)
+    val industrialSlate = HcBrandRail
 
     Scaffold(
         topBar = {
@@ -117,20 +125,11 @@ fun TechnicianMainScaffold(
                     Row(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(HcBrandSecondary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Build,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        HcBrandLogo(
+                            size = 32.dp,
+                            withContainer = true,
+                            containerColor = Color.White
+                        )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "HomeCare Pro",

@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
+import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,23 +81,53 @@ fun AddApplianceScreen(
 
     val deviceTypes = listOf(
         "AIR_CONDITIONER" to "Điều hòa / Máy lạnh",
-        "REFRIGERATOR" to "Tủ lạnh",
         "WASHING_MACHINE" to "Máy giặt",
+        "REFRIGERATOR" to "Tủ lạnh",
         "WATER_PURIFIER" to "Máy lọc nước",
         "WATER_HEATER" to "Bình nóng lạnh",
-        "MICROWAVE" to "Lò vi sóng",
-        "OTHER" to "Thiết bị khác"
+        "ELECTRICAL" to "Điện dân dụng",
+        "PLUMBING" to "Nước / Ống nước",
+        "OTHER_APPLIANCE" to "Thiết bị gia dụng khác"
     )
 
     var selectedTypeIndex by remember { mutableStateOf(0) }
-    var isDropdownExpanded by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val hasUnsavedChanges = name.isNotBlank() ||
+        brand.isNotBlank() ||
+        model.isNotBlank() ||
+        serialNumber.isNotBlank() ||
+        selectedTypeIndex != 0 ||
+        purchaseDate != "2026-01-01"
+
+    val attemptBack: () -> Unit = {
+        when {
+            isSubmitting -> Unit
+            hasUnsavedChanges -> showDiscardDialog = true
+            else -> onBackClick()
+        }
+    }
+
+    BackHandler(enabled = isSubmitting || hasUnsavedChanges) {
+        attemptBack()
+    }
+
+    if (showDiscardDialog) {
+        HcDiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onBackClick()
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Thêm thiết bị mới") },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
+                    IconButton(onClick = attemptBack, enabled = !isSubmitting) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
@@ -128,39 +161,22 @@ fun AddApplianceScreen(
                 shape = RoundedCornerShape(10.dp)
             )
 
-            // Loại thiết bị Dropdown
-            ExposedDropdownMenuBox(
-                expanded = isDropdownExpanded,
-                onExpandedChange = { isDropdownExpanded = !isDropdownExpanded },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = deviceTypes[selectedTypeIndex].second,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Loại thiết bị *") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isDropdownExpanded) },
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                )
-
-                ExposedDropdownMenu(
-                    expanded = isDropdownExpanded,
-                    onDismissRequest = { isDropdownExpanded = false }
-                ) {
-                    deviceTypes.forEachIndexed { index, pair ->
-                        DropdownMenuItem(
-                            text = { Text(pair.second) },
-                            onClick = {
-                                selectedTypeIndex = index
-                                isDropdownExpanded = false
-                            }
-                        )
-                    }
+            // Loại thiết bị Searchable Picker
+            HcSearchableDropdownField(
+                label = "Loại thiết bị *",
+                selectedText = deviceTypes[selectedTypeIndex].second,
+                sheetTitle = "Chọn loại thiết bị",
+                searchPlaceholder = "Tìm loại thiết bị...",
+                items = deviceTypes,
+                itemKey = { it.first },
+                itemLabel = { it.second },
+                selectedKey = deviceTypes[selectedTypeIndex].first,
+                enabled = !isSubmitting,
+                onSelect = { picked ->
+                    val idx = deviceTypes.indexOfFirst { it.first == picked.first }
+                    if (idx >= 0) selectedTypeIndex = idx
                 }
-            }
+            )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -175,7 +191,7 @@ fun AddApplianceScreen(
                 OutlinedTextField(
                     value = model,
                     onValueChange = { model = it },
-                    label = { Text("Mã Model *") },
+                    label = { Text("Mã Model (tùy chọn)") },
                     placeholder = { Text("VD: FTKC25") },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp)
@@ -199,14 +215,20 @@ fun AddApplianceScreen(
                 shape = RoundedCornerShape(10.dp)
             )
 
-            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Lưu ý: Thiết bị đăng ký thủ công dùng để lưu nhật ký sửa chữa và nhắc bảo dưỡng; không thay thế xác nhận bảo hành từ hãng sản xuất.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(12.dp))
 
             Button(
                 enabled = !isSubmitting,
                 onClick = {
-                    if (name.isBlank() || brand.isBlank() || model.isBlank()) {
+                    if (name.isBlank() || brand.isBlank()) {
                         scope.launch {
-                            snackbarHostState.showSnackbar("Vui lòng điền đầy đủ các mục bắt buộc (*)")
+                            snackbarHostState.showSnackbar("Vui lòng điền Tên thiết bị và Hãng sản xuất (*)")
                         }
                         return@Button
                     }
@@ -217,7 +239,7 @@ fun AddApplianceScreen(
                         name = name.trim(),
                         deviceType = deviceTypes[selectedTypeIndex].first,
                         brand = brand.trim(),
-                        model = model.trim(),
+                        model = model.trim().ifEmpty { null },
                         serialNumber = serialNumber.trim().ifEmpty { null },
                         purchaseDate = purchaseDate.trim().ifEmpty { null },
                         onSuccess = { created ->

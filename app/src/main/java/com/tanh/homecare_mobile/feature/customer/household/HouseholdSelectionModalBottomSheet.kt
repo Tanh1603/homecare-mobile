@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -164,93 +165,101 @@ fun HouseholdSelectionModalBottomSheet(
 
 @Composable
 fun CreateHouseholdDialog(
+    savedAddresses: List<UserAddressDto> = emptyList(),
     isSubmitting: Boolean = false,
+    onManageAddressesClick: () -> Unit = {},
     onDismissRequest: () -> Unit,
-    onConfirm: (name: String, address: String) -> Unit,
+    onConfirm: (name: String, defaultServiceAddressId: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var name by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
+    var selectedAddressId by remember(savedAddresses) {
+        mutableStateOf(savedAddresses.firstOrNull { it.defaultShipping }?.id ?: savedAddresses.firstOrNull()?.id)
+    }
     var isError by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismissRequest() },
-        title = { Text("Thêm ngôi nhà mới", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Nhập thông tin địa chỉ để thuận tiện cho việc thợ kỹ thuật đến sửa chữa và giao hàng.",
-                    fontSize = 13.sp,
-                    color = Color.Gray
-                )
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        isError = false
-                    },
-                    label = { Text("Tên gợi nhớ (VD: Nhà riêng, Chung cư S2)") },
-                    singleLine = true,
-                    enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = {
-                        address = it
-                        isError = false
-                    },
-                    label = { Text("Địa chỉ chi tiết (Số nhà, đường, quận/huyện)") },
-                    enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                )
-
-                if (isError) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Vui lòng nhập đầy đủ tên và địa chỉ",
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isSubmitting,
-                onClick = {
-                    if (name.isBlank() || address.isBlank()) {
-                        isError = true
-                    } else {
-                        onConfirm(name.trim(), address.trim())
-                    }
-                }
-            ) {
-                if (isSubmitting) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        color = Color.White,
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Đang lưu...")
-                } else {
-                    Text("Lưu ngôi nhà")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !isSubmitting,
-                onClick = onDismissRequest
-            ) {
-                Text("Hủy")
+    HcFormBottomSheet(
+        title = "Thêm ngôi nhà mới",
+        subtitle = "Chọn địa chỉ chuẩn (Tỉnh/TP → Phường/Xã) từ Sổ địa chỉ để thợ đến đúng nơi.",
+        isSubmitting = isSubmitting,
+        hasUnsavedChanges = name.isNotBlank(),
+        confirmLabel = "Lưu ngôi nhà",
+        submittingLabel = "Đang lưu...",
+        confirmEnabled = selectedAddressId != null,
+        onDismiss = onDismissRequest,
+        onConfirm = {
+            val addrId = selectedAddressId
+            if (name.isBlank() || addrId.isNullOrBlank()) {
+                isError = true
+            } else {
+                onConfirm(name.trim(), addrId)
             }
         },
         modifier = modifier
-    )
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = {
+                name = it
+                isError = false
+            },
+            label = { Text("Tên gợi nhớ (VD: Nhà riêng, Chung cư S2) *") },
+            singleLine = true,
+            enabled = !isSubmitting,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp)
+        )
+
+        if (savedAddresses.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Chưa có địa chỉ trong Sổ địa chỉ. Vui lòng thêm địa chỉ chuẩn (Tỉnh/TP → Phường/Xã) trước.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            onDismissRequest()
+                            onManageAddressesClick()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Mở Sổ địa chỉ")
+                    }
+                }
+            }
+        } else {
+            SavedAddressSelector(
+                addresses = savedAddresses,
+                selectedAddressId = selectedAddressId,
+                onSelectAddress = { addr ->
+                    selectedAddressId = addr?.id
+                    isError = false
+                },
+                onManageAddressesClick = {
+                    onDismissRequest()
+                    onManageAddressesClick()
+                }
+            )
+        }
+
+        if (isError) {
+            Text(
+                text = "Vui lòng nhập tên gợi nhớ và chọn địa chỉ từ Sổ địa chỉ",
+                color = MaterialTheme.colorScheme.error,
+                fontSize = 12.sp
+            )
+        }
+    }
 }

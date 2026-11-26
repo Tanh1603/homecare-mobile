@@ -49,6 +49,8 @@ enum class StatusDomain { GENERAL, BOOKING, RETURN, ORDER }
 object HcStatusBadgeColors {
     fun forStatus(status: String, domain: StatusDomain = StatusDomain.GENERAL): StatusColor = when (status.uppercase()) {
         "COMPLETED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Hoàn tất")
+        "ACCEPTED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã nghiệm thu")
+        "ARCHIVED" -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, "Đã lưu trữ")
         "REFUNDED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã hoàn tiền")
         "PAID" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã thanh toán")
         "DELIVERED", "FULFILLED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã giao hàng")

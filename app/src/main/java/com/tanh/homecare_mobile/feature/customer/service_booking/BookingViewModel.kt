@@ -122,14 +122,28 @@ class BookingViewModel(
     }
 
     private fun submitBooking(request: CreateBookingRequest) {
-        if (request.serviceAddressId.isNullOrBlank() && request.address.isNullOrBlank()) {
+        val sanitized = request.copy(
+            serviceId = request.serviceId.trim(),
+            deviceId = request.deviceId?.trim()?.takeIf { it.isNotEmpty() },
+            warrantyId = request.warrantyId?.trim()?.takeIf { it.isNotEmpty() },
+            preferredProviderId = request.preferredProviderId?.trim()?.takeIf { it.isNotEmpty() },
+            serviceAddressId = request.serviceAddressId?.trim()?.takeIf { it.isNotEmpty() },
+            address = request.address?.trim()?.takeIf { it.isNotEmpty() },
+            notes = request.notes?.trim()?.takeIf { it.isNotEmpty() }
+        )
+
+        if (sanitized.serviceId.isBlank()) {
+            _createState.value = BookingCreateUiState.Error("Vui lòng chọn dịch vụ hợp lệ trước khi đặt lịch")
+            return
+        }
+        if (sanitized.serviceAddressId == null && sanitized.address == null) {
             _createState.value = BookingCreateUiState.Error("Vui lòng chọn hoặc cung cấp địa chỉ thực hiện dịch vụ")
             return
         }
 
         _createState.value = BookingCreateUiState.Submitting
         viewModelScope.launch {
-            val res = repository.createBooking(request)
+            val res = repository.createBooking(sanitized)
             res.fold(
                 onSuccess = { booking ->
                     _createState.value = BookingCreateUiState.Success(booking)
@@ -138,6 +152,13 @@ class BookingViewModel(
                     _createState.value = BookingCreateUiState.Error(err.message ?: "Đặt lịch thất bại")
                 }
             )
+        }
+    }
+
+    companion object {
+        fun isValidUuid(value: String?): Boolean {
+            if (value.isNullOrBlank()) return false
+            return runCatching { java.util.UUID.fromString(value.trim()) }.isSuccess
         }
     }
 

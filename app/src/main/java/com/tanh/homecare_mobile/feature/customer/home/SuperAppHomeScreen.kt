@@ -68,6 +68,7 @@ import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.ui.components.HcBannerCarousel
+import com.tanh.homecare_mobile.ui.components.HcBrandLogo
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
 import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
@@ -117,7 +118,10 @@ fun SuperAppHomeScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                // Search Input Box (Tapping opens CUS-06)
+                    HcBrandLogo(size = 32.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    // Search Input Box (Tapping opens CUS-06)
                 Row(
                     modifier = Modifier
                         .weight(1f)

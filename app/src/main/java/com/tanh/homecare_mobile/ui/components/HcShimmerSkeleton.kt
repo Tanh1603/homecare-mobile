@@ -70,6 +70,59 @@ fun HcShimmerBox(
 }
 
 @Composable
+fun HcListSkeleton(
+    modifier: Modifier = Modifier,
+    itemCount: Int = 4,
+    itemHeight: Dp = 88.dp
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        repeat(itemCount) {
+            Card(
+                shape = RoundedCornerShape(HcRadius.md),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HcShimmerBox(height = 16.dp, modifier = Modifier.fillMaxWidth(0.55f))
+                    HcShimmerBox(height = 13.dp, modifier = Modifier.fillMaxWidth(0.9f))
+                    if (itemHeight >= 80.dp) {
+                        HcShimmerBox(height = 12.dp, modifier = Modifier.fillMaxWidth(0.4f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HcDetailSkeleton(
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        HcShimmerBox(height = 120.dp, cornerRadius = HcRadius.lg)
+        HcShimmerBox(height = 20.dp, modifier = Modifier.fillMaxWidth(0.65f))
+        HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.95f))
+        HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.8f))
+        Spacer(modifier = Modifier.height(4.dp))
+        HcShimmerBox(height = 96.dp, cornerRadius = HcRadius.md)
+        HcShimmerBox(height = 96.dp, cornerRadius = HcRadius.md)
+    }
+}
+
+@Composable
 fun HcProductGridShimmer(
     modifier: Modifier = Modifier,
     rows: Int = 2

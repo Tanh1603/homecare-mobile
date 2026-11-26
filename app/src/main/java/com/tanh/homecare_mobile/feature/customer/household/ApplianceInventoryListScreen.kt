@@ -54,7 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
-import com.tanh.homecare_mobile.ui.components.HcShimmerBox
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenLight
 import androidx.compose.ui.unit.sp
@@ -66,6 +66,7 @@ fun ApplianceInventoryListScreen(
     onNavigateToAddAppliance: (householdId: String) -> Unit,
     onNavigateToApplianceDetail: (deviceId: String) -> Unit,
     onNavigateToMaintenanceBooking: (deviceId: String?) -> Unit,
+    onManageAddressesClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -74,6 +75,11 @@ fun ApplianceInventoryListScreen(
     var showHouseholdSheet by remember { mutableStateOf(false) }
     var showCreateHouseholdDialog by remember { mutableStateOf(false) }
     var selectedCategoryFilter by remember { mutableStateOf("ALL") }
+    var selectedStatusFilter by remember { mutableStateOf("ACTIVE") }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadAddresses()
+    }
 
     LaunchedEffect(uiState.errorMessage) {
         uiState.errorMessage?.let { msg ->
@@ -99,16 +105,18 @@ fun ApplianceInventoryListScreen(
 
     if (showCreateHouseholdDialog) {
         CreateHouseholdDialog(
+            savedAddresses = uiState.addresses,
             isSubmitting = uiState.isCreatingHousehold,
+            onManageAddressesClick = onManageAddressesClick,
             onDismissRequest = {
                 if (!uiState.isCreatingHousehold) {
                     showCreateHouseholdDialog = false
                 }
             },
-            onConfirm = { name, address ->
+            onConfirm = { name, defaultServiceAddressId ->
                 viewModel.createHousehold(
                     name = name,
-                    address = address,
+                    defaultServiceAddressId = defaultServiceAddressId,
                     onComplete = {
                         showCreateHouseholdDialog = false
                     }
@@ -176,24 +184,37 @@ fun ApplianceInventoryListScreen(
                 }
             }
 
-            // Thanh tác vụ: Thêm thiết bị & Đặt thợ bảo dưỡng
+            val filteredDevices = uiState.devices.filter { dev ->
+                val matchesStatus = when (selectedStatusFilter) {
+                    "ACTIVE" -> !dev.isArchived
+                    "ARCHIVED" -> dev.isArchived
+                    else -> true
+                }
+                val matchesCategory = selectedCategoryFilter == "ALL" || dev.deviceType == selectedCategoryFilter
+                matchesStatus && matchesCategory
+            }
+
+            // Thanh tác vụ: tránh lặp nút "Thêm thiết bị" khi danh sách trống (đã có CTA trong HcEmptyState)
+            val showAddDeviceTopButton = filteredDevices.isNotEmpty()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = {
-                        uiState.selectedHousehold?.let { onNavigateToAddAppliance(it.id) }
-                    },
-                    enabled = uiState.selectedHousehold != null,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Thêm thiết bị", fontSize = 13.sp)
+                if (showAddDeviceTopButton) {
+                    Button(
+                        onClick = {
+                            uiState.selectedHousehold?.let { onNavigateToAddAppliance(it.id) }
+                        },
+                        enabled = uiState.selectedHousehold != null,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Thêm thiết bị", fontSize = 13.sp)
+                    }
                 }
 
                 OutlinedButton(
@@ -207,9 +228,30 @@ fun ApplianceInventoryListScreen(
                 }
             }
 
+            // Bộ lọc trạng thái ACTIVE / ARCHIVED / ALL (D-28)
+            val statusOptions = listOf(
+                "ACTIVE" to "Đang sử dụng",
+                "ARCHIVED" to "Đã lưu trữ",
+                "ALL" to "Tất cả"
+            )
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(statusOptions) { (key, label) ->
+                    FilterChip(
+                        selected = selectedStatusFilter == key,
+                        onClick = { selectedStatusFilter = key },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+
             // Chips lọc loại thiết bị
             val filterOptions = listOf(
-                "ALL" to "Tất cả",
+                "ALL" to "Tất cả loại",
                 "AIR_CONDITIONER" to "Máy lạnh",
                 "REFRIGERATOR" to "Tủ lạnh",
                 "WASHING_MACHINE" to "Máy giặt",
@@ -235,24 +277,18 @@ fun ApplianceInventoryListScreen(
             Spacer(Modifier.height(8.dp))
 
             // Danh sách thiết bị
-            val filteredDevices = if (selectedCategoryFilter == "ALL") {
-                uiState.devices
-            } else {
-                uiState.devices.filter { it.deviceType == selectedCategoryFilter }
-            }
-
             when {
                 uiState.isLoading -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        repeat(4) {
-                            HcShimmerBox(height = 88.dp, cornerRadius = HcRadius.md)
-                        }
-                    }
+                    HcListSkeleton(itemCount = 4, itemHeight = 88.dp)
+                }
+                uiState.selectedHousehold == null -> {
+                    HcEmptyState(
+                        icon = Icons.Default.LocationOn,
+                        title = "Chưa có ngôi nhà nào",
+                        description = "Tạo ngôi nhà đầu tiên để quản lý thiết bị, bảo hành và lịch bảo dưỡng định kỳ.",
+                        actionLabel = "Thêm ngôi nhà mới",
+                        onActionClick = { showCreateHouseholdDialog = true }
+                    )
                 }
                 filteredDevices.isEmpty() -> {
                     HcEmptyState(
@@ -307,27 +343,39 @@ fun ApplianceInventoryListScreen(
                                         Text(
                                             text = dev.name,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp
+                                            fontSize = 15.sp,
+                                            color = if (dev.isArchived) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                         )
                                         Spacer(Modifier.height(2.dp))
+                                        val modelSuffix = dev.model?.takeIf { it.isNotBlank() }?.let { " • Model: $it" } ?: ""
                                         Text(
-                                            text = "${dev.brand} • Model: ${dev.model}",
+                                            text = "${dev.brand}$modelSuffix",
                                             fontSize = 12.sp,
-                                            color = Color.Gray
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
+                                            val badgeColor = when {
+                                                dev.isArchived -> MaterialTheme.colorScheme.outline
+                                                dev.isManualOrigin -> MaterialTheme.colorScheme.secondary
+                                                else -> HcWarrantyGreenLight
+                                            }
+                                            val badgeText = when {
+                                                dev.isArchived -> "Đã lưu trữ (chỉ đọc)"
+                                                dev.isManualOrigin -> "Đăng ký thủ công"
+                                                else -> "Thiết bị có bảo hành điện tử"
+                                            }
                                             Icon(
                                                 Icons.Default.Security,
                                                 contentDescription = null,
-                                                tint = HcWarrantyGreenLight,
+                                                tint = badgeColor,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(Modifier.width(4.dp))
                                             Text(
-                                                text = "Bảo hành điện tử chính hãng",
+                                                text = badgeText,
                                                 fontSize = 11.sp,
-                                                color = HcWarrantyGreenLight,
+                                                color = badgeColor,
                                                 fontWeight = FontWeight.Medium
                                             )
                                         }

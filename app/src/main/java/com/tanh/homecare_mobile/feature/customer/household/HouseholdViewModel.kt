@@ -3,6 +3,7 @@ package com.tanh.homecare_mobile.feature.customer.household
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,9 @@ data class HouseholdUiState(
     val households: List<HouseholdDto> = emptyList(),
     val selectedHousehold: HouseholdDto? = null,
     val devices: List<DeviceDto> = emptyList(),
+    val allDevices: List<DeviceDto> = emptyList(),
+    val isLoadingAllDevices: Boolean = false,
+    val isSavingDeviceDetail: Boolean = false,
     val selectedDevice: DeviceDto? = null,
     val lifecycle: DeviceLifecycleDto? = null,
     val compatibleParts: List<CompatiblePartRecommendationDto> = emptyList(),
@@ -25,6 +29,10 @@ data class HouseholdUiState(
     val addresses: List<UserAddressDto> = emptyList(),
     val provinces: List<LocationDto> = emptyList(),
     val wards: List<LocationDto> = emptyList(),
+    val isLoadingProvinces: Boolean = false,
+    val isLoadingWards: Boolean = false,
+    val provincesError: String? = null,
+    val wardsError: String? = null,
     val isLoadingAddresses: Boolean = false,
     val isSavingAddress: Boolean = false,
     val errorMessage: String? = null
@@ -37,6 +45,9 @@ class HouseholdViewModel(
 
     private val _uiState = MutableStateFlow(HouseholdUiState(isLoading = true))
     val uiState: StateFlow<HouseholdUiState> = _uiState.asStateFlow()
+
+    private val wardsCache = mutableMapOf<String, List<LocationDto>>()
+    private var wardsLoadJob: Job? = null
 
     init {
         loadHouseholds()
@@ -78,13 +89,18 @@ class HouseholdViewModel(
 
     fun createHousehold(
         name: String,
-        address: String,
+        address: String? = null,
+        defaultServiceAddressId: String? = null,
         onComplete: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
         _uiState.update { it.copy(isCreatingHousehold = true, errorMessage = null) }
         viewModelScope.launch {
-            val res = repository.createHousehold(name, address)
+            val res = repository.createHousehold(
+                name = name,
+                address = address,
+                defaultServiceAddressId = defaultServiceAddressId
+            )
             res.fold(
                 onSuccess = { newHome ->
                     _uiState.update { it.copy(isCreatingHousehold = false) }
@@ -118,12 +134,119 @@ class HouseholdViewModel(
         }
     }
 
+    fun loadAllOwnerDevices() {
+        _uiState.update { it.copy(isLoadingAllDevices = true) }
+        viewModelScope.launch {
+            repository.listDevices(householdId = null).fold(
+                onSuccess = { list ->
+                    _uiState.update { it.copy(isLoadingAllDevices = false, allDevices = list) }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isLoadingAllDevices = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun updateDevice(
+        deviceId: String,
+        request: UpdateDeviceRequest,
+        onSuccess: () -> Unit = {}
+    ) {
+        _uiState.update { it.copy(isSavingDeviceDetail = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.updateDevice(deviceId, request).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(isSavingDeviceDetail = false, selectedDevice = updated) }
+                    _uiState.value.selectedHousehold?.let { loadDevices(it.id) }
+                    loadDeviceDetail(deviceId)
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isSavingDeviceDetail = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun createManualCareRecord(
+        deviceId: String,
+        kind: String,
+        title: String,
+        notes: String?,
+        onSuccess: () -> Unit = {}
+    ) {
+        _uiState.update { it.copy(isSavingDeviceDetail = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.createCareRecord(
+                deviceId = deviceId,
+                request = CreateCareRecordRequest(
+                    kind = kind,
+                    title = title.trim(),
+                    notes = notes?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            ).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isSavingDeviceDetail = false) }
+                    loadDeviceDetail(deviceId)
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isSavingDeviceDetail = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun saveMaintenanceSchedule(
+        deviceId: String,
+        existingScheduleId: String?,
+        title: String,
+        cadenceMonths: Int,
+        dueOn: String?,
+        onSuccess: () -> Unit = {}
+    ) {
+        _uiState.update { it.copy(isSavingDeviceDetail = true, errorMessage = null) }
+        viewModelScope.launch {
+            val result = if (existingScheduleId.isNullOrBlank()) {
+                repository.createMaintenanceSchedule(
+                    deviceId = deviceId,
+                    request = CreateMaintenanceScheduleRequest(
+                        title = title.trim(),
+                        cadenceMonths = cadenceMonths,
+                        dueOn = dueOn?.trim().orEmpty()
+                    )
+                )
+            } else {
+                repository.updateMaintenanceSchedule(
+                    deviceId = deviceId,
+                    scheduleId = existingScheduleId,
+                    request = UpdateMaintenanceScheduleRequest(
+                        title = title.trim(),
+                        cadenceMonths = cadenceMonths,
+                        dueOn = dueOn?.trim()?.takeIf { it.isNotEmpty() }
+                    )
+                )
+            }
+            result.fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isSavingDeviceDetail = false) }
+                    loadDeviceDetail(deviceId)
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isSavingDeviceDetail = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
     fun createDevice(
         householdId: String,
         name: String,
         deviceType: String,
         brand: String,
-        model: String,
+        model: String?,
         serialNumber: String?,
         purchaseDate: String?,
         onSuccess: (DeviceDto) -> Unit = {}
@@ -134,7 +257,7 @@ class HouseholdViewModel(
                 name = name,
                 deviceType = deviceType,
                 brand = brand,
-                model = model,
+                model = model?.takeIf { it.isNotBlank() },
                 serialNumber = serialNumber,
                 purchaseDate = purchaseDate
             )
@@ -148,6 +271,48 @@ class HouseholdViewModel(
                     _uiState.update { it.copy(errorMessage = err.message) }
                 }
             )
+        }
+    }
+
+    fun removeDevice(
+        deviceId: String,
+        onRemoved: (outcome: String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.removeDevice(deviceId).fold(
+                onSuccess = { res ->
+                    _uiState.value.selectedHousehold?.let { loadDevices(it.id) }
+                    if (res.outcome.equals("ARCHIVED", ignoreCase = true) && res.device != null) {
+                        _uiState.update { it.copy(selectedDevice = res.device) }
+                    }
+                    onRemoved(res.outcome)
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun skipMaintenanceSchedule(deviceId: String, scheduleId: String) {
+        viewModelScope.launch {
+            repository.skipMaintenanceSchedule(deviceId, scheduleId)
+                .onSuccess { loadDeviceDetail(deviceId) }
+                .onFailure { err -> _uiState.update { it.copy(errorMessage = err.message) } }
+        }
+    }
+
+    fun toggleMaintenanceReminder(deviceId: String, scheduleId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateMaintenanceSchedule(
+                deviceId = deviceId,
+                scheduleId = scheduleId,
+                request = UpdateMaintenanceScheduleRequest(reminderEnabled = enabled)
+            ).onSuccess {
+                loadDeviceDetail(deviceId)
+            }.onFailure { err ->
+                _uiState.update { it.copy(errorMessage = err.message) }
+            }
         }
     }
 
@@ -189,7 +354,7 @@ class HouseholdViewModel(
                 partProductId = product.id,
                 deviceType = device.deviceType,
                 deviceBrand = device.brand,
-                deviceModel = device.model
+                deviceModel = device.model.orEmpty()
             ).getOrNull() ?: return@mapNotNull null
             CompatiblePartRecommendationDto(
                 product = product,
@@ -239,19 +404,53 @@ class HouseholdViewModel(
         }
     }
 
-    fun loadProvinces(query: String? = null) {
+    fun loadProvinces(query: String? = null, forceRefresh: Boolean = false) {
+        if (!forceRefresh && query == null && _uiState.value.provinces.isNotEmpty()) return
+        _uiState.update { it.copy(isLoadingProvinces = true, provincesError = null) }
         viewModelScope.launch {
-            repository.listProvinces(query).onSuccess { list ->
-                _uiState.update { it.copy(provinces = list) }
-            }
+            repository.listProvinces(query).fold(
+                onSuccess = { list ->
+                    _uiState.update { it.copy(isLoadingProvinces = false, provinces = list, provincesError = null) }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingProvinces = false,
+                            provincesError = err.message ?: "Không thể tải danh sách Tỉnh/Thành phố"
+                        )
+                    }
+                }
+            )
         }
     }
 
-    fun loadWards(provinceCode: String, query: String? = null) {
-        viewModelScope.launch {
-            repository.listWards(provinceCode, query).onSuccess { list ->
-                _uiState.update { it.copy(wards = list) }
+    fun loadWards(provinceCode: String, query: String? = null, forceRefresh: Boolean = false) {
+        wardsLoadJob?.cancel()
+        if (!forceRefresh && query == null) {
+            wardsCache[provinceCode]?.let { cached ->
+                _uiState.update { it.copy(isLoadingWards = false, wards = cached, wardsError = null) }
+                return
             }
+        }
+        _uiState.update { it.copy(isLoadingWards = true, wards = emptyList(), wardsError = null) }
+        wardsLoadJob = viewModelScope.launch {
+            repository.listWards(provinceCode, query).fold(
+                onSuccess = { list ->
+                    if (query == null) {
+                        wardsCache[provinceCode] = list
+                    }
+                    _uiState.update { it.copy(isLoadingWards = false, wards = list, wardsError = null) }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingWards = false,
+                            wards = emptyList(),
+                            wardsError = err.message ?: "Không thể tải danh sách Phường/Xã"
+                        )
+                    }
+                }
+            )
         }
     }
 

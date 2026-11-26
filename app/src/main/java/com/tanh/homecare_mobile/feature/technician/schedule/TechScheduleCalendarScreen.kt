@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.technician.ScheduleWindowDto
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -80,18 +81,20 @@ fun TechScheduleCalendarScreen(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onOpenScheduleEditor(null) },
-                containerColor = HcBrandSecondary,
-                contentColor = Color.White
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            if (uiState.schedules.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = { onOpenScheduleEditor(null) },
+                    containerColor = HcBrandSecondary,
+                    contentColor = Color.White
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Thêm ca làm")
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Đăng ký ca trực", fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Thêm ca làm")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Đăng ký ca trực", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         },
@@ -196,7 +199,11 @@ fun TechScheduleCalendarScreen(
                         )
                     }
 
-                    if (uiState.schedules.isEmpty() && !uiState.isLoading) {
+                    if (uiState.isLoading && uiState.schedules.isEmpty()) {
+                        item {
+                            HcListSkeleton(itemCount = 3, itemHeight = 80.dp)
+                        }
+                    } else if (uiState.schedules.isEmpty() && !uiState.isLoading) {
                         item {
                             HcEmptyState(
                                 icon = Icons.Default.CalendarMonth,

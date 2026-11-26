@@ -79,6 +79,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcLightBorder
@@ -110,9 +113,15 @@ fun AddressBookScreen(
         wards = uiState.wards,
         isLoading = uiState.isLoadingAddresses,
         isSaving = uiState.isSavingAddress,
+        isLoadingProvinces = uiState.isLoadingProvinces,
+        isLoadingWards = uiState.isLoadingWards,
+        provincesError = uiState.provincesError,
+        wardsError = uiState.wardsError,
         errorMessage = uiState.errorMessage,
         onBackClick = onBackClick,
         onProvinceSelected = { viewModel.loadWards(it.officialCode) },
+        onRetryProvinces = { viewModel.loadProvinces(forceRefresh = true) },
+        onRetryWards = { code -> viewModel.loadWards(code, forceRefresh = true) },
         onCreateAddress = { req, onDone ->
             viewModel.createAddress(req, onSuccess = { onDone() })
         },
@@ -140,7 +149,13 @@ fun AddressBookContent(
     onDeleteAddress: (String) -> Unit,
     showAddDialog: Boolean,
     onToggleAddDialog: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLoadingProvinces: Boolean = false,
+    isLoadingWards: Boolean = false,
+    provincesError: String? = null,
+    wardsError: String? = null,
+    onRetryProvinces: () -> Unit = {},
+    onRetryWards: (String) -> Unit = {}
 ) {
     var pendingDeleteAddress by remember { mutableStateOf<UserAddressDto?>(null) }
 
@@ -172,15 +187,17 @@ fun AddressBookContent(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onToggleAddDialog(true) },
-                icon = { Icon(Icons.Default.Add, contentDescription = "Thêm địa chỉ") },
-                text = { Text("Thêm địa chỉ", fontWeight = FontWeight.SemiBold) },
-                containerColor = HcBrandPrimary,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(HcRadius.lg),
-                modifier = Modifier.semantics { testTag = "fab_add_address" }
-            )
+            if (!isLoading && addresses.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = { onToggleAddDialog(true) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = "Thêm địa chỉ") },
+                    text = { Text("Thêm địa chỉ", fontWeight = FontWeight.SemiBold) },
+                    containerColor = HcBrandPrimary,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(HcRadius.lg),
+                    modifier = Modifier.semantics { testTag = "fab_add_address" }
+                )
+            }
         },
         modifier = modifier
     ) { paddingValues ->
@@ -191,7 +208,7 @@ fun AddressBookContent(
         ) {
             when {
                 isLoading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    HcListSkeleton(itemCount = 4, itemHeight = 104.dp)
                 }
                 addresses.isEmpty() -> {
                     HcEmptyState(
@@ -244,7 +261,13 @@ fun AddressBookContent(
             provinces = provinces,
             wards = wards,
             isSubmitting = isSaving,
+            isLoadingProvinces = isLoadingProvinces,
+            isLoadingWards = isLoadingWards,
+            provincesError = provincesError,
+            wardsError = wardsError,
             onProvinceSelected = onProvinceSelected,
+            onRetryProvinces = onRetryProvinces,
+            onRetryWards = onRetryWards,
             onDismiss = { onToggleAddDialog(false) },
             onConfirm = { req ->
                 onCreateAddress(req) { onToggleAddDialog(false) }
@@ -436,253 +459,285 @@ fun AddAddressBottomSheet(
     isSubmitting: Boolean,
     onProvinceSelected: (LocationDto) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: (CreateUserAddressRequest) -> Unit
+    onConfirm: (CreateUserAddressRequest) -> Unit,
+    isLoadingProvinces: Boolean = false,
+    isLoadingWards: Boolean = false,
+    provincesError: String? = null,
+    wardsError: String? = null,
+    onRetryProvinces: () -> Unit = {},
+    onRetryWards: (String) -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var label by remember { mutableStateOf("Nhà riêng") }
     var recipientName by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
     var addressLine by remember { mutableStateOf("") }
     var selectedProvince by remember { mutableStateOf<LocationDto?>(null) }
     var selectedWard by remember { mutableStateOf<LocationDto?>(null) }
-    var provinceExpanded by remember { mutableStateOf(false) }
-    var wardExpanded by remember { mutableStateOf(false) }
     var latText by remember { mutableStateOf("") }
     var lngText by remember { mutableStateOf("") }
+    var pickedLat by remember { mutableStateOf<Double?>(null) }
+    var pickedLng by remember { mutableStateOf<Double?>(null) }
+    var showMapPicker by remember { mutableStateOf(false) }
     var defaultShipping by remember { mutableStateOf(true) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = HcRadius.xl, topEnd = HcRadius.xl),
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = HcSpacing.lg)
-                .padding(bottom = HcSpacing.xl),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
-        ) {
-            Text("Thêm địa chỉ mới", fontWeight = FontWeight.Bold, fontSize = 19.sp)
+    val hasUnsavedChanges = label != "Nhà riêng" ||
+        recipientName.isNotBlank() ||
+        phoneNumber.isNotBlank() ||
+        addressLine.isNotBlank() ||
+        selectedProvince != null ||
+        selectedWard != null ||
+        pickedLat != null
 
-            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
-                listOf("Nhà riêng", "Công ty", "Nhà ba mẹ").forEach { preset ->
-                    FilterChip(
-                        selected = label == preset,
-                        onClick = { label = preset },
-                        label = { Text(preset, fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = HcStatusInfoContainer,
-                            selectedLabelColor = HcBrandPrimary
+    if (showMapPicker) {
+        val suggestedQuery = listOfNotNull(
+            addressLine.trim().takeIf { it.isNotEmpty() },
+            selectedWard?.name,
+            selectedProvince?.name
+        ).joinToString(", ")
+        MapLocationPickerDialog(
+            initialQuery = suggestedQuery,
+            initialLat = pickedLat,
+            initialLng = pickedLng,
+            onDismiss = { showMapPicker = false },
+            onConfirm = { lat, lng ->
+                pickedLat = lat
+                pickedLng = lng
+                latText = lat.toString()
+                lngText = lng.toString()
+                showMapPicker = false
+            }
+        )
+    }
+
+    HcFormBottomSheet(
+        title = "Thêm địa chỉ mới",
+        subtitle = "Chọn Tỉnh/TP và Phường/Xã chuẩn để đặt lịch và giao hàng chính xác",
+        isSubmitting = isSubmitting,
+        hasUnsavedChanges = hasUnsavedChanges,
+        confirmLabel = "Lưu địa chỉ",
+        submittingLabel = "Đang lưu...",
+        onDismiss = onDismiss,
+        onConfirm = {
+            val ward = selectedWard
+            val lat = latText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+            val lng = lngText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
+            val hasPartialGps = (latText.isNotBlank() != lngText.isNotBlank()) ||
+                (latText.isNotBlank() && (lat == null || lng == null))
+            when {
+                label.isBlank() || recipientName.isBlank() || phoneNumber.isBlank() || addressLine.isBlank() ->
+                    validationError = "Vui lòng điền đầy đủ thông tin bắt buộc."
+                ward == null ->
+                    validationError = "Vui lòng chọn Tỉnh/Thành phố và Phường/Xã."
+                hasPartialGps ->
+                    validationError = "Vui lòng chọn lại tọa độ hợp lệ trên bản đồ."
+                lat != null && (lat < -90.0 || lat > 90.0 || lng!! < -180.0 || lng > 180.0) ->
+                    validationError = "Tọa độ GPS nằm ngoài phạm vi hợp lệ."
+                else -> {
+                    validationError = null
+                    onConfirm(
+                        CreateUserAddressRequest(
+                            label = label.trim(),
+                            recipientName = recipientName.trim(),
+                            phoneNumber = phoneNumber.trim(),
+                            addressLine = addressLine.trim(),
+                            locationCode = ward.officialCode,
+                            latitude = lat,
+                            longitude = lng,
+                            defaultShipping = defaultShipping
                         )
                     )
                 }
             }
+        }
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+            listOf("Nhà riêng", "Công ty", "Nhà ba mẹ").forEach { preset ->
+                FilterChip(
+                    selected = label == preset,
+                    onClick = { label = preset },
+                    label = { Text(preset, fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = HcStatusInfoContainer,
+                        selectedLabelColor = HcBrandPrimary
+                    )
+                )
+            }
+        }
 
+        OutlinedTextField(
+            value = label,
+            onValueChange = { label = it },
+            label = { Text("Nhãn gợi nhớ *") },
+            singleLine = true,
+            shape = RoundedCornerShape(HcRadius.md),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
             OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                label = { Text("Nhãn gợi nhớ *") },
+                value = recipientName,
+                onValueChange = { recipientName = it },
+                label = { Text("Người nhận *") },
                 singleLine = true,
                 shape = RoundedCornerShape(HcRadius.md),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f)
             )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
-                OutlinedTextField(
-                    value = recipientName,
-                    onValueChange = { recipientName = it },
-                    label = { Text("Người nhận *") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = phoneNumber,
-                    onValueChange = { phoneNumber = it },
-                    label = { Text("Số điện thoại *") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            HorizontalDivider(color = HcLightBorder)
-            Text(
-                text = "Khu vực hành chính",
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            ExposedDropdownMenuBox(
-                expanded = provinceExpanded,
-                onExpandedChange = { provinceExpanded = !provinceExpanded }
-            ) {
-                OutlinedTextField(
-                    value = selectedProvince?.name ?: "",
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Tỉnh / Thành phố *") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = provinceExpanded) },
-                    shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = provinceExpanded,
-                    onDismissRequest = { provinceExpanded = false }
-                ) {
-                    provinces.forEach { province ->
-                        DropdownMenuItem(
-                            text = { Text(province.name) },
-                            onClick = {
-                                selectedProvince = province
-                                selectedWard = null
-                                provinceExpanded = false
-                                onProvinceSelected(province)
-                            }
-                        )
-                    }
-                }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = wardExpanded,
-                onExpandedChange = {
-                    if (selectedProvince != null) wardExpanded = !wardExpanded
-                }
-            ) {
-                OutlinedTextField(
-                    value = selectedWard?.name ?: "",
-                    onValueChange = {},
-                    readOnly = true,
-                    enabled = selectedProvince != null,
-                    label = { Text("Phường / Xã *") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = wardExpanded) },
-                    shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = selectedProvince != null)
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = wardExpanded,
-                    onDismissRequest = { wardExpanded = false }
-                ) {
-                    wards.forEach { ward ->
-                        DropdownMenuItem(
-                            text = { Text(ward.name) },
-                            onClick = {
-                                selectedWard = ward
-                                wardExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
             OutlinedTextField(
-                value = addressLine,
-                onValueChange = { addressLine = it },
-                label = { Text("Số nhà, tên đường *") },
+                value = phoneNumber,
+                onValueChange = { phoneNumber = it },
+                label = { Text("Số điện thoại *") },
+                singleLine = true,
                 shape = RoundedCornerShape(HcRadius.md),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f)
             )
+        }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
-                OutlinedTextField(
-                    value = latText,
-                    onValueChange = { latText = it },
-                    label = { Text("Vĩ độ (tuỳ chọn)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = lngText,
-                    onValueChange = { lngText = it },
-                    label = { Text("Kinh độ (tuỳ chọn)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier.weight(1f)
-                )
-            }
+        HorizontalDivider(color = HcLightBorder)
+        Text(
+            text = "Khu vực hành chính",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Đặt làm địa chỉ mặc định", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Switch(checked = defaultShipping, onCheckedChange = { defaultShipping = it })
-            }
-
-            if (!validationError.isNullOrBlank()) {
-                Text(validationError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.md)
-            ) {
-                OutlinedButton(
-                    enabled = !isSubmitting,
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(HcTouchTarget.buttonHeight)
-                ) {
-                    Text("Hủy")
+        HcSearchableDropdownField(
+            label = "Tỉnh / Thành phố *",
+            selectedText = selectedProvince?.name ?: "",
+            placeholder = "Chọn Tỉnh / Thành phố",
+            sheetTitle = "Chọn Tỉnh / Thành phố",
+            searchPlaceholder = "Tìm tỉnh, thành phố...",
+            items = provinces,
+            itemKey = { it.officialCode },
+            itemLabel = { it.name },
+            selectedKey = selectedProvince?.officialCode,
+            isLoading = isLoadingProvinces,
+            errorMessage = provincesError,
+            onRetry = onRetryProvinces,
+            onSelect = { province ->
+                if (selectedProvince?.officialCode != province.officialCode) {
+                    selectedProvince = province
+                    selectedWard = null
+                    onProvinceSelected(province)
                 }
-                Button(
-                    enabled = !isSubmitting,
-                    shape = RoundedCornerShape(HcRadius.md),
-                    colors = ButtonDefaults.buttonColors(containerColor = HcBrandPrimary),
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(HcTouchTarget.buttonHeight),
-                    onClick = {
-                        val ward = selectedWard
-                        val lat = latText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-                        val lng = lngText.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-                        val hasPartialGps = (latText.isNotBlank() != lngText.isNotBlank()) ||
-                            (latText.isNotBlank() && (lat == null || lng == null))
-                        when {
-                            label.isBlank() || recipientName.isBlank() || phoneNumber.isBlank() || addressLine.isBlank() ->
-                                validationError = "Vui lòng điền đầy đủ thông tin bắt buộc."
-                            ward == null ->
-                                validationError = "Vui lòng chọn Tỉnh/Thành phố và Phường/Xã."
-                            hasPartialGps ->
-                                validationError = "Vui lòng nhập đủ cặp Vĩ độ và Kinh độ hợp lệ."
-                            lat != null && (lat < -90.0 || lat > 90.0 || lng!! < -180.0 || lng > 180.0) ->
-                                validationError = "Tọa độ GPS nằm ngoài phạm vi hợp lệ."
-                            else -> {
-                                validationError = null
-                                onConfirm(
-                                    CreateUserAddressRequest(
-                                        label = label.trim(),
-                                        recipientName = recipientName.trim(),
-                                        phoneNumber = phoneNumber.trim(),
-                                        addressLine = addressLine.trim(),
-                                        locationCode = ward.officialCode,
-                                        latitude = lat,
-                                        longitude = lng,
-                                        defaultShipping = defaultShipping
-                                    )
-                                )
-                            }
+            }
+        )
+
+        HcSearchableDropdownField(
+            label = "Phường / Xã *",
+            selectedText = selectedWard?.name ?: "",
+            placeholder = if (selectedProvince == null) "Chọn Tỉnh/TP trước" else "Chọn Phường / Xã",
+            sheetTitle = "Chọn Phường / Xã",
+            searchPlaceholder = "Tìm phường, xã, thị trấn...",
+            items = wards,
+            itemKey = { it.officialCode },
+            itemLabel = { it.name },
+            selectedKey = selectedWard?.officialCode,
+            enabled = selectedProvince != null,
+            isLoading = isLoadingWards,
+            errorMessage = wardsError,
+            onRetry = { selectedProvince?.officialCode?.let(onRetryWards) },
+            onSelect = { ward ->
+                selectedWard = ward
+            }
+        )
+
+        OutlinedTextField(
+            value = addressLine,
+            onValueChange = { addressLine = it },
+            label = { Text("Số nhà, tên đường *") },
+            shape = RoundedCornerShape(HcRadius.md),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Card(
+            shape = RoundedCornerShape(HcRadius.md),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (pickedLat != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor = if (pickedLat != null) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                }
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(HcSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = if (pickedLat != null) Icons.Default.CheckCircle else Icons.Default.MyLocation,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = if (pickedLat != null) "Đã ghim vị trí trên bản đồ" else "Ghim vị trí trên bản đồ (tuỳ chọn)",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = if (pickedLat != null && pickedLng != null) {
+                                    String.format(java.util.Locale.US, "%.5f, %.5f", pickedLat, pickedLng)
+                                } else {
+                                    "Tìm kiếm & chọn điểm chính xác để thợ dễ tìm đường"
+                                },
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(if (isSubmitting) "Đang lưu..." else "Lưu địa chỉ", fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(
+                        onClick = { showMapPicker = true },
+                        shape = RoundedCornerShape(HcRadius.sm),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (pickedLat != null) "Chọn lại trên bản đồ" else "Mở bản đồ chọn vị trí", fontSize = 12.sp)
+                    }
+                    if (pickedLat != null) {
+                        TextButton(onClick = {
+                            pickedLat = null
+                            pickedLng = null
+                            latText = ""
+                            lngText = ""
+                        }) {
+                            Text("Bỏ ghim", fontSize = 12.sp)
+                        }
+                    }
                 }
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Đặt làm địa chỉ mặc định", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Switch(checked = defaultShipping, onCheckedChange = { defaultShipping = it })
+        }
+
+        if (!validationError.isNullOrBlank()) {
+            Text(validationError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
     }
 }
@@ -759,13 +814,5 @@ fun SavedAddressSelector(
                 }
             }
         }
-        FilterChip(
-            selected = selectedAddressId == null,
-            onClick = { onSelectAddress(null) },
-            leadingIcon = {
-                Icon(Icons.Default.EditLocationAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-            },
-            label = { Text("Nhập địa chỉ khác", fontSize = 12.sp) }
-        )
     }
 }

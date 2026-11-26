@@ -93,6 +93,29 @@ class CustomerActivityViewModel(
         }
     }
 
+    fun linkDeviceToBooking(
+        bookingId: String,
+        deviceId: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            bookingRepository.linkDeviceToBooking(bookingId, deviceId).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated, errorMessage = null) }
+                    loadAll()
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
     fun cancelOrder(orderId: String) {
         viewModelScope.launch {
             val res = commerceRepository.cancelOrder(orderId)

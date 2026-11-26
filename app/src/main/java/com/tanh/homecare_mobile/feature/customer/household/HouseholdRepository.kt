@@ -5,7 +5,7 @@ import retrofit2.Response
 
 interface HouseholdRepository {
     suspend fun listHouseholds(): Result<List<HouseholdDto>>
-    suspend fun createHousehold(name: String, address: String): Result<HouseholdDto>
+    suspend fun createHousehold(name: String, address: String? = null, defaultServiceAddressId: String? = null): Result<HouseholdDto>
     suspend fun getHousehold(householdId: String): Result<HouseholdDto> =
         Result.failure(NotImplementedError())
     suspend fun updateHousehold(householdId: String, request: UpdateHouseholdRequest): Result<HouseholdDto> =
@@ -35,6 +35,10 @@ interface HouseholdRepository {
         Result.failure(NotImplementedError())
     suspend fun updateDevice(deviceId: String, request: UpdateDeviceRequest): Result<DeviceDto> =
         Result.failure(NotImplementedError())
+    suspend fun archiveDevice(deviceId: String): Result<DeviceDto> =
+        Result.failure(NotImplementedError())
+    suspend fun removeDevice(deviceId: String): Result<DeviceRemovalResponse> =
+        Result.failure(NotImplementedError())
     suspend fun deleteDevice(deviceId: String): Result<Unit> =
         Result.failure(NotImplementedError())
     suspend fun getDeviceWarranties(deviceId: String): Result<List<WarrantyDto>>
@@ -55,6 +59,8 @@ interface HouseholdRepository {
     suspend fun createMaintenanceSchedule(deviceId: String, request: CreateMaintenanceScheduleRequest): Result<MaintenanceScheduleDto> =
         Result.failure(NotImplementedError())
     suspend fun updateMaintenanceSchedule(deviceId: String, scheduleId: String, request: UpdateMaintenanceScheduleRequest): Result<MaintenanceScheduleDto> =
+        Result.failure(NotImplementedError())
+    suspend fun skipMaintenanceSchedule(deviceId: String, scheduleId: String): Result<MaintenanceScheduleDto> =
         Result.failure(NotImplementedError())
     suspend fun deleteMaintenanceSchedule(deviceId: String, scheduleId: String): Result<Unit> =
         Result.failure(NotImplementedError())
@@ -97,8 +103,16 @@ class DefaultHouseholdRepository(
     override suspend fun listHouseholds(): Result<List<HouseholdDto>> =
         unwrapData("Failed to list households") { apiService.listHouseholds() }.map { it.items }
 
-    override suspend fun createHousehold(name: String, address: String): Result<HouseholdDto> =
-        unwrapData("Failed to create household") { apiService.createHousehold(CreateHouseholdRequest(name, address)) }
+    override suspend fun createHousehold(name: String, address: String?, defaultServiceAddressId: String?): Result<HouseholdDto> =
+        unwrapData("Failed to create household") {
+            apiService.createHousehold(
+                CreateHouseholdRequest(
+                    name = name,
+                    address = if (defaultServiceAddressId != null) null else address,
+                    defaultServiceAddressId = defaultServiceAddressId
+                )
+            )
+        }
 
     override suspend fun getHousehold(householdId: String): Result<HouseholdDto> =
         unwrapData("Household not found") { apiService.getHousehold(householdId) }
@@ -150,8 +164,14 @@ class DefaultHouseholdRepository(
     override suspend fun updateDevice(deviceId: String, request: UpdateDeviceRequest): Result<DeviceDto> =
         unwrapData("Failed to update device") { apiService.updateDevice(deviceId, request) }
 
+    override suspend fun archiveDevice(deviceId: String): Result<DeviceDto> =
+        unwrapData("Failed to archive device") { apiService.archiveDevice(deviceId) }
+
+    override suspend fun removeDevice(deviceId: String): Result<DeviceRemovalResponse> =
+        unwrapData("Failed to remove device") { apiService.deleteDevice(deviceId) }
+
     override suspend fun deleteDevice(deviceId: String): Result<Unit> =
-        unwrapUnit("Failed to delete device") { apiService.deleteDevice(deviceId) }
+        removeDevice(deviceId).map { Unit }
 
     override suspend fun getDeviceWarranties(deviceId: String): Result<List<WarrantyDto>> {
         return try {
@@ -210,6 +230,12 @@ class DefaultHouseholdRepository(
         request: UpdateMaintenanceScheduleRequest
     ): Result<MaintenanceScheduleDto> =
         unwrapData("Failed to update maintenance schedule") { apiService.updateMaintenanceSchedule(scheduleId, request) }
+
+    override suspend fun skipMaintenanceSchedule(
+        deviceId: String,
+        scheduleId: String
+    ): Result<MaintenanceScheduleDto> =
+        unwrapData("Failed to skip maintenance schedule") { apiService.skipMaintenanceSchedule(scheduleId) }
 
     override suspend fun deleteMaintenanceSchedule(deviceId: String, scheduleId: String): Result<Unit> =
         unwrapUnit("Failed to delete maintenance schedule") { apiService.deleteMaintenanceSchedule(scheduleId) }
