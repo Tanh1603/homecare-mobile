@@ -77,6 +77,7 @@ import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryLis
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestQuotationScreen
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.feature.technician.TechnicianDependencies
 import com.tanh.homecare_mobile.feature.technician.TechnicianMainScaffold
@@ -116,6 +117,7 @@ object AppRoutes {
     const val CUSTOMER_PROVIDER_DETAIL = "customer_provider_detail"
     const val CUSTOMER_BOOKING_CREATE = "customer_booking_create"
     const val CUSTOMER_BOOKING_DETAIL = "customer_booking_detail"
+    const val CUSTOMER_QUOTATION_REVIEW = "customer_quotation_review"
     const val CUSTOMER_ORDER_RETURN = "customer_order_return"
     const val CUSTOMER_REVIEW = "customer_review"
     const val CUSTOMER_NOTIFICATIONS = "customer_notifications"
@@ -433,6 +435,9 @@ fun AppNavGraph(
                             },
                             onNavigateToPayOrder = { orderId ->
                                 checkoutViewModel.payExistingOrder(orderId)
+                            },
+                            onNavigateToQuotationReview = { requestId ->
+                                navController.navigate("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$requestId")
                             }
                         )
                     }
@@ -696,6 +701,24 @@ fun AppNavGraph(
                 onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onNavigateToReview = { bId ->
                     navController.navigate("${AppRoutes.CUSTOMER_REVIEW}/$bId")
+                }
+            )
+        }
+
+        composable(
+            route = "${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/{requestId}",
+            arguments = listOf(navArgument("requestId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val requestId = backStackEntry.arguments?.getString("requestId") ?: ""
+            ServiceRequestQuotationScreen(
+                requestId = requestId,
+                viewModel = bookingViewModel,
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
+                onBookingCreated = { bookingId ->
+                    navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
+                        popUpTo("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/{requestId}") { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             )
         }

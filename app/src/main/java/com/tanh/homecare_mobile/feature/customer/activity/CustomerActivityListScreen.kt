@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
@@ -70,6 +71,7 @@ fun CustomerActivityListScreen(
     onNavigateToBookingDetail: (bookingId: String) -> Unit,
     onNavigateToOrderReturn: (orderId: String, lineId: String) -> Unit,
     onNavigateToPayOrder: (orderId: String) -> Unit,
+    onNavigateToQuotationReview: (requestId: String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -93,16 +95,21 @@ fun CustomerActivityListScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Lịch đặt thợ (${uiState.bookings.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    text = { Text("Lịch đặt (${uiState.bookings.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Đơn mua hàng (${uiState.orders.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    text = { Text("Báo giá (${uiState.serviceRequests.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    text = { Text("Đơn hàng (${uiState.orders.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 )
             }
 
-            if (uiState.errorMessage != null && !uiState.isLoading && uiState.bookings.isEmpty() && uiState.orders.isEmpty()) {
+            if (uiState.errorMessage != null && !uiState.isLoading && uiState.bookings.isEmpty() && uiState.orders.isEmpty() && uiState.serviceRequests.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(HcSpacing.base), contentAlignment = Alignment.Center) {
                     HcEmptyState(
                         icon = Icons.Default.Build,
@@ -113,7 +120,11 @@ fun CustomerActivityListScreen(
                     )
                 }
             } else {
-                val hasLoadedData = if (selectedTab == 0) uiState.bookings.isNotEmpty() else uiState.orders.isNotEmpty()
+                val hasLoadedData = when (selectedTab) {
+                    0 -> uiState.bookings.isNotEmpty()
+                    1 -> uiState.serviceRequests.isNotEmpty()
+                    else -> uiState.orders.isNotEmpty()
+                }
                 PullToRefreshBox(
                     isRefreshing = uiState.isLoading && hasLoadedData,
                     onRefresh = { viewModel.loadAll() },
@@ -127,7 +138,12 @@ fun CustomerActivityListScreen(
                                 bookings = uiState.bookings,
                                 onNavigateToBookingDetail = onNavigateToBookingDetail
                             )
-                            1 -> OrdersTabContent(
+                            1 -> ServiceRequestsTabContent(
+                                requests = uiState.serviceRequests,
+                                onOpenQuotation = onNavigateToQuotationReview,
+                                onCancelRequest = { viewModel.cancelServiceRequest(it) }
+                            )
+                            else -> OrdersTabContent(
                                 orders = uiState.orders,
                                 onNavigateToOrderReturn = onNavigateToOrderReturn,
                                 onNavigateToPayOrder = onNavigateToPayOrder,
@@ -343,6 +359,81 @@ private fun OrdersTabContent(
                                         Spacer(Modifier.width(4.dp))
                                         Text("Thanh toán VNPAY", fontSize = 12.sp)
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceRequestsTabContent(
+    requests: List<ServiceRequestDto>,
+    onOpenQuotation: (requestId: String) -> Unit,
+    onCancelRequest: (requestId: String) -> Unit
+) {
+    if (requests.isEmpty()) {
+        HcEmptyState(
+            icon = Icons.Default.Build,
+            title = "Chưa có yêu cầu báo giá nào",
+            description = "Các yêu cầu sửa chữa cần khảo sát và báo giá sẽ hiển thị tại đây để bạn xem xét."
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+        ) {
+            items(requests, key = { it.id }) { sr ->
+                Card(
+                    shape = RoundedCornerShape(HcRadius.md),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenQuotation(sr.id) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(HcSpacing.base),
+                        verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = sr.serviceCategory,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            HcStatusBadge(status = sr.status)
+                        }
+                        Text(
+                            text = "Loại: ${sr.priceType} · Lượt đổi đơn vị: ${sr.fallbackCount}/3",
+                            fontSize = 12.sp,
+                            color = HcLightTextSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                        ) {
+                            Button(
+                                onClick = { onOpenQuotation(sr.id) },
+                                shape = RoundedCornerShape(HcRadius.sm),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Xem báo giá", fontSize = 12.sp)
+                            }
+                            if (sr.status !in listOf("BOOKED", "CANCELLED", "EXPIRED")) {
+                                OutlinedButton(
+                                    onClick = { onCancelRequest(sr.id) },
+                                    shape = RoundedCornerShape(HcRadius.sm)
+                                ) {
+                                    Text("Hủy yêu cầu", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
