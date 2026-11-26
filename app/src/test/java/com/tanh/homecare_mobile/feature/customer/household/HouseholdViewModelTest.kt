@@ -204,8 +204,17 @@ class HouseholdViewModelTest {
         override suspend fun listHouseholds(): Result<List<HouseholdDto>> =
             Result.success(households)
 
-        override suspend fun createHousehold(name: String, address: String): Result<HouseholdDto> {
-            val newHome = HouseholdDto("hh-${households.size + 1}", name, address)
+        override suspend fun createHousehold(
+            name: String,
+            address: String?,
+            defaultServiceAddressId: String?
+        ): Result<HouseholdDto> {
+            val newHome = HouseholdDto(
+                id = "hh-${households.size + 1}",
+                name = name,
+                address = address ?: "Địa chỉ từ Sổ địa chỉ",
+                defaultServiceAddressId = defaultServiceAddressId
+            )
             households.add(newHome)
             return Result.success(newHome)
         }

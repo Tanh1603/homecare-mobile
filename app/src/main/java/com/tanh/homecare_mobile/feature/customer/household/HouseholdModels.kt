@@ -82,13 +82,21 @@ data class DeviceDto(
     val id: String,
     val householdId: String,
     val name: String,
-    val deviceType: String, // AIR_CONDITIONER, REFRIGERATOR, WASHING_MACHINE, WATER_PURIFIER, FAN, OTHER
+    val deviceType: String, // AIR_CONDITIONER, REFRIGERATOR, WASHING_MACHINE, WATER_PURIFIER, WATER_HEATER, ELECTRICAL, PLUMBING, OTHER_APPLIANCE
     val brand: String,
-    val model: String,
+    val model: String? = null,
     val serialNumber: String? = null,
     val purchaseDate: String? = null,
-    val status: String = "ACTIVE"
+    val status: String = "ACTIVE",
+    val originSource: String = "MANUAL",
+    val archivedAt: String? = null
 ) {
+    val isArchived: Boolean
+        get() = status.equals("ARCHIVED", ignoreCase = true)
+
+    val isManualOrigin: Boolean
+        get() = originSource.equals("MANUAL", ignoreCase = true)
+
     val displayTypeVi: String
         get() = when (deviceType) {
             "AIR_CONDITIONER" -> "Điều hòa / Máy lạnh"
@@ -96,10 +104,18 @@ data class DeviceDto(
             "WASHING_MACHINE" -> "Máy giặt"
             "WATER_PURIFIER" -> "Máy lọc nước"
             "WATER_HEATER" -> "Bình nóng lạnh"
+            "ELECTRICAL" -> "Điện dân dụng"
+            "PLUMBING" -> "Nước / Ống nước"
             "MICROWAVE" -> "Lò vi sóng"
-            else -> "Thiết bị điện tử"
+            else -> "Thiết bị gia dụng"
         }
 }
+
+@Serializable
+data class DeviceRemovalResponse(
+    val outcome: String, // ARCHIVED or DELETED
+    val device: DeviceDto? = null
+)
 
 @Serializable
 data class DeviceLifecycleDto(
@@ -109,7 +125,7 @@ data class DeviceLifecycleDto(
     val name: String,
     val deviceType: String,
     val brand: String,
-    val model: String,
+    val model: String? = null,
     val serialNumber: String? = null,
     val installationStatus: String? = null,
     val installationCompletedAt: String? = null,
@@ -137,7 +153,7 @@ data class CreateDeviceRequest(
     val name: String,
     val deviceType: String,
     val brand: String,
-    val model: String,
+    val model: String? = null,
     val serialNumber: String? = null,
     val purchaseDate: String? = null
 )
@@ -169,18 +185,23 @@ data class WarrantyDto(
 data class CareRecordDto(
     val id: String,
     val deviceId: String,
-    val kind: String = "MAINTENANCE", // REPAIR, MAINTENANCE, INSPECTION
+    val kind: String = "MAINTENANCE", // INSTALLATION, MAINTENANCE, PAID_REPAIR, WARRANTY_REPAIR, MANUAL
     val title: String,
     val notes: String? = null,
     val occurredAt: String? = null,
     val bookingId: String? = null
 ) {
+    val isVerifiedFromBooking: Boolean
+        get() = !bookingId.isNullOrBlank() || kind.equals("INSTALLATION", ignoreCase = true)
+
     val displayKindVi: String
         get() = when (kind) {
-            "REPAIR" -> "Sửa chữa sự cố"
+            "PAID_REPAIR", "REPAIR" -> "Sửa chữa dịch vụ"
+            "WARRANTY_REPAIR" -> "Sửa chữa bảo hành"
+            "INSTALLATION" -> "Lắp đặt thiết bị"
             "MAINTENANCE" -> "Bảo dưỡng định kỳ"
             "INSPECTION" -> "Kiểm tra kỹ thuật"
-            else -> "Chăm sóc thiết bị"
+            else -> "Ghi chú chăm sóc"
         }
 }
 
@@ -191,7 +212,10 @@ data class MaintenanceScheduleDto(
     val title: String,
     val cadenceMonths: Int? = 6,
     val dueOn: String? = null,
-    val status: String = "SCHEDULED" // SCHEDULED, COMPLETED, OVERDUE
+    val status: String = "SCHEDULED", // SCHEDULED, PAUSED, COMPLETED, CANCELLED
+    val reminderEnabled: Boolean = true,
+    val lastServicedAt: String? = null,
+    val lastSkippedAt: String? = null
 ) {
     val isOverdue: Boolean
         get() = status == "OVERDUE"
@@ -246,7 +270,8 @@ data class UpdateMaintenanceScheduleRequest(
     val title: String? = null,
     val cadenceMonths: Int? = null,
     val dueOn: String? = null,
-    val status: String? = null
+    val status: String? = null,
+    val reminderEnabled: Boolean? = null
 )
 
 @Serializable

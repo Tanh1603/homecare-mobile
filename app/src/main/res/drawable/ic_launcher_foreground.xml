@@ -1,97 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Centered in 108dp canvas, safe zone circle is diameter 66dp (radius 33dp, center at 54, 54) -->
+
     <group
-        android:pivotX="54"
-        android:pivotY="54">
+        android:scaleX="0.15"
+        android:scaleY="0.15"
+        android:translateX="6.225"
+        android:translateY="9.75">
 
-        <!-- Protective Shield Hairline Grid (radius ~28dp) -->
+        <!-- Home: H monogram -->
         <path
-            android:pathData="M54,23 L79,34 C79,57 68,73 54,81 C40,73 29,57 29,34 Z"
-            android:strokeWidth="0.75"
-            android:strokeColor="#5538BDF8"
-            android:strokeLineJoin="round" />
+            android:pathData="
+                M143 276
+                C143 252 155 239 177 226
+                L284 158
+                C302 146 320 145 338 158
+                L443 230
+                C461 242 471 254 477 268
+                C450 242 409 232 369 241
+                L325 213
+                Q315 205 306 213
+                L200 288
+                V318
+                H261
+                Q266 318 266 313
+                V297
+                C266 280 279 267 293 263
+                C306 259 313 266 313 282
+                V433
+                Q313 443 304 440
+                C282 434 264 416 264 392
+                V376
+                Q264 363 252 363
+                H200
+                V434
+                Q200 441 194 441
+                C164 441 143 418 143 390
+                Z">
 
-        <!-- House Roof / Protective Canopy (Bold Tech Blue Gradient) -->
-        <path
-            android:pathData="M32.5,51.5 L54,30.5 L75.5,51.5"
-            android:strokeWidth="5.5"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round">
-            <aapt:attr name="android:strokeColor">
-                <gradient
-                    android:startX="32"
-                    android:startY="30"
-                    android:endX="76"
-                    android:endY="52"
-                    android:type="linear">
-                    <item android:offset="0.0" android:color="#FF38BDF8" />
-                    <item android:offset="1.0" android:color="#FF1D4ED8" />
-                </gradient>
-            </aapt:attr>
-        </path>
-
-        <!-- Diagnostic Signal Chimney -->
-        <path
-            android:pathData="M68.5,41.5 V33.5 H72.5 V45"
-            android:strokeWidth="2.5"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round">
-            <aapt:attr name="android:strokeColor">
-                <gradient
-                    android:startX="68"
-                    android:startY="33"
-                    android:endX="73"
-                    android:endY="45"
-                    android:type="linear">
-                    <item android:offset="0.0" android:color="#FF38BDF8" />
-                    <item android:offset="1.0" android:color="#FF1D4ED8" />
-                </gradient>
-            </aapt:attr>
-        </path>
-
-        <!-- Center Wrench & Key Socket Head (Vibrant Blue Gradient) -->
-        <path
-            android:pathData="M54,43.5 C47.5,43.5 42,49 42,55.5 C42,59.8 44.2,63.5 47.5,65.8 L47.5,74.5 C47.5,76 48.7,77.5 50.5,77.5 L57.5,77.5 C59.3,77.5 60.5,76 60.5,74.5 L60.5,65.8 C63.8,63.5 66,59.8 66,55.5 C66,49 60.5,43.5 54,43.5 Z">
             <aapt:attr name="android:fillColor">
                 <gradient
-                    android:startX="54"
-                    android:startY="43"
-                    android:endX="54"
-                    android:endY="78"
-                    android:type="linear">
-                    <item android:offset="0.0" android:color="#FF60A5FA" />
-                    <item android:offset="1.0" android:color="#FF2563EB" />
+                    android:type="linear"
+                    android:startX="143"
+                    android:startY="215"
+                    android:endX="313"
+                    android:endY="441">
+
+                    <item
+                        android:offset="0.0"
+                        android:color="#FF08BC3D" />
+
+                    <item
+                        android:offset="1.0"
+                        android:color="#FF007B4D" />
+
                 </gradient>
             </aapt:attr>
         </path>
 
-        <!-- Precision Hexagon Center Cutout (Pure White Alabaster) -->
+        <!-- Home: rounded roof -->
         <path
-            android:pathData="M54,50.5 L58.3,53 L58.3,58 L54,60.5 L49.7,58 L49.7,53 Z"
-            android:fillColor="#FFFFFFFF" />
+            android:pathData="
+                M200 288
+                V264
+                C200 239 205 217 221 205
+                L284 158
+                C302 146 320 145 338 158
+                L443 230
+                C461 242 471 254 477 268
+                C450 242 409 232 369 241
+                L325 213
+                Q315 205 306 213
+                Z">
 
-        <!-- Warm Amber IoT Active Service Beacon Dot -->
-        <path
-            android:pathData="M73.5,31 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0">
             <aapt:attr name="android:fillColor">
                 <gradient
-                    android:startX="70"
-                    android:startY="28"
-                    android:endX="77"
-                    android:endY="34"
-                    android:type="linear">
-                    <item android:offset="0.0" android:color="#FFFBBF24" />
-                    <item android:offset="1.0" android:color="#FFEA580C" />
+                    android:type="linear"
+                    android:startX="221"
+                    android:startY="158"
+                    android:endX="443"
+                    android:endY="268">
+
+                    <item
+                        android:offset="0.0"
+                        android:color="#FF15CF38" />
+
+                    <item
+                        android:offset="1.0"
+                        android:color="#FF007345" />
+
                 </gradient>
             </aapt:attr>
         </path>
+
+        <!-- Care: C monogram -->
         <path
-            android:pathData="M73.5,31 m-1.2,0 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0"
-            android:fillColor="#FFFFFFFF" />
+            android:pathData="
+                M493 312
+                H450
+                C440 295 423 285 402 285
+                C374 285 351 309 351 337
+                C351 365 374 389 402 389
+                C423 389 440 378 450 361
+                H494
+                C483 410 446 441 402 441
+                C352 441 311 395 311 337
+                C311 280 352 236 402 236
+                C447 236 483 267 493 312
+                Z">
+
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="315"
+                    android:startY="340"
+                    android:endX="494"
+                    android:endY="441">
+
+                    <item
+                        android:offset="0.0"
+                        android:color="#FF15C83D" />
+
+                    <item
+                        android:offset="1.0"
+                        android:color="#FF007743" />
+
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Care: upper ribbon -->
+        <path
+            android:pathData="
+                M493 312
+                H450
+                C440 295 423 285 402 285
+                C374 285 351 309 351 337
+                C351 365 374 389 402 389
+                C352 390 311 366 311 337
+                C311 280 352 236 402 236
+                C447 236 483 267 493 312
+                Z">
+
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="402"
+                    android:startY="236"
+                    android:endX="402"
+                    android:endY="389">
+
+                    <item
+                        android:offset="0.0"
+                        android:color="#FF0FC13B" />
+
+                    <item
+                        android:offset="1.0"
+                        android:color="#FF008449" />
+
+                </gradient>
+            </aapt:attr>
+        </path>
+
     </group>
+
 </vector>

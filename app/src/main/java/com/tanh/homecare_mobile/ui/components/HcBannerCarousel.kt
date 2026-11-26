@@ -34,8 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
+import com.tanh.homecare_mobile.ui.theme.HcBrandPrimaryLight
+import com.tanh.homecare_mobile.ui.theme.HcBrandRail
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 
 data class HcBannerItem(
@@ -53,33 +54,33 @@ object DefaultCustomerBanners {
     val items = listOf(
         HcBannerItem(
             id = "BNR-CUS-01",
-            badge = "SIÊU THỊ PHỤ TÙNG CHÍNH HÃNG",
-            headline = "Giảm 20% Lõi Lọc Nước & Vật Tư Máy Lạnh",
-            subtext = "Giao nhanh tận nhà - Đảm bảo tương thích 100%",
-            ctaText = "Mua sắm ngay",
-            targetRoute = "customer_marketplace",
-            startColor = HcBrandAccent,
-            endColor = HcBrandPrimary
-        ),
-        HcBannerItem(
-            id = "BNR-CUS-02",
-            badge = "AI AUTO-DISPATCH",
-            headline = "Đặt Lịch Sửa Chữa 1 Chạm — Tự Động Chọn Thợ Giỏi Nhất",
-            subtext = "Phân công tự động theo kinh nghiệm & lịch trống thực tế",
+            badge = "CHĂM SÓC THIẾT BỊ TẠI NHÀ",
+            headline = "Đặt Lịch Sửa Chữa & Bảo Dưỡng Minh Bạch Giá",
+            subtext = "Báo giá rõ ràng trước khi sửa — KTV xác thực tận nhà",
             ctaText = "Đặt dịch vụ ngay",
             targetRoute = "customer_services",
             startColor = HcBrandPrimary,
-            endColor = Color(0xFF0F172A)
+            endColor = HcBrandRail
+        ),
+        HcBannerItem(
+            id = "BNR-CUS-02",
+            badge = "SỔ TAY THIẾT BỊ GIA ĐÌNH",
+            headline = "Lưu Nhật Ký Sửa Chữa & Nhắc Lịch Định Kỳ",
+            subtext = "Theo dõi máy lạnh, máy giặt, máy lọc nước dễ dàng",
+            ctaText = "Quản lý thiết bị",
+            targetRoute = "customer_devices",
+            startColor = HcBrandSecondary,
+            endColor = HcBrandRail
         ),
         HcBannerItem(
             id = "BNR-CUS-03",
-            badge = "SỔ TAY THIẾT BỊ SỐ",
-            headline = "Quản Lý Bảo Hành & Nhắc Lịch Bảo Trì Tự Động",
-            subtext = "Tăng tuổi thọ máy lạnh, máy giặt, máy lọc nước gia đình",
-            ctaText = "Thêm thiết bị",
-            targetRoute = "customer_devices",
-            startColor = HcBrandSecondary,
-            endColor = Color(0xFF134E4A)
+            badge = "PHỤ TÙNG & VẬT TƯ CHÍNH HÃNG",
+            headline = "Lõi Lọc Nước & Vật Tư Máy Lạnh Tương Thích",
+            subtext = "Giao nhanh tận nhà — Minh bạch nguồn gốc sản phẩm",
+            ctaText = "Khám phá ngay",
+            targetRoute = "customer_marketplace",
+            startColor = HcBrandPrimaryLight,
+            endColor = HcBrandSecondary
         )
     )
 }

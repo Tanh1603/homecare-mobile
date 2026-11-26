@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.technician.SparePartQuoteItem
+import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
@@ -144,8 +145,32 @@ fun TechWorkExecutionSheet(
         )
     }
 
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val hasUnsavedChanges = note.isNotBlank() ||
+        selectedPartIds.isNotEmpty() ||
+        uploadedEvidenceIds.isNotEmpty() ||
+        partOrderLineId.isNotBlank()
+
+    val attemptDismiss: () -> Unit = {
+        when {
+            isLoading -> Unit
+            hasUnsavedChanges -> showDiscardDialog = true
+            else -> onDismiss()
+        }
+    }
+
+    if (showDiscardDialog) {
+        HcDiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onDismiss()
+            }
+        )
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = attemptDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
     ) {

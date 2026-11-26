@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +60,7 @@ import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
+import com.tanh.homecare_mobile.ui.theme.HcBrandRail
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
@@ -178,9 +180,7 @@ fun TechJobDetailScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         if (uiState.isLoading && job == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = HcBrandSecondary)
-            }
+            HcDetailSkeleton(modifier = Modifier.fillMaxSize().padding(paddingValues))
         } else if (job != null) {
             val completedSteps = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
 
@@ -439,7 +439,7 @@ private fun FieldWorkflowStepperCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+        colors = CardDefaults.cardColors(containerColor = HcBrandRail),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(modifier = Modifier.padding(HcSpacing.md)) {

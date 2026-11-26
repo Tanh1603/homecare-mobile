@@ -35,6 +35,10 @@ interface BookingRepository {
         requestId: String,
         request: SelectFallbackProviderRequest
     ): Result<ServiceRequestDto> = Result.failure(NotImplementedError())
+    suspend fun linkDeviceToBooking(
+        bookingId: String,
+        deviceId: String
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
 }
 
 class DefaultBookingRepository(
@@ -190,6 +194,19 @@ class DefaultBookingRepository(
                 Result.success(dto)
             } else {
                 Result.failure(Exception("Phê duyệt chi phí phát sinh thất bại (${res.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun linkDeviceToBooking(bookingId: String, deviceId: String): Result<BookingDto> {
+        return try {
+            val res = apiService.linkDevice(bookingId, LinkDeviceRequest(deviceId))
+            if (res.isSuccessful && res.body()?.data != null) {
+                Result.success(res.body()!!.data!!)
+            } else {
+                Result.failure(Exception(res.errorBody()?.string() ?: "Không thể gắn thiết bị vào lịch đặt (${res.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)

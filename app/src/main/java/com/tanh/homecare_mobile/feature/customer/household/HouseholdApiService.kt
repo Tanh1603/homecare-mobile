@@ -85,6 +85,7 @@ interface HouseholdApiService {
     @GET("devices")
     suspend fun listDevices(
         @Query("householdId") householdId: String? = null,
+        @Query("status") status: String? = null,
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 50
     ): Response<ApiEnvelope<PageResponse<DeviceDto>>>
@@ -110,10 +111,15 @@ interface HouseholdApiService {
         @Body request: UpdateDeviceRequest
     ): Response<ApiEnvelope<DeviceDto>>
 
+    @POST("devices/{deviceId}/archive")
+    suspend fun archiveDevice(
+        @Path("deviceId") deviceId: String
+    ): Response<ApiEnvelope<DeviceDto>>
+
     @DELETE("devices/{deviceId}")
     suspend fun deleteDevice(
         @Path("deviceId") deviceId: String
-    ): Response<ApiEnvelope<Unit>>
+    ): Response<ApiEnvelope<DeviceRemovalResponse>>
 
     @GET("devices/{deviceId}/warranties")
     suspend fun getDeviceWarranties(
@@ -180,6 +186,11 @@ interface HouseholdApiService {
     suspend fun updateMaintenanceSchedule(
         @Path("scheduleId") scheduleId: String,
         @Body request: UpdateMaintenanceScheduleRequest
+    ): Response<ApiEnvelope<MaintenanceScheduleDto>>
+
+    @POST("maintenance-schedules/{scheduleId}/skip")
+    suspend fun skipMaintenanceSchedule(
+        @Path("scheduleId") scheduleId: String
     ): Response<ApiEnvelope<MaintenanceScheduleDto>>
 
     @DELETE("maintenance-schedules/{scheduleId}")

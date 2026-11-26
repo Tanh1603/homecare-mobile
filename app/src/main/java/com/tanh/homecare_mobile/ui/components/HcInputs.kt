@@ -47,15 +47,17 @@ fun HcTextField(
             shape = RoundedCornerShape(HcRadius.md),
             modifier = Modifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = HcBrandPrimary,
-                focusedLabelColor = HcBrandPrimary,
-                errorBorderColor = HcStatusDanger
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                cursorColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                errorBorderColor = MaterialTheme.colorScheme.error
             )
         )
         if (errorMessage != null) {
             Text(
                 text = errorMessage,
-                color = HcStatusDanger,
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = HcSpacing.base, top = HcSpacing.xs)
             )

@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,7 +26,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
 import androidx.compose.ui.Alignment
@@ -122,6 +125,27 @@ object AppRoutes {
     const val TECHNICIAN_NOTIFICATIONS = "technician_notifications"
 }
 
+/**
+ * Pop back stack an toàn trong Jetpack Compose Navigation:
+ * - Chặn double-tap khi màn hình hiện tại không còn ở trạng thái RESUMED.
+ * - Nếu còn previousBackStackEntry -> popBackStack() bình thường.
+ * - Nếu stack rỗng (ví dụ mở trực tiếp từ Deep Link) và có [fallbackRoute] -> điều hướng sạch về [fallbackRoute] để tránh màn hình trắng / kẹt không quay lại được.
+ */
+private fun NavHostController.safePopBackStack(fallbackRoute: String? = null) {
+    val currentState = currentBackStackEntry?.lifecycle?.currentState
+    if (currentState != null && !currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+        return
+    }
+    if (previousBackStackEntry != null) {
+        popBackStack()
+    } else if (!fallbackRoute.isNullOrBlank()) {
+        navigate(fallbackRoute) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavGraph(
@@ -195,7 +219,8 @@ fun AppNavGraph(
                 }
                 is AuthNavEvent.NavigateToLogin -> {
                     navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(AppRoutes.LOGIN) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }
@@ -246,7 +271,7 @@ fun AppNavGraph(
         composable(AppRoutes.REGISTER) {
             RegisterScreen(
                 viewModel = authViewModel,
-                onNavigateToLogin = { navController.popBackStack() }
+                onNavigateToLogin = { navController.safePopBackStack(AppRoutes.LOGIN) }
             )
         }
 
@@ -266,7 +291,8 @@ fun AppNavGraph(
                 viewModel = authViewModel,
                 onNavigateToLogin = {
                     navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(AppRoutes.LOGIN) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             )
@@ -276,13 +302,13 @@ fun AppNavGraph(
             if (BuildConfig.APP_FLAVOR == "TECHNICIAN") {
                 TechForgotPasswordScreen(
                     viewModel = authViewModel,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { navController.safePopBackStack(AppRoutes.LOGIN) }
                 )
             } else {
                 VerifyAndForgotScreen(
                     initialMode = VerifyMode.FORGOT_PASSWORD,
                     viewModel = authViewModel,
-                    onNavigateToLogin = { navController.popBackStack() }
+                    onNavigateToLogin = { navController.safePopBackStack(AppRoutes.LOGIN) }
                 )
             }
         }
@@ -326,7 +352,11 @@ fun AppNavGraph(
         // CUSTOMER SUPER-APP MAIN SCAFFOLD (5 TABS)
         // ==========================================
         composable(AppRoutes.CUSTOMER_HOME) {
-            var currentTab by remember { mutableStateOf(CustomerTab.HOME) }
+            var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
+
+            BackHandler(enabled = currentTab != CustomerTab.HOME) {
+                currentTab = CustomerTab.HOME
+            }
 
             CustomerMainScaffold(
                 currentTab = currentTab,
@@ -366,6 +396,9 @@ fun AppNavGraph(
                     CustomerTab.DEVICES -> {
                         ApplianceInventoryListScreen(
                             viewModel = householdViewModel,
+                            onManageAddressesClick = {
+                                navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK)
+                            },
                             onNavigateToAddAppliance = { householdId ->
                                 navController.navigate("${AppRoutes.CUSTOMER_ADD_APPLIANCE}/$householdId")
                             },
@@ -434,7 +467,7 @@ fun AppNavGraph(
                 productId = productId,
                 repository = CustomerDependencies.commerceRepository,
                 cartManager = cartManager,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) }
             )
         }
@@ -442,7 +475,7 @@ fun AppNavGraph(
         composable(AppRoutes.CUSTOMER_PRODUCT_SEARCH) {
             ProductSearchCatalogScreen(
                 repository = CustomerDependencies.commerceRepository,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onNavigateToProductDetail = { productId ->
                     navController.navigate("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId")
                 },
@@ -455,7 +488,7 @@ fun AppNavGraph(
         composable(AppRoutes.CUSTOMER_ADDRESS_BOOK) {
             AddressBookScreen(
                 viewModel = householdViewModel,
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) }
             )
         }
 
@@ -466,7 +499,7 @@ fun AppNavGraph(
                 viewModel = checkoutViewModel,
                 savedAddresses = hhState.addresses,
                 onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onPaymentResult = { orderId, status ->
                     navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=$status") {
                         if (status == "00") {
@@ -509,16 +542,18 @@ fun AppNavGraph(
                 },
                 onNavigateToHome = {
                     navController.navigate(AppRoutes.CUSTOMER_HOME) {
-                        popUpTo(AppRoutes.CUSTOMER_HOME) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 },
                 onNavigateToAppliances = {
                     navController.navigate(AppRoutes.CUSTOMER_HOME) {
-                        popUpTo(AppRoutes.CUSTOMER_HOME) { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 },
                 onRetryPayment = {
-                    navController.popBackStack()
+                    navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
                 }
             )
         }
@@ -534,10 +569,12 @@ fun AppNavGraph(
             AddApplianceScreen(
                 householdId = householdId,
                 viewModel = householdViewModel,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onDeviceCreated = { deviceId ->
-                    navController.popBackStack()
-                    navController.navigate("${AppRoutes.CUSTOMER_APPLIANCE_DETAIL}/$deviceId")
+                    navController.navigate("${AppRoutes.CUSTOMER_APPLIANCE_DETAIL}/$deviceId") {
+                        popUpTo("${AppRoutes.CUSTOMER_ADD_APPLIANCE}/{householdId}") { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             )
         }
@@ -550,9 +587,9 @@ fun AppNavGraph(
             ApplianceDetailScreen(
                 deviceId = deviceId,
                 viewModel = householdViewModel,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onClaimWarrantyClick = { devId, warId ->
-                    navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=srv-warranty&deviceId=$devId&warrantyId=$warId")
+                    navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?deviceId=$devId&warrantyId=$warId")
                 },
                 onBookMaintenanceClick = { devId ->
                     navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?deviceId=$devId")
@@ -570,7 +607,7 @@ fun AppNavGraph(
         composable(AppRoutes.CUSTOMER_SERVICE_CATALOG) {
             ServiceCatalogScreen(
                 viewModel = bookingViewModel,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onServiceSelected = { serviceId, providerId ->
                     navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
                 },
@@ -588,7 +625,7 @@ fun AppNavGraph(
             ProviderDetailScreen(
                 providerId = providerId,
                 repository = CustomerDependencies.bookingRepository,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onServiceSelected = { serviceId, prvId ->
                     navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=$prvId")
                 }
@@ -600,7 +637,7 @@ fun AppNavGraph(
             arguments = listOf(
                 navArgument("serviceId") {
                     type = NavType.StringType
-                    defaultValue = "srv-01"
+                    defaultValue = ""
                 },
                 navArgument("deviceId") {
                     type = NavType.StringType
@@ -619,10 +656,10 @@ fun AppNavGraph(
                 }
             )
         ) { backStackEntry ->
-            val serviceId = backStackEntry.arguments?.getString("serviceId") ?: "srv-01"
-            val deviceId = backStackEntry.arguments?.getString("deviceId")
-            val warrantyId = backStackEntry.arguments?.getString("warrantyId")
-            val preferredProviderId = backStackEntry.arguments?.getString("preferredProviderId")
+            val serviceId = backStackEntry.arguments?.getString("serviceId").orEmpty()
+            val deviceId = backStackEntry.arguments?.getString("deviceId")?.takeIf { it.isNotBlank() }
+            val warrantyId = backStackEntry.arguments?.getString("warrantyId")?.takeIf { it.isNotBlank() }
+            val preferredProviderId = backStackEntry.arguments?.getString("preferredProviderId")?.takeIf { it.isNotBlank() }
 
             val hhState by householdViewModel.uiState.collectAsState()
             LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
@@ -635,10 +672,14 @@ fun AppNavGraph(
                 viewModel = bookingViewModel,
                 savedAddresses = hhState.addresses,
                 onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onBookingCreated = { bookingId ->
-                    navController.popBackStack()
-                    navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId")
+                    navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
+                        popUpTo(
+                            "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId={serviceId}&deviceId={deviceId}&warrantyId={warrantyId}&preferredProviderId={preferredProviderId}"
+                        ) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             )
         }
@@ -651,7 +692,8 @@ fun AppNavGraph(
             BookingDetailScreen(
                 bookingId = bookingId,
                 viewModel = activityViewModel,
-                onBackClick = { navController.popBackStack() },
+                householdViewModel = householdViewModel,
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onNavigateToReview = { bId ->
                     navController.navigate("${AppRoutes.CUSTOMER_REVIEW}/$bId")
                 }
@@ -671,9 +713,9 @@ fun AppNavGraph(
                 orderId = orderId,
                 lineId = lineId,
                 commerceRepository = CustomerDependencies.commerceRepository,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onReturnSubmitted = {
-                    navController.popBackStack()
+                    navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
                 }
             )
         }
@@ -685,9 +727,9 @@ fun AppNavGraph(
             val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
             ReviewSubmitScreen(
                 bookingId = bookingId,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
                 onReviewSubmitted = {
-                    navController.popBackStack()
+                    navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
                 }
             )
         }
@@ -695,7 +737,7 @@ fun AppNavGraph(
         composable(AppRoutes.CUSTOMER_NOTIFICATIONS) {
             NotificationInboxScreen(
                 repository = notificationRepository,
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) }
             )
         }
 
@@ -805,7 +847,7 @@ fun AppNavGraph(
             TechJobDetailScreen(
                 bookingId = bookingId,
                 viewModel = techJobViewModel,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.safePopBackStack(AppRoutes.TECHNICIAN_HOME) },
                 onOpenExecutionSheet = { kind -> activeSheetKind = kind },
                 onNavigateToTimeline = { bId -> navController.navigate("${AppRoutes.TECHNICIAN_TIMELINE}/$bId") }
             )
@@ -838,14 +880,14 @@ fun AppNavGraph(
             TechJobTimelineScreen(
                 bookingId = bookingId,
                 viewModel = techJobViewModel,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.safePopBackStack(AppRoutes.TECHNICIAN_HOME) }
             )
         }
 
         composable(AppRoutes.TECHNICIAN_NOTIFICATIONS) {
             TechNotificationInboxScreen(
                 repository = notificationRepository,
-                onNavigateBack = { navController.popBackStack() },
+                onNavigateBack = { navController.safePopBackStack(AppRoutes.TECHNICIAN_HOME) },
                 onNavigateToJobDetail = { bookingId ->
                     navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")
                 }

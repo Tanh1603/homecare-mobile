@@ -9,22 +9,27 @@ class DesignTokensTest {
 
     @Test
     fun brandColorsMatchDesignSpecification() {
-        assertEquals(Color(0xFF1E40AF), HcBrandPrimary)
-        assertEquals(Color(0xFF0F766E), HcBrandSecondary)
-        assertEquals(Color(0xFFC2410C), HcBrandAccent)
+        assertEquals(Color(0xFF0F7A3A), HcBrandPrimary)
+        assertEquals(Color(0xFF007B4D), HcBrandSecondary)
+        assertEquals(Color(0xFFD97706), HcBrandAccent)
+        assertEquals(Color(0xFF0C1713), HcBrandRail)
     }
 
     @Test
     fun statusColorMappingProvidesConsistentSemanticColors() {
         val completedColor = HcStatusBadgeColors.forStatus("COMPLETED")
+        val acceptedColor = HcStatusBadgeColors.forStatus("ACCEPTED")
+        val archivedColor = HcStatusBadgeColors.forStatus("ARCHIVED")
         val requestedColor = HcStatusBadgeColors.forStatus("REQUESTED")
         val cancelledColor = HcStatusBadgeColors.forStatus("CANCELLED")
         val inProgressColor = HcStatusBadgeColors.forStatus("IN_PROGRESS")
 
         assertEquals(Color(0xFF15803D), completedColor.contentColor)
+        assertEquals("Đã nghiệm thu", acceptedColor.labelVi)
+        assertEquals("Đã lưu trữ", archivedColor.labelVi)
         assertEquals(Color(0xFFB45309), requestedColor.contentColor)
-        assertEquals(Color(0xFFB91C1C), cancelledColor.contentColor)
-        assertEquals(Color(0xFF1E40AF), inProgressColor.contentColor)
+        assertEquals(Color(0xFFDC2626), cancelledColor.contentColor)
+        assertEquals(Color(0xFF0F766E), inProgressColor.contentColor)
     }
 
     @Test
@@ -56,10 +61,10 @@ class DesignTokensTest {
         val banners = com.tanh.homecare_mobile.ui.components.DefaultCustomerBanners.items
         assertEquals(3, banners.size)
         assertEquals("BNR-CUS-01", banners[0].id)
-        assertEquals("SIÊU THỊ PHỤ TÙNG CHÍNH HÃNG", banners[0].badge)
+        assertEquals("CHĂM SÓC THIẾT BỊ TẠI NHÀ", banners[0].badge)
         assertEquals("BNR-CUS-02", banners[1].id)
-        assertEquals("AI AUTO-DISPATCH", banners[1].badge)
+        assertEquals("SỔ TAY THIẾT BỊ GIA ĐÌNH", banners[1].badge)
         assertEquals("BNR-CUS-03", banners[2].id)
-        assertEquals("SỔ TAY THIẾT BỊ SỐ", banners[2].badge)
+        assertEquals("PHỤ TÙNG & VẬT TƯ CHÍNH HÃNG", banners[2].badge)
     }
 }

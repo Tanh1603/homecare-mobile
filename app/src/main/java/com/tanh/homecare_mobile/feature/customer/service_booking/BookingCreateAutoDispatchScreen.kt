@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
+import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,6 +81,16 @@ fun BookingCreateAutoDispatchScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val createState by viewModel.createState.collectAsState()
+    val catalogState by viewModel.catalogState.collectAsState()
+
+    val hasValidInitialService = remember(serviceId) { BookingViewModel.isValidUuid(serviceId) }
+    var selectedServiceId by remember(serviceId, catalogState.services) {
+        mutableStateOf(
+            if (hasValidInitialService) serviceId
+            else catalogState.services.firstOrNull()?.id ?: ""
+        )
+    }
+    val selectedService = catalogState.services.firstOrNull { it.id == selectedServiceId }
 
     var selectedAddressId by remember(savedAddresses, initialAddress) {
         mutableStateOf(
@@ -241,23 +252,23 @@ fun BookingCreateAutoDispatchScreen(
                 else -> {
                     Card(
                         shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Handyman, contentDescription = null, tint = Color(0xFF1565C0), modifier = Modifier.size(28.dp))
+                            Icon(Icons.Default.Handyman, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "AI AUTO-DISPATCH THỢ NHANH NHẤT",
+                                    text = "ĐẶT LỊCH DỊCH VỤ NHANH",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
-                                    color = Color(0xFF0D47A1)
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = "Thuật toán tự động tìm và gán thợ có tay nghề cao và ở gần địa chỉ của bạn nhất.",
+                                    text = "Hệ thống kết nối đơn vị dịch vụ có kỹ thuật viên phù hợp theo khu vực địa chỉ của bạn.",
                                     fontSize = 12.sp,
-                                    color = Color(0xFF1565C0)
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -265,7 +276,7 @@ fun BookingCreateAutoDispatchScreen(
                 }
             }
 
-            // Nhập Địa chỉ
+            // Chọn địa chỉ chuẩn từ Sổ địa chỉ (Tỉnh/TP -> Phường/Xã + địa chỉ chi tiết)
             Text("Địa chỉ thực hiện dịch vụ", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (savedAddresses.isNotEmpty()) {
                 SavedAddressSelector(
@@ -274,17 +285,37 @@ fun BookingCreateAutoDispatchScreen(
                     onSelectAddress = { addr -> selectedAddressId = addr?.id },
                     onManageAddressesClick = onManageAddressesClick
                 )
-            }
-            if (selectedAddressId == null) {
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    label = { Text("Địa chỉ cụ thể *") },
-                    placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
-                    leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                )
+            } else {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Bạn chưa có địa chỉ chuẩn trong Sổ địa chỉ",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = "Vui lòng thêm địa chỉ theo chuẩn Tỉnh/TP → Phường/Xã để xác định chính xác vùng phục vụ.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = onManageAddressesClick,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Thêm địa chỉ trong Sổ địa chỉ")
+                        }
+                    }
+                }
             }
 
             // Khung giờ mong muốn
@@ -307,6 +338,25 @@ fun BookingCreateAutoDispatchScreen(
             }
 
             // Mô tả sự cố
+            if (!hasValidInitialService) {
+                HcSearchableDropdownField(
+                    label = "Dịch vụ cần đặt *",
+                    selectedText = selectedService?.name ?: "",
+                    placeholder = "Chọn dịch vụ từ danh mục",
+                    sheetTitle = "Chọn dịch vụ",
+                    searchPlaceholder = "Tìm dịch vụ sửa chữa, bảo dưỡng...",
+                    items = catalogState.services,
+                    itemKey = { it.id },
+                    itemLabel = { it.name },
+                    itemSubtitle = { "${it.categoryVi} • ${it.formattedPrice}" },
+                    selectedKey = selectedServiceId.takeIf { it.isNotBlank() },
+                    isLoading = catalogState.isLoading,
+                    errorMessage = catalogState.errorMessage,
+                    onRetry = { viewModel.loadServices() },
+                    onSelect = { picked -> selectedServiceId = picked.id }
+                )
+            }
+
             Text("Mô tả hiện tượng / Yêu cầu chi tiết", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             OutlinedTextField(
                 value = notes,
@@ -339,36 +389,47 @@ fun BookingCreateAutoDispatchScreen(
 
             Button(
                 onClick = {
-                    if (address.isBlank()) {
+                    val selectedSaved = savedAddresses.firstOrNull { it.id == selectedAddressId }
+                    if (selectedAddressId.isNullOrBlank()) {
                         scope.launch {
-                            snackbarHostState.showSnackbar("Vui lòng nhập địa chỉ cụ thể")
+                            snackbarHostState.showSnackbar("Vui lòng chọn hoặc thêm địa chỉ chuẩn từ Sổ địa chỉ")
                         }
                         return@Button
                     }
+                    val resolvedServiceId = selectedServiceId.trim()
+                    if (!BookingViewModel.isValidUuid(resolvedServiceId)) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Vui lòng chọn dịch vụ cần đặt trước khi xác nhận")
+                        }
+                        return@Button
+                    }
+                    val resolvedDeviceId = deviceId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) }
+                    val resolvedProviderId = preferredProviderId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) }
+                    val resolvedAddressText = selectedSaved?.formattedAddress ?: address.trim()
 
-                    if (isWarrantyClaim) {
+                    if (isWarrantyClaim && resolvedDeviceId != null) {
                         viewModel.createWarrantyClaimBooking(
-                            serviceId = serviceId,
-                            deviceId = deviceId ?: "dev-default",
-                            warrantyId = warrantyId!!,
-                            address = address.trim(),
+                            serviceId = resolvedServiceId,
+                            deviceId = resolvedDeviceId,
+                            warrantyId = warrantyId!!.trim(),
+                            address = resolvedAddressText,
                             notes = notes.trim().ifEmpty { null },
                             serviceAddressId = selectedAddressId
                         )
-                    } else if (hasPreferredProvider) {
+                    } else if (hasPreferredProvider && resolvedProviderId != null) {
                         viewModel.createPreferredProviderBooking(
-                            serviceId = serviceId,
-                            providerId = preferredProviderId!!,
-                            deviceId = deviceId,
-                            address = address.trim(),
+                            serviceId = resolvedServiceId,
+                            providerId = resolvedProviderId,
+                            deviceId = resolvedDeviceId,
+                            address = resolvedAddressText,
                             notes = notes.trim().ifEmpty { null },
                             serviceAddressId = selectedAddressId
                         )
                     } else {
                         viewModel.createStandardMarketplaceBooking(
-                            serviceId = serviceId,
-                            deviceId = deviceId,
-                            address = address.trim(),
+                            serviceId = resolvedServiceId,
+                            deviceId = resolvedDeviceId,
+                            address = resolvedAddressText,
                             notes = notes.trim().ifEmpty { null },
                             serviceAddressId = selectedAddressId
                         )
@@ -377,7 +438,7 @@ fun BookingCreateAutoDispatchScreen(
                 enabled = createState !is BookingCreateUiState.Submitting,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isWarrantyClaim) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary
+                    containerColor = MaterialTheme.colorScheme.primary
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -389,7 +450,7 @@ fun BookingCreateAutoDispatchScreen(
                     Icon(Icons.Default.CheckCircle, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (isWarrantyClaim) "Xác nhận yêu cầu bảo hành 0 ₫" else "Xác nhận & Tìm kỹ thuật viên AI",
+                        if (isWarrantyClaim) "Xác nhận yêu cầu bảo hành 0 ₫" else "Xác nhận đặt lịch dịch vụ",
                         fontWeight = FontWeight.Bold
                     )
                 }

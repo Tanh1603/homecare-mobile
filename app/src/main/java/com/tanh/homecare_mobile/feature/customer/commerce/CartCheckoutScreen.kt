@@ -361,17 +361,35 @@ fun CartCheckoutScreen(
                             onManageAddressesClick = onManageAddressesClick
                         )
                         Spacer(Modifier.height(10.dp))
-                    }
-
-                    if (selectedAddressId == null) {
-                        OutlinedTextField(
-                            value = shippingAddress,
-                            onValueChange = { shippingAddress = it },
-                            label = { Text("Địa chỉ nhận hàng *") },
-                            placeholder = { Text("Số nhà, tên đường, phường/xã, quận/huyện...") },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp)
-                        )
+                    } else {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Chưa có địa chỉ nhận hàng chuẩn",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp
+                                )
+                                Text(
+                                    text = "Thêm địa chỉ theo chuẩn Tỉnh/TP → Phường/Xã trong Sổ địa chỉ để đặt hàng.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = onManageAddressesClick,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Mở Sổ địa chỉ")
+                                }
+                            }
+                        }
                     }
 
                     Spacer(Modifier.height(12.dp))

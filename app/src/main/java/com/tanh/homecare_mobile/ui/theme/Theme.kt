@@ -14,28 +14,37 @@ import androidx.core.view.WindowCompat
 private val DarkColorScheme = darkColorScheme(
     primary = HcBrandPrimaryLight,
     onPrimary = Color.White,
-    primaryContainer = HcBrandPrimary,
-    onPrimaryContainer = Color.White,
+    primaryContainer = HcBrandPrimaryContainerDark,
+    onPrimaryContainer = HcBrandPrimaryOnDarkContainer,
     secondary = HcBrandSecondaryLight,
-    onSecondary = Color.White,
+    onSecondary = HcDarkCanvas,
+    secondaryContainer = HcBrandSecondaryContainerDark,
+    onSecondaryContainer = HcDarkTextPrimary,
     tertiary = HcBrandAccentLight,
-    onTertiary = Color.White,
+    onTertiary = HcDarkCanvas,
     background = HcDarkCanvas,
     onBackground = HcDarkTextPrimary,
     surface = HcDarkSurface,
     onSurface = HcDarkTextPrimary,
     surfaceVariant = HcDarkSurfaceVariant,
     onSurfaceVariant = HcDarkTextSecondary,
-    outline = HcDarkBorder
+    error = Color(0xFFEF4444),
+    onError = Color.White,
+    errorContainer = Color(0xFF450A0A),
+    onErrorContainer = Color(0xFFFCA5A5),
+    outline = HcDarkBorder,
+    outlineVariant = HcDarkSurfaceVariant
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = HcBrandPrimary,
     onPrimary = Color.White,
-    primaryContainer = HcStatusInfoContainer,
+    primaryContainer = HcBrandPrimaryContainer,
     onPrimaryContainer = HcBrandPrimary,
     secondary = HcBrandSecondary,
     onSecondary = Color.White,
+    secondaryContainer = HcBrandSecondaryContainer,
+    onSecondaryContainer = HcLightTextPrimary,
     tertiary = HcBrandAccent,
     onTertiary = Color.White,
     background = HcLightCanvas,
@@ -44,7 +53,12 @@ private val LightColorScheme = lightColorScheme(
     onSurface = HcLightTextPrimary,
     surfaceVariant = HcLightSurfaceVariant,
     onSurfaceVariant = HcLightTextSecondary,
-    outline = HcLightBorder
+    error = HcStatusDanger,
+    onError = Color.White,
+    errorContainer = HcStatusDangerContainer,
+    onErrorContainer = HcStatusDanger,
+    outline = HcLightBorder,
+    outlineVariant = HcLightBorderSubtle
 )
 
 @Composable

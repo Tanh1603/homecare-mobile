@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +61,8 @@ import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
+import com.tanh.homecare_mobile.ui.theme.HcBrandRail
+import com.tanh.homecare_mobile.ui.theme.HcDarkSurfaceVariant
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -75,9 +78,7 @@ fun TechJobDashboardScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     if (uiState.isLoading) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = HcBrandSecondary)
-        }
+        HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
     } else {
         LazyColumn(
             modifier = Modifier
@@ -201,7 +202,7 @@ private fun ShiftCommandHeroCard(
     onRefresh: () -> Unit
 ) {
     val gradient = Brush.linearGradient(
-        colors = listOf(Color(0xFF0F172A), Color(0xFF1E293B))
+        colors = listOf(HcBrandRail, HcDarkSurfaceVariant)
     )
     Card(
         modifier = Modifier.fillMaxWidth(),
