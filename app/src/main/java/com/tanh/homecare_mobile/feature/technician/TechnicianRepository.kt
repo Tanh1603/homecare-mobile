@@ -16,8 +16,9 @@ class TechnicianRepository(
         return try {
             val response = apiService.listAssignedBookings(status = null, page = 1, size = 50)
             if (response.isSuccessful) {
+                val activeStatuses = setOf("ASSIGNED", "IN_PROGRESS", "WAITING_FOR_PARTS", "REVISION_REQUESTED")
                 val remoteItems = response.body()?.data?.items.orEmpty()
-                    .filter { it.status == "ASSIGNED" || it.status == "IN_PROGRESS" }
+                    .filter { it.status in activeStatuses }
                 Result.success(remoteItems)
             } else {
                 Result.failure(Exception("Lỗi tải danh sách công việc: ${response.code()}"))
@@ -29,10 +30,17 @@ class TechnicianRepository(
 
     suspend fun getCompletedJobs(): Result<List<BookingDto>> {
         return try {
-            val response = apiService.listAssignedBookings(status = "COMPLETED", page = 1, size = 50)
+            val response = apiService.listAssignedBookings(status = null, page = 1, size = 50)
             if (response.isSuccessful) {
+                val completedStatuses = setOf(
+                    "COMPLETED",
+                    "COMPLETED_PENDING_ACCEPTANCE",
+                    "ACCEPTED",
+                    "CUSTOMER_NO_SHOW",
+                    "CLOSED_UNRESOLVED"
+                )
                 val remoteItems = response.body()?.data?.items.orEmpty()
-                    .filter { it.status == "COMPLETED" }
+                    .filter { it.status in completedStatuses }
                 Result.success(remoteItems)
             } else {
                 Result.failure(Exception("Lỗi tải lịch sử công việc: ${response.code()}"))
@@ -98,6 +106,89 @@ class TechnicianRepository(
         }
     }
 
+    suspend fun submitCompletionForAcceptance(
+        bookingId: String,
+        workSummary: String,
+        evidenceIds: List<String>
+    ): Result<BookingDto> {
+        return try {
+            val response = apiService.submitCompletion(
+                bookingId = bookingId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = TechSubmitCompletionRequest(
+                    workSummary = workSummary.trim(),
+                    evidenceIds = evidenceIds
+                )
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Gửi nghiệm thu thất bại (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markWaitingForParts(
+        bookingId: String,
+        reason: String
+    ): Result<BookingDto> {
+        return try {
+            val response = apiService.markWaitingForParts(
+                bookingId = bookingId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = TechWaitingForPartsRequest(reason = reason.trim())
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Chuyển chờ linh kiện thất bại (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reportCustomerNoShow(
+        bookingId: String,
+        evidenceId: String,
+        callLogNote: String
+    ): Result<BookingDto> {
+        return try {
+            val response = apiService.reportCustomerNoShow(
+                bookingId = bookingId,
+                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                request = TechCustomerNoShowRequest(
+                    evidenceId = evidenceId,
+                    callLogNote = callLogNote.trim()
+                )
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    "/api/v1/bookings/$bookingId",
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Báo khách vắng mặt thất bại (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun uploadWorkEvidence(
         bookingId: String,
         fileName: String,
@@ -138,60 +229,74 @@ class TechnicianRepository(
         return getJobDetail(bookingId).map { it.history }
     }
 
-    suspend fun getSchedules(technicianId: String, page: Int = 1, size: Int = 50): Result<List<ScheduleWindowDto>> {
+    suspend fun getMyCalendar(from: String, to: String): Result<TechnicianCalendarDto> {
         return try {
-            val response = apiService.listSchedules(technicianId, page = page, size = size)
+            val response = apiService.getMyCalendar(from = from, to = to)
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception("Lỗi tải lịch làm việc (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getMyScheduleRequests(status: String? = null): Result<List<ScheduleChangeRequestDto>> {
+        return try {
+            val response = apiService.listMyScheduleRequests(status)
             if (response.isSuccessful) {
-                Result.success(response.body()?.data?.items ?: emptyList())
+                Result.success(response.body()?.data ?: emptyList())
             } else {
-                Result.failure(Exception("Lỗi tải lịch làm việc: ${response.code()}"))
+                Result.failure(Exception("Không thể tải danh sách yêu cầu (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun createScheduleWindow(
-        technicianId: String,
-        startsAt: String,
-        endsAt: String
-    ): Result<ScheduleWindowDto> {
+    suspend fun submitScheduleRequest(request: CreateScheduleChangeRequestDto): Result<ScheduleChangeRequestDto> {
         return try {
-            val response = apiService.createScheduleWindow(
-                technicianId = technicianId,
-                request = CreateScheduleWindowRequest(startsAt = startsAt, endsAt = endsAt)
-            )
-            if (response.isSuccessful && response.body()?.data != null) {
-                Result.success(response.body()!!.data!!)
+            val response = apiService.submitMyScheduleRequest(request)
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
             } else {
-                val errorMsg = when (response.code()) {
-                    409 -> "Xung đột lịch: Khung giờ bị trùng lặp với ca đã đăng ký."
-                    else -> "Lỗi tạo khung giờ làm việc (${response.code()})"
+                val msg = when (response.code()) {
+                    409 -> "Bạn đã có yêu cầu đang chờ duyệt trùng khoảng ngày này."
+                    400 -> "Thông tin yêu cầu chưa hợp lệ (kiểm tra ngày và khung giờ)."
+                    else -> "Không thể gửi yêu cầu (${response.code()})"
                 }
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(msg))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun updateScheduleWindow(
-        technicianId: String,
-        windowId: String,
-        ifMatch: String?,
-        window: ScheduleWindowDto
-    ): Result<ScheduleWindowDto> {
+    suspend fun cancelScheduleRequest(requestId: String): Result<ScheduleChangeRequestDto> {
         return try {
-            val response = apiService.updateScheduleWindow(technicianId, windowId, ifMatch, window)
-            if (response.isSuccessful && response.body()?.data != null) {
-                Result.success(response.body()!!.data!!)
+            val response = apiService.cancelMyScheduleRequest(requestId)
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
             } else {
-                val errorMsg = when (response.code()) {
-                    409 -> "Xung đột lịch: Khung giờ đã được phân công hoặc bị trùng lặp."
-                    412 -> "Phiên bản lịch đã thay đổi. Vui lòng tải lại trang."
-                    else -> "Lỗi cập nhật lịch làm việc (${response.code()})"
-                }
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception("Không thể hủy yêu cầu (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMyOnlineStatus(online: Boolean): Result<TechnicianProfileDto> {
+        return try {
+            val response = apiService.updateMyOnlineStatus(UpdateOnlineStatusRequest(online = online))
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception("Không thể cập nhật trạng thái trực tuyến (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -201,12 +306,16 @@ class TechnicianRepository(
     suspend fun getTechnicianProfile(technicianId: String = "me"): Result<TechnicianProfileDto> {
         return try {
             if (technicianId == "me" || technicianId == "tech-me") {
+                val meResponse = apiService.getMyProfile()
+                val meData = meResponse.body()?.data
+                if (meResponse.isSuccessful && meData != null) {
+                    return Result.success(meData)
+                }
                 val listResponse = apiService.listTechnicians(size = 100)
                 if (listResponse.isSuccessful) {
                     val items = listResponse.body()?.data?.items.orEmpty()
                     val currentUserId = runCatching { HomeCareSupabaseClient.auth.currentUserOrNull()?.id }.getOrNull()
                     val matched = items.firstOrNull { !currentUserId.isNullOrBlank() && it.profileId == currentUserId }
-                        ?: items.firstOrNull()
                     if (matched != null) {
                         return Result.success(matched)
                     }

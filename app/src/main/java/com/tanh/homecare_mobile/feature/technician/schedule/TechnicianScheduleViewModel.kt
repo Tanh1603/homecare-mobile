@@ -2,47 +2,191 @@ package com.tanh.homecare_mobile.feature.technician.schedule
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.tanh.homecare_mobile.feature.technician.ScheduleWindowDto
+import com.tanh.homecare_mobile.feature.technician.CalendarDayDto
+import com.tanh.homecare_mobile.feature.technician.CreateScheduleChangeRequestDto
+import com.tanh.homecare_mobile.feature.technician.ScheduleChangeRequestDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
-import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+internal object ScheduleDateHelper {
+    private val vnZone: TimeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+
+    fun todayIso(): String = formatIso(newCalendar())
+
+    fun mondayOfWeek(isoDate: String): String {
+        val cal = parseIso(isoDate)
+        val dow = cal.get(Calendar.DAY_OF_WEEK) // Sun=1, Mon=2..Sat=7
+        val diffFromMonday = if (dow == Calendar.SUNDAY) -6 else Calendar.MONDAY - dow
+        cal.add(Calendar.DAY_OF_MONTH, diffFromMonday)
+        return formatIso(cal)
+    }
+
+    fun addDays(isoDate: String, days: Int): String {
+        val cal = parseIso(isoDate)
+        cal.add(Calendar.DAY_OF_MONTH, days)
+        return formatIso(cal)
+    }
+
+    fun weekDates(mondayIso: String): List<String> = (0..6).map { addDays(mondayIso, it) }
+
+    fun dayNumber(isoDate: String): String {
+        val cal = parseIso(isoDate)
+        return cal.get(Calendar.DAY_OF_MONTH).toString()
+    }
+
+    fun shortDowLabel(isoDate: String): String {
+        return when (parseIso(isoDate).get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> "T2"
+            Calendar.TUESDAY -> "T3"
+            Calendar.WEDNESDAY -> "T4"
+            Calendar.THURSDAY -> "T5"
+            Calendar.FRIDAY -> "T6"
+            Calendar.SATURDAY -> "T7"
+            Calendar.SUNDAY -> "CN"
+            else -> ""
+        }
+    }
+
+    fun fullVietnameseDate(isoDate: String): String {
+        val cal = parseIso(isoDate)
+        val dowLabel = when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> "Thứ 2"
+            Calendar.TUESDAY -> "Thứ 3"
+            Calendar.WEDNESDAY -> "Thứ 4"
+            Calendar.THURSDAY -> "Thứ 5"
+            Calendar.FRIDAY -> "Thứ 6"
+            Calendar.SATURDAY -> "Thứ 7"
+            Calendar.SUNDAY -> "Chủ nhật"
+            else -> ""
+        }
+        val d = cal.get(Calendar.DAY_OF_MONTH)
+        val m = cal.get(Calendar.MONTH) + 1
+        val y = cal.get(Calendar.YEAR)
+        return String.format(Locale.US, "%s, %02d/%02d/%04d", dowLabel, d, m, y)
+    }
+
+    fun formatWeekRangeHeader(mondayIso: String): String {
+        val start = parseIso(mondayIso)
+        val end = parseIso(addDays(mondayIso, 6))
+        return String.format(
+            Locale.US,
+            "%02d/%02d – %02d/%02d",
+            start.get(Calendar.DAY_OF_MONTH),
+            start.get(Calendar.MONTH) + 1,
+            end.get(Calendar.DAY_OF_MONTH),
+            end.get(Calendar.MONTH) + 1
+        )
+    }
+
+    private fun newCalendar(): Calendar = Calendar.getInstance(vnZone, Locale.US)
+
+    private fun formatIso(cal: Calendar): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = vnZone }
+        return fmt.format(cal.time)
+    }
+
+    private fun parseIso(iso: String): Calendar {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = vnZone }
+        val cal = newCalendar()
+        val parsed = runCatching { fmt.parse(iso) }.getOrNull()
+        if (parsed != null) {
+            cal.time = parsed
+        }
+        return cal
+    }
+}
 
 data class TechScheduleUiState(
     val isLoading: Boolean = false,
-    val technicianId: String = "me",
-    val schedules: List<ScheduleWindowDto> = emptyList(),
-    val selectedDay: String = "T2",
+    val isSubmittingRequest: Boolean = false,
+    val selectedDate: String = ScheduleDateHelper.todayIso(),
+    val weekStartDate: String = ScheduleDateHelper.mondayOfWeek(ScheduleDateHelper.todayIso()),
+    val daysByDate: Map<String, CalendarDayDto> = emptyMap(),
+    val scheduleRequests: List<ScheduleChangeRequestDto> = emptyList(),
+    val timezone: String = "Asia/Ho_Chi_Minh",
     val errorMessage: String? = null,
     val successMessage: String? = null
-)
+) {
+    val weekDates: List<String>
+        get() = ScheduleDateHelper.weekDates(weekStartDate)
+
+    val selectedDayData: CalendarDayDto?
+        get() = daysByDate[selectedDate]
+}
 
 class TechnicianScheduleViewModel(
-    private val repository: TechnicianRepository
+    private val repository: TechnicianRepository,
+    initialTodayIso: String = ScheduleDateHelper.todayIso()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(TechScheduleUiState())
+    private val _uiState = MutableStateFlow(
+        TechScheduleUiState(
+            selectedDate = initialTodayIso,
+            weekStartDate = ScheduleDateHelper.mondayOfWeek(initialTodayIso)
+        )
+    )
     val uiState: StateFlow<TechScheduleUiState> = _uiState.asStateFlow()
 
-    init {
-        loadSchedules("me")
+    fun selectDate(isoDate: String) {
+        val targetMonday = ScheduleDateHelper.mondayOfWeek(isoDate)
+        val weekChanged = targetMonday != _uiState.value.weekStartDate
+        _uiState.value = _uiState.value.copy(
+            selectedDate = isoDate,
+            weekStartDate = targetMonday
+        )
+        if (weekChanged) {
+            loadCurrentWeek()
+        }
     }
 
-    fun selectDay(day: String) {
-        _uiState.value = _uiState.value.copy(selectedDay = day)
+    fun previousWeek() {
+        val prevMonday = ScheduleDateHelper.addDays(_uiState.value.weekStartDate, -7)
+        val nextSelected = ScheduleDateHelper.addDays(_uiState.value.selectedDate, -7)
+        _uiState.value = _uiState.value.copy(
+            weekStartDate = prevMonday,
+            selectedDate = nextSelected
+        )
+        loadCurrentWeek()
     }
 
-    fun loadSchedules(technicianId: String = _uiState.value.technicianId) {
+    fun nextWeek() {
+        val nextMonday = ScheduleDateHelper.addDays(_uiState.value.weekStartDate, 7)
+        val nextSelected = ScheduleDateHelper.addDays(_uiState.value.selectedDate, 7)
+        _uiState.value = _uiState.value.copy(
+            weekStartDate = nextMonday,
+            selectedDate = nextSelected
+        )
+        loadCurrentWeek()
+    }
+
+    fun jumpToToday() {
+        val today = ScheduleDateHelper.todayIso()
+        val monday = ScheduleDateHelper.mondayOfWeek(today)
+        _uiState.value = _uiState.value.copy(
+            selectedDate = today,
+            weekStartDate = monday
+        )
+        loadCurrentWeek()
+    }
+
+    fun loadCurrentWeek() {
+        val from = _uiState.value.weekStartDate
+        val to = ScheduleDateHelper.addDays(from, 6)
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.getSchedules(technicianId)
-            result.onSuccess { list ->
+            val result = repository.getMyCalendar(from = from, to = to)
+            result.onSuccess { cal ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    technicianId = technicianId,
-                    schedules = list
+                    daysByDate = cal.days.associateBy { it.date },
+                    timezone = cal.timezone
                 )
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
@@ -53,60 +197,69 @@ class TechnicianScheduleViewModel(
         }
     }
 
-    fun addOrUpdateSchedule(
-        window: ScheduleWindowDto,
-        onSuccess: () -> Unit = {}
-    ) {
-        if (window.startsAt >= window.endsAt) {
-            _uiState.value = _uiState.value.copy(errorMessage = "Giờ bắt đầu phải trước giờ kết thúc.")
-            return
-        }
-
-        val currentList = _uiState.value.schedules.toMutableList()
-        val existingIndex = window.id?.let { id -> currentList.indexOfFirst { it.id == id } } ?: -1
-        if (existingIndex >= 0) {
-            currentList[existingIndex] = window
-        } else {
-            currentList.add(window)
-        }
-
-        if (TechnicianWorkflowValidator.hasScheduleOverlap(currentList)) {
-            _uiState.value = _uiState.value.copy(errorMessage = "Khung giờ này bị trùng lặp với khung giờ khác đã đăng ký.")
-            return
-        }
-
+    fun loadMyRequests() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = if (window.id == null) {
-                repository.createScheduleWindow(
-                    technicianId = _uiState.value.technicianId,
-                    startsAt = window.startsAt,
-                    endsAt = window.endsAt
-                )
-            } else {
-                repository.updateScheduleWindow(
-                    technicianId = _uiState.value.technicianId,
-                    windowId = window.id,
-                    ifMatch = "\"v${window.version}\"",
-                    window = window
-                )
+            repository.getMyScheduleRequests().onSuccess { list ->
+                _uiState.value = _uiState.value.copy(scheduleRequests = list)
             }
-            result.onSuccess { saved ->
-                val syncedList = _uiState.value.schedules.toMutableList()
-                val idx = syncedList.indexOfFirst { it.id == saved.id }
-                if (idx >= 0) syncedList[idx] = saved else syncedList.add(saved)
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    schedules = syncedList,
-                    successMessage = "Đã lưu khung giờ làm việc thành công."
+        }
+    }
+
+    fun submitScheduleRequest(
+        requestType: String,
+        fromDate: String,
+        toDate: String?,
+        startTime: String?,
+        endTime: String?,
+        reason: String,
+        onSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSubmittingRequest = true, errorMessage = null)
+            val result = repository.submitScheduleRequest(
+                CreateScheduleChangeRequestDto(
+                    requestType = requestType,
+                    fromDate = fromDate,
+                    toDate = toDate?.takeIf { it.isNotBlank() } ?: fromDate,
+                    requestedStartTime = startTime?.takeIf { it.isNotBlank() },
+                    requestedEndTime = endTime?.takeIf { it.isNotBlank() },
+                    reason = reason.trim().takeIf { it.isNotBlank() }
                 )
-                onSuccess()
+            )
+            result.onSuccess { created ->
+                val updated = listOf(created) + _uiState.value.scheduleRequests.filterNot { it.id == created.id }
+                _uiState.value = _uiState.value.copy(
+                    isSubmittingRequest = false,
+                    scheduleRequests = updated,
+                    successMessage = "Đã gửi yêu cầu điều chỉnh lịch tới quản lý tổ chức."
+                )
+                onSubmitted()
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    errorMessage = err.message ?: "Không thể lưu khung giờ làm việc."
+                    isSubmittingRequest = false,
+                    errorMessage = err.message ?: "Không thể gửi yêu cầu điều chỉnh lịch."
                 )
             }
+        }
+    }
+
+    fun cancelScheduleRequest(requestId: String) {
+        viewModelScope.launch {
+            repository.cancelScheduleRequest(requestId)
+                .onSuccess { cancelled ->
+                    val updated = _uiState.value.scheduleRequests.map {
+                        if (it.id == cancelled.id) cancelled else it
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        scheduleRequests = updated,
+                        successMessage = "Đã hủy yêu cầu đang chờ duyệt."
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        errorMessage = err.message ?: "Không thể hủy yêu cầu."
+                    )
+                }
         }
     }
 

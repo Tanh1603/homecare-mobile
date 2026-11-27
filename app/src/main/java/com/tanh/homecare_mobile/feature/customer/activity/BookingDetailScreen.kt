@@ -94,6 +94,10 @@ fun BookingDetailScreen(
     var showLinkDeviceSheet by remember { mutableStateOf(false) }
     var showNoShowSheet by remember { mutableStateOf(false) }
     var noShowReason by remember { mutableStateOf("") }
+    var showRevisionSheet by remember { mutableStateOf(false) }
+    var revisionReason by remember { mutableStateOf("") }
+    var showDisputeSheet by remember { mutableStateOf(false) }
+    var disputeDescription by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -142,6 +146,60 @@ fun BookingDetailScreen(
                 label = { Text("Ghi chú (tùy chọn)") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2
+            )
+        }
+    }
+
+    if (showRevisionSheet && booking != null) {
+        HcFormBottomSheet(
+            title = "Yêu cầu chỉnh sửa lại",
+            subtitle = "Tối đa 2 lần yêu cầu chỉnh sửa; đồng hồ tự nghiệm thu 7 ngày sẽ tạm dừng (D-11.3).",
+            hasUnsavedChanges = revisionReason.isNotBlank(),
+            confirmEnabled = revisionReason.isNotBlank(),
+            confirmLabel = "Gửi yêu cầu sửa lại",
+            onDismiss = {
+                showRevisionSheet = false
+                revisionReason = ""
+            },
+            onConfirm = {
+                viewModel.requestRevision(booking.id, revisionReason.trim())
+                showRevisionSheet = false
+                revisionReason = ""
+            }
+        ) {
+            OutlinedTextField(
+                value = revisionReason,
+                onValueChange = { revisionReason = it },
+                label = { Text("Mô tả lỗi cần khắc phục *") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
+            )
+        }
+    }
+
+    if (showDisputeSheet && booking != null) {
+        HcFormBottomSheet(
+            title = "Mở tranh chấp dịch vụ",
+            subtitle = "Toàn bộ bằng chứng sẽ được bảo toàn để Admin HomeCare đối chiếu và hỗ trợ xử lý (D-07, D-11.4).",
+            hasUnsavedChanges = disputeDescription.isNotBlank(),
+            confirmEnabled = disputeDescription.isNotBlank(),
+            confirmLabel = "Gửi tranh chấp",
+            onDismiss = {
+                showDisputeSheet = false
+                disputeDescription = ""
+            },
+            onConfirm = {
+                viewModel.openDispute(booking.id, "QUALITY_ISSUE", disputeDescription.trim())
+                showDisputeSheet = false
+                disputeDescription = ""
+            }
+        ) {
+            OutlinedTextField(
+                value = disputeDescription,
+                onValueChange = { disputeDescription = it },
+                label = { Text("Nội dung tranh chấp *") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
             )
         }
     }
@@ -204,7 +262,7 @@ fun BookingDetailScreen(
     }
 
     LaunchedEffect(bookingId, booking?.status) {
-        if (booking?.status == "COMPLETED") {
+        if (booking?.status == "ACCEPTED" || booking?.status == "COMPLETED") {
             reviewRepo.getServiceReviewByBooking(bookingId).onSuccess { found ->
                 existingReview = found?.takeIf { it.status != "DELETED" }
             }
@@ -456,6 +514,60 @@ fun BookingDetailScreen(
                     }
                 }
 
+                // Nghiệm thu / Chỉnh sửa / Tranh chấp (Feature 4: D-11, D-27)
+                if (booking.status == "COMPLETED_PENDING_ACCEPTANCE") {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Chờ bạn xác nhận nghiệm thu (7 ngày)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Button(
+                                    onClick = { viewModel.acceptBooking(booking.id) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Xác nhận nghiệm thu (ACCEPTED)")
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { showRevisionSheet = true },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Yêu cầu sửa lại") }
+                                    OutlinedButton(
+                                        onClick = { showDisputeSheet = true },
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Mở tranh chấp") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (booking.status == "ACCEPTED") {
+                    item {
+                        OutlinedButton(
+                            onClick = { showDisputeSheet = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text("Mở tranh chấp sau nghiệm thu (trong 30 ngày)", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
                 // Gắn bù thiết bị cho booking đã nghiệm thu (BR-CARE-02, D-31)
                 if (booking.status == "ACCEPTED" && booking.deviceId.isNullOrBlank() && householdViewModel != null) {
                     item {
@@ -493,8 +605,8 @@ fun BookingDetailScreen(
                     }
                 }
 
-                // Nút Đánh giá nếu đã hoàn thành
-                if (booking.status == "COMPLETED") {
+                // Nút Đánh giá nếu đã nghiệm thu / hoàn thành
+                if (booking.status == "ACCEPTED" || booking.status == "COMPLETED") {
                     item {
                         Spacer(Modifier.height(10.dp))
                         if (existingReview != null) {

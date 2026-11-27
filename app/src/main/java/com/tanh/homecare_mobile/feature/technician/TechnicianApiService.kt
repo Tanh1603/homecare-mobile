@@ -9,6 +9,7 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
 import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Multipart
@@ -41,6 +42,27 @@ interface TechnicianApiService {
         @Header("If-Match") ifMatch: String? = null
     ): Response<ApiEnvelope<BookingDto>>
 
+    @POST("bookings/{bookingId}/complete")
+    suspend fun submitCompletion(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechSubmitCompletionRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/waiting-for-parts")
+    suspend fun markWaitingForParts(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechWaitingForPartsRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/customer-no-show")
+    suspend fun reportCustomerNoShow(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechCustomerNoShowRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
     @Multipart
     @POST("bookings/{bookingId}/work-evidence")
     suspend fun uploadWorkEvidence(
@@ -51,26 +73,31 @@ interface TechnicianApiService {
     @GET("technicians/me")
     suspend fun getMyProfile(): Response<ApiEnvelope<TechnicianProfileDto>>
 
-    @GET("technicians/{technicianId}/schedules")
-    suspend fun listSchedules(
-        @Path("technicianId") technicianId: String,
-        @Query("page") page: Int = 1,
-        @Query("size") size: Int = 50
-    ): Response<ApiEnvelope<PageResponse<ScheduleWindowDto>>>
+    @PATCH("technicians/me/online-status")
+    suspend fun updateMyOnlineStatus(
+        @Body request: UpdateOnlineStatusRequest
+    ): Response<ApiEnvelope<TechnicianProfileDto>>
 
-    @POST("technicians/{technicianId}/schedules")
-    suspend fun createScheduleWindow(
-        @Path("technicianId") technicianId: String,
-        @Body request: CreateScheduleWindowRequest
-    ): Response<ApiEnvelope<ScheduleWindowDto>>
+    @GET("technicians/me/calendar")
+    suspend fun getMyCalendar(
+        @Query("from") from: String,
+        @Query("to") to: String
+    ): Response<ApiEnvelope<TechnicianCalendarDto>>
 
-    @PATCH("technicians/{technicianId}/schedules/{windowId}")
-    suspend fun updateScheduleWindow(
-        @Path("technicianId") technicianId: String,
-        @Path("windowId") windowId: String,
-        @Header("If-Match") ifMatch: String?,
-        @Body request: ScheduleWindowDto
-    ): Response<ApiEnvelope<ScheduleWindowDto>>
+    @POST("technicians/me/schedule-requests")
+    suspend fun submitMyScheduleRequest(
+        @Body request: CreateScheduleChangeRequestDto
+    ): Response<ApiEnvelope<ScheduleChangeRequestDto>>
+
+    @GET("technicians/me/schedule-requests")
+    suspend fun listMyScheduleRequests(
+        @Query("status") status: String? = null
+    ): Response<ApiEnvelope<List<ScheduleChangeRequestDto>>>
+
+    @DELETE("technicians/me/schedule-requests/{requestId}")
+    suspend fun cancelMyScheduleRequest(
+        @Path("requestId") requestId: String
+    ): Response<ApiEnvelope<ScheduleChangeRequestDto>>
 
     @GET("technicians")
     suspend fun listTechnicians(

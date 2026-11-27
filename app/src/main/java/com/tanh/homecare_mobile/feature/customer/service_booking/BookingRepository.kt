@@ -84,6 +84,19 @@ interface BookingRepository {
         bookingId: String,
         deviceId: String
     ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun acceptBooking(
+        bookingId: String,
+        note: String? = null
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun requestRevision(
+        bookingId: String,
+        reason: String
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun openDispute(
+        bookingId: String,
+        category: String,
+        description: String
+    ): Result<DisputeDto> = Result.failure(NotImplementedError())
 }
 
 class DefaultBookingRepository(
@@ -402,5 +415,49 @@ class DefaultBookingRepository(
         val res = apiService.rejectRevisedQuotation(bookingId, quoteId, RejectQuotationRequest(cleanReason))
         if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
         else throw Exception(res.errorBody()?.string() ?: "Từ chối báo giá điều chỉnh thất bại (${res.code()})")
+    }
+
+    override suspend fun acceptBooking(bookingId: String, note: String?): Result<BookingDto> = runCatching {
+        val res = apiService.acceptBooking(
+            bookingId = bookingId,
+            ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+            idempotencyKey = "accept-$bookingId",
+            request = AcceptBookingRequest(note)
+        )
+        val dto = res.body()?.data
+        if (res.isSuccessful && dto != null) {
+            EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
+            dto
+        } else throw Exception(res.errorBody()?.string() ?: "Nghiệm thu thất bại (${res.code()})")
+    }
+
+    override suspend fun requestRevision(bookingId: String, reason: String): Result<BookingDto> = runCatching {
+        val clean = reason.trim().ifBlank { throw IllegalArgumentException("Vui lòng nhập lý do yêu cầu sửa lại") }
+        val res = apiService.requestRevision(
+            bookingId = bookingId,
+            ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+            idempotencyKey = "revision-$bookingId-${System.currentTimeMillis()}",
+            request = RequestRevisionRequest(clean)
+        )
+        val dto = res.body()?.data
+        if (res.isSuccessful && dto != null) {
+            EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
+            dto
+        } else throw Exception(res.errorBody()?.string() ?: "Gửi yêu cầu sửa lại thất bại (${res.code()})")
+    }
+
+    override suspend fun openDispute(
+        bookingId: String,
+        category: String,
+        description: String
+    ): Result<DisputeDto> = runCatching {
+        val clean = description.trim().ifBlank { throw IllegalArgumentException("Vui lòng mô tả nội dung tranh chấp") }
+        val res = apiService.openDispute(
+            bookingId = bookingId,
+            idempotencyKey = "dispute-$bookingId-${System.currentTimeMillis()}",
+            request = OpenDisputeRequest(category = category, description = clean)
+        )
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Mở tranh chấp thất bại (${res.code()})")
     }
 }

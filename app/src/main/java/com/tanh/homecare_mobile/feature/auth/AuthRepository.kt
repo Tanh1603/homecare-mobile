@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.auth
 
+import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.RoleDestination
@@ -32,6 +33,9 @@ class AuthRepository(
     suspend fun login(email: String, password: String): AuthResult<RoleDestination> {
         val trimmedEmail = email.trim().lowercase()
         return try {
+            if (HomeCareSupabaseClient.auth.currentSessionOrNull() != null) {
+                runCatching { HomeCareSupabaseClient.auth.signOut() }
+            }
             HomeCareSupabaseClient.auth.signInWith(Email) {
                 this.email = trimmedEmail
                 this.password = password
@@ -56,7 +60,7 @@ class AuthRepository(
         } catch (e: Exception) {
             val errorMessage = ErrorCodeMapper.mapCodeToMessage(
                 code = e.message,
-                fallback = e.localizedMessage ?: "Đăng nhập không thành công, vui lòng kiểm tra email và mật khẩu."
+                fallback = "Đăng nhập không thành công, vui lòng kiểm tra email và mật khẩu."
             )
             AuthResult.Error(errorMessage)
         }
@@ -133,8 +137,12 @@ class AuthRepository(
 
     suspend fun forgotPassword(email: String): AuthResult<Unit> {
         val trimmedEmail = email.trim().lowercase()
+        val redirectUrl = "${BuildConfig.WEB_BASE_URL.trimEnd('/')}/auth/callback?next=/reset-password"
         return try {
-            HomeCareSupabaseClient.auth.resetPasswordForEmail(trimmedEmail)
+            HomeCareSupabaseClient.auth.resetPasswordForEmail(
+                email = trimmedEmail,
+                redirectUrl = redirectUrl
+            )
             AuthResult.Success(Unit)
         } catch (e: Exception) {
             val msg = ErrorCodeMapper.mapCodeToMessage(e.message, "Không thể gửi yêu cầu đặt lại mật khẩu.")

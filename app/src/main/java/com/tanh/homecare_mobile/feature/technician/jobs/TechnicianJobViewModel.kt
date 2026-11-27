@@ -33,14 +33,40 @@ class TechnicianJobViewModel(
     init {
         loadJobs()
         loadCompletedHistory()
+        syncOnlineStatus()
+    }
+
+    fun syncOnlineStatus() {
+        viewModelScope.launch {
+            repository.getTechnicianProfile("me").onSuccess { profile ->
+                _uiState.value = _uiState.value.copy(isShiftOnline = profile.isOnline)
+            }
+        }
     }
 
     fun toggleShiftOnline() {
-        val next = !_uiState.value.isShiftOnline
-        _uiState.value = _uiState.value.copy(
-            isShiftOnline = next,
-            actionSuccessMessage = if (next) "Đã bật trạng thái Sẵn sàng nhận việc từ AI Auto-Dispatch" else "Đã chuyển sang trạng thái Tạm nghỉ"
-        )
+        val previous = _uiState.value.isShiftOnline
+        val next = !previous
+        _uiState.value = _uiState.value.copy(isShiftOnline = next, errorMessage = null)
+        viewModelScope.launch {
+            repository.updateMyOnlineStatus(next)
+                .onSuccess { updated ->
+                    _uiState.value = _uiState.value.copy(
+                        isShiftOnline = updated.isOnline,
+                        actionSuccessMessage = if (updated.isOnline) {
+                            "Đã bật trạng thái Online (sẵn sàng nhận booking tức thời trong ca trực)."
+                        } else {
+                            "Đã chuyển sang Offline (không nhận booking tức thời; các công việc đã nhận vẫn được giữ nguyên)."
+                        }
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isShiftOnline = previous,
+                        errorMessage = err.message ?: "Không thể cập nhật trạng thái Online/Offline."
+                    )
+                }
+        }
     }
 
     fun loadJobs() {
@@ -153,9 +179,32 @@ class TechnicianJobViewModel(
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.updateWorkProgress(
-                bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId
-            )
+            val result = when (kind.uppercase()) {
+                "COMPLETED" -> repository.submitCompletionForAcceptance(
+                    bookingId = bookingId,
+                    workSummary = note.orEmpty(),
+                    evidenceIds = evidenceIds
+                )
+                "WAITING_FOR_PARTS" -> repository.markWaitingForParts(
+                    bookingId = bookingId,
+                    reason = note.orEmpty().ifBlank { "Đang chờ linh kiện thay thế" }
+                )
+                "CUSTOMER_NO_SHOW" -> {
+                    val evId = evidenceIds.firstOrNull()
+                    if (evId.isNullOrBlank()) {
+                        Result.failure(Exception("Bắt buộc đính kèm ảnh hiện trường khi báo khách vắng mặt."))
+                    } else {
+                        repository.reportCustomerNoShow(
+                            bookingId = bookingId,
+                            evidenceId = evId,
+                            callLogNote = note.orEmpty().ifBlank { "Đã chờ tối thiểu 30 phút và gọi điện xác nhận" }
+                        )
+                    }
+                }
+                else -> repository.updateWorkProgress(
+                    bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId
+                )
+            }
             result.onSuccess { updatedJob ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,

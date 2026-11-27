@@ -25,21 +25,76 @@ data class SparePartQuoteItem(
 }
 
 @Serializable
-data class CreateScheduleWindowRequest(
-    val startsAt: String,
-    val endsAt: String
+data class UpdateOnlineStatusRequest(
+    val online: Boolean
 )
 
 @Serializable
-data class ScheduleWindowDto(
-    val id: String? = null,
-    val technicianId: String? = null,
-    val startsAt: String, // ISO timestamp or "HH:mm"
-    val endsAt: String,   // ISO timestamp or "HH:mm"
-    val status: String = "AVAILABLE", // AVAILABLE, ALLOCATED, OFF
+data class CreateScheduleChangeRequestDto(
+    val requestType: String, // LEAVE, SHIFT_CHANGE, EXTRA_HOURS
+    val fromDate: String,
+    val toDate: String? = null,
+    val requestedStartTime: String? = null,
+    val requestedEndTime: String? = null,
+    val reason: String? = null
+)
+
+@Serializable
+data class ScheduleChangeRequestDto(
+    val id: String,
+    val technicianId: String,
+    val technicianName: String = "",
+    val organizationId: String,
+    val requestType: String,
+    val fromDate: String,
+    val toDate: String,
+    val requestedStartTime: String? = null,
+    val requestedEndTime: String? = null,
+    val reason: String? = null,
+    val status: String,
+    val reviewedBy: String? = null,
+    val reviewNote: String? = null,
+    val reviewedAt: String? = null,
+    val version: Long? = null,
+    val createdAt: String = ""
+)
+
+@Serializable
+data class CalendarSlotDto(
+    val windowId: String? = null,
+    val startsAt: String,
+    val endsAt: String,
+    val localStartTime: String,
+    val localEndTime: String,
+    val status: String = "AVAILABLE",
+    val source: String = "RECURRING",
     val allocatedBookingId: String? = null,
-    val note: String? = null,
-    val version: Long = 1L
+    val version: Long? = null,
+    val projected: Boolean = false
+)
+
+@Serializable
+data class CalendarDayDto(
+    val date: String,
+    val dayOfWeek: String,
+    val dayStatus: String,
+    val projected: Boolean = false,
+    val bookingCount: Int = 0,
+    val exceptionType: String? = null,
+    val exceptionReason: String? = null,
+    val slots: List<CalendarSlotDto> = emptyList()
+)
+
+@Serializable
+data class TechnicianCalendarDto(
+    val technicianId: String,
+    val profileId: String? = null,
+    val fullName: String = "",
+    val status: String = "ACTIVE",
+    val isOnline: Boolean = true,
+    val specialties: List<String> = emptyList(),
+    val timezone: String = "Asia/Ho_Chi_Minh",
+    val days: List<CalendarDayDto> = emptyList()
 )
 
 @Serializable
@@ -47,14 +102,32 @@ data class TechnicianProfileDto(
     val id: String,
     val profileId: String? = null,
     val providerId: String? = null,
-    val providerName: String = "Trung tâm Điện lạnh & Gia dụng Sài Gòn",
+    val providerName: String = "",
     val fullName: String,
-    val phone: String? = "0908 821 904",
+    val phone: String? = null,
     val specialties: List<String> = emptyList(),
-    val experienceYears: Int = 5,
-    val ratingAvg: Double = 4.9,
-    val activeAllocations: Int = 2,
-    val status: String = "ACTIVE"
+    val experienceYears: Int = 0,
+    val ratingAvg: Double = 0.0,
+    val activeAllocations: Int = 0,
+    val status: String = "ACTIVE",
+    val isOnline: Boolean = true
+)
+
+@Serializable
+data class TechSubmitCompletionRequest(
+    val workSummary: String,
+    val evidenceIds: List<String> = emptyList()
+)
+
+@Serializable
+data class TechWaitingForPartsRequest(
+    val reason: String
+)
+
+@Serializable
+data class TechCustomerNoShowRequest(
+    val evidenceId: String,
+    val callLogNote: String
 )
 
 data class ValidationResult(
@@ -83,7 +156,10 @@ object TechnicianWorkflowValidator {
      * 4 = COMPLETED
      */
     fun resolveCompletedStepCount(job: BookingDto): Int {
-        if (job.status.equals("COMPLETED", ignoreCase = true)) return 4
+        if (job.status.equals("COMPLETED", ignoreCase = true) ||
+            job.status.equals("COMPLETED_PENDING_ACCEPTANCE", ignoreCase = true) ||
+            job.status.equals("ACCEPTED", ignoreCase = true)
+        ) return 4
         val kinds = job.workUpdates.map { it.kind.uppercase() }.toSet()
         return when {
             kinds.contains("IN_PROGRESS") || kinds.contains("STARTED") -> 3
@@ -112,18 +188,5 @@ object TechnicianWorkflowValidator {
             return ValidationResult(false, "Vui lòng nhập nội dung biên bản nghiệm thu trước khi hoàn tất.")
         }
         return ValidationResult(true)
-    }
-
-    fun hasScheduleOverlap(windows: List<ScheduleWindowDto>): Boolean {
-        if (windows.size < 2) return false
-        val sorted = windows.sortedBy { it.startsAt }
-        for (i in 0 until sorted.size - 1) {
-            val currentEnd = sorted[i].endsAt
-            val nextStart = sorted[i + 1].startsAt
-            if (currentEnd > nextStart) {
-                return true
-            }
-        }
-        return false
     }
 }

@@ -175,4 +175,33 @@ interface BookingApiService {
         @Path("quoteId") quoteId: String,
         @Body request: RejectQuotationRequest
     ): Response<ApiEnvelope<QuotationDto>>
+
+    @POST("bookings/{bookingId}/accept")
+    suspend fun acceptBooking(
+        @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
+        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Body request: AcceptBookingRequest = AcceptBookingRequest()
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/request-revision")
+    suspend fun requestRevision(
+        @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
+        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Body request: RequestRevisionRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/disputes")
+    suspend fun openDispute(
+        @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Body request: OpenDisputeRequest
+    ): Response<ApiEnvelope<DisputeDto>>
+
+    @GET("disputes")
+    suspend fun listDisputes(
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 20
+    ): Response<ApiEnvelope<PageResponse<DisputeDto>>>
 }
