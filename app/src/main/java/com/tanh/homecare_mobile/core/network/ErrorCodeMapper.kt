@@ -58,8 +58,11 @@ object ErrorCodeMapper {
     )
 
     fun mapCodeToMessage(code: String?, fallback: String = "Đã xảy ra sự cố không xác định."): String {
-        if (code == null) return fallback
-        return errorMessages[code] ?: fallback
+        if (code.isNullOrBlank()) return fallback
+        errorMessages[code]?.let { return it }
+        val lower = code.lowercase()
+        errorMessages.entries.firstOrNull { (key, _) -> lower.contains(key.lowercase()) }?.let { return it.value }
+        return fallback
     }
 
     fun getFriendlyMessage(error: ApiError?): String {

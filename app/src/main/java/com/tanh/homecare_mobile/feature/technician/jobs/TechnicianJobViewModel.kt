@@ -33,14 +33,40 @@ class TechnicianJobViewModel(
     init {
         loadJobs()
         loadCompletedHistory()
+        syncOnlineStatus()
+    }
+
+    fun syncOnlineStatus() {
+        viewModelScope.launch {
+            repository.getTechnicianProfile("me").onSuccess { profile ->
+                _uiState.value = _uiState.value.copy(isShiftOnline = profile.isOnline)
+            }
+        }
     }
 
     fun toggleShiftOnline() {
-        val next = !_uiState.value.isShiftOnline
-        _uiState.value = _uiState.value.copy(
-            isShiftOnline = next,
-            actionSuccessMessage = if (next) "Đã bật trạng thái Sẵn sàng nhận việc từ AI Auto-Dispatch" else "Đã chuyển sang trạng thái Tạm nghỉ"
-        )
+        val previous = _uiState.value.isShiftOnline
+        val next = !previous
+        _uiState.value = _uiState.value.copy(isShiftOnline = next, errorMessage = null)
+        viewModelScope.launch {
+            repository.updateMyOnlineStatus(next)
+                .onSuccess { updated ->
+                    _uiState.value = _uiState.value.copy(
+                        isShiftOnline = updated.isOnline,
+                        actionSuccessMessage = if (updated.isOnline) {
+                            "Đã bật trạng thái Online (sẵn sàng nhận booking tức thời trong ca trực)."
+                        } else {
+                            "Đã chuyển sang Offline (không nhận booking tức thời; các công việc đã nhận vẫn được giữ nguyên)."
+                        }
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isShiftOnline = previous,
+                        errorMessage = err.message ?: "Không thể cập nhật trạng thái Online/Offline."
+                    )
+                }
+        }
     }
 
     fun loadJobs() {

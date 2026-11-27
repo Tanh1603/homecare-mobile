@@ -229,60 +229,74 @@ class TechnicianRepository(
         return getJobDetail(bookingId).map { it.history }
     }
 
-    suspend fun getSchedules(technicianId: String, page: Int = 1, size: Int = 50): Result<List<ScheduleWindowDto>> {
+    suspend fun getMyCalendar(from: String, to: String): Result<TechnicianCalendarDto> {
         return try {
-            val response = apiService.listSchedules(technicianId, page = page, size = size)
+            val response = apiService.getMyCalendar(from = from, to = to)
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception("Lỗi tải lịch làm việc (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getMyScheduleRequests(status: String? = null): Result<List<ScheduleChangeRequestDto>> {
+        return try {
+            val response = apiService.listMyScheduleRequests(status)
             if (response.isSuccessful) {
-                Result.success(response.body()?.data?.items ?: emptyList())
+                Result.success(response.body()?.data ?: emptyList())
             } else {
-                Result.failure(Exception("Lỗi tải lịch làm việc: ${response.code()}"))
+                Result.failure(Exception("Không thể tải danh sách yêu cầu (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun createScheduleWindow(
-        technicianId: String,
-        startsAt: String,
-        endsAt: String
-    ): Result<ScheduleWindowDto> {
+    suspend fun submitScheduleRequest(request: CreateScheduleChangeRequestDto): Result<ScheduleChangeRequestDto> {
         return try {
-            val response = apiService.createScheduleWindow(
-                technicianId = technicianId,
-                request = CreateScheduleWindowRequest(startsAt = startsAt, endsAt = endsAt)
-            )
-            if (response.isSuccessful && response.body()?.data != null) {
-                Result.success(response.body()!!.data!!)
+            val response = apiService.submitMyScheduleRequest(request)
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
             } else {
-                val errorMsg = when (response.code()) {
-                    409 -> "Xung đột lịch: Khung giờ bị trùng lặp với ca đã đăng ký."
-                    else -> "Lỗi tạo khung giờ làm việc (${response.code()})"
+                val msg = when (response.code()) {
+                    409 -> "Bạn đã có yêu cầu đang chờ duyệt trùng khoảng ngày này."
+                    400 -> "Thông tin yêu cầu chưa hợp lệ (kiểm tra ngày và khung giờ)."
+                    else -> "Không thể gửi yêu cầu (${response.code()})"
                 }
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception(msg))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun updateScheduleWindow(
-        technicianId: String,
-        windowId: String,
-        ifMatch: String?,
-        window: ScheduleWindowDto
-    ): Result<ScheduleWindowDto> {
+    suspend fun cancelScheduleRequest(requestId: String): Result<ScheduleChangeRequestDto> {
         return try {
-            val response = apiService.updateScheduleWindow(technicianId, windowId, ifMatch, window)
-            if (response.isSuccessful && response.body()?.data != null) {
-                Result.success(response.body()!!.data!!)
+            val response = apiService.cancelMyScheduleRequest(requestId)
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
             } else {
-                val errorMsg = when (response.code()) {
-                    409 -> "Xung đột lịch: Khung giờ đã được phân công hoặc bị trùng lặp."
-                    412 -> "Phiên bản lịch đã thay đổi. Vui lòng tải lại trang."
-                    else -> "Lỗi cập nhật lịch làm việc (${response.code()})"
-                }
-                Result.failure(Exception(errorMsg))
+                Result.failure(Exception("Không thể hủy yêu cầu (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateMyOnlineStatus(online: Boolean): Result<TechnicianProfileDto> {
+        return try {
+            val response = apiService.updateMyOnlineStatus(UpdateOnlineStatusRequest(online = online))
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                Result.success(data)
+            } else {
+                Result.failure(Exception("Không thể cập nhật trạng thái trực tuyến (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -292,12 +306,16 @@ class TechnicianRepository(
     suspend fun getTechnicianProfile(technicianId: String = "me"): Result<TechnicianProfileDto> {
         return try {
             if (technicianId == "me" || technicianId == "tech-me") {
+                val meResponse = apiService.getMyProfile()
+                val meData = meResponse.body()?.data
+                if (meResponse.isSuccessful && meData != null) {
+                    return Result.success(meData)
+                }
                 val listResponse = apiService.listTechnicians(size = 100)
                 if (listResponse.isSuccessful) {
                     val items = listResponse.body()?.data?.items.orEmpty()
                     val currentUserId = runCatching { HomeCareSupabaseClient.auth.currentUserOrNull()?.id }.getOrNull()
                     val matched = items.firstOrNull { !currentUserId.isNullOrBlank() && it.profileId == currentUserId }
-                        ?: items.firstOrNull()
                     if (matched != null) {
                         return Result.success(matched)
                     }

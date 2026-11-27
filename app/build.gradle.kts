@@ -41,10 +41,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         val apiBaseUrl = resolveConfig("API_BASE_URL", "http://10.0.2.2:8080/api/v1/")
+        val webBaseUrl = resolveConfig("WEB_BASE_URL", "http://localhost:3000")
         val supabaseUrl = resolveConfig("SUPABASE_URL", "https://placeholder.supabase.co")
         val supabasePublishableKey = resolveConfig("SUPABASE_PUBLISHABLE_KEY", resolveConfig("SUPABASE_ANON_KEY", "placeholder-publishable-key"))
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "WEB_BASE_URL", "\"$webBaseUrl\"")
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabasePublishableKey\"")

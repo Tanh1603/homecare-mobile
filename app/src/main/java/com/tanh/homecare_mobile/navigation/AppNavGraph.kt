@@ -20,6 +20,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.RoleDestination
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
@@ -259,7 +260,10 @@ fun AppNavGraph(
             if (isTechnicianFlavor()) {
                 TechRoleGateScreen(
                     onLogout = {
-                        coroutineScope.launch { tokenSessionManager.clearSession() }
+                        coroutineScope.launch {
+                            runCatching { HomeCareSupabaseClient.auth.signOut() }
+                            tokenSessionManager.clearSession()
+                        }
                         navController.navigate(AppRoutes.LOGIN) {
                             popUpTo(navController.graph.id) { inclusive = true }
                         }
@@ -268,7 +272,10 @@ fun AppNavGraph(
             } else {
                 WebOnlyRoleGateScreen(
                     onLogout = {
-                        coroutineScope.launch { tokenSessionManager.clearSession() }
+                        coroutineScope.launch {
+                            runCatching { HomeCareSupabaseClient.auth.signOut() }
+                            tokenSessionManager.clearSession()
+                        }
                         navController.navigate(AppRoutes.LOGIN) {
                             popUpTo(navController.graph.id) { inclusive = true }
                         }
@@ -282,7 +289,10 @@ fun AppNavGraph(
             CustomerRoleGateScreen(
                 roles = roles,
                 onLogout = {
-                    coroutineScope.launch { tokenSessionManager.clearSession() }
+                    coroutineScope.launch {
+                        runCatching { HomeCareSupabaseClient.auth.signOut() }
+                        tokenSessionManager.clearSession()
+                    }
                     navController.navigate(AppRoutes.LOGIN) {
                         popUpTo(navController.graph.id) { inclusive = true }
                     }

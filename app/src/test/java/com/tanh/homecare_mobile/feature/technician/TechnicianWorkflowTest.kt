@@ -97,41 +97,6 @@ class TechnicianWorkflowTest {
     }
 
     @Test
-    fun detectsOverlappingScheduleWindowsCorrectly() {
-        val nonOverlapping = listOf(
-            ScheduleWindowDto(startsAt = "08:00", endsAt = "12:00"),
-            ScheduleWindowDto(startsAt = "13:30", endsAt = "17:30")
-        )
-        assertFalse(TechnicianWorkflowValidator.hasScheduleOverlap(nonOverlapping))
-
-        val overlapping = listOf(
-            ScheduleWindowDto(startsAt = "08:00", endsAt = "12:00"),
-            ScheduleWindowDto(startsAt = "11:00", endsAt = "15:00")
-        )
-        assertTrue(TechnicianWorkflowValidator.hasScheduleOverlap(overlapping))
-    }
-
-    @Test
-    fun deserializesBackendScheduleWindowWithStartsAtEndsAt() {
-        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-        val payload = """
-            {
-              "id": "win-100",
-              "technicianId": "tech-1",
-              "startsAt": "2026-11-16T08:00:00Z",
-              "endsAt": "2026-11-16T12:00:00Z",
-              "status": "AVAILABLE",
-              "version": 2
-            }
-        """.trimIndent()
-        val dto = json.decodeFromString<ScheduleWindowDto>(payload)
-        assertEquals("win-100", dto.id)
-        assertEquals("2026-11-16T08:00:00Z", dto.startsAt)
-        assertEquals("2026-11-16T12:00:00Z", dto.endsAt)
-        assertEquals(2L, dto.version)
-    }
-
-    @Test
     fun techJobUiStateHasNoRejectOrIncomingDispatchPath() {
         val state = TechJobUiState()
         assertTrue(state.assignedJobs.isEmpty())
@@ -186,16 +151,46 @@ class TechnicianWorkflowTest {
                 )
 
             override suspend fun getMyProfile() =
-                RetrofitResponse.success(ApiEnvelope(data = TechnicianProfileDto(id = "tech-me", fullName = "Me")))
+                RetrofitResponse.success(ApiEnvelope(data = TechnicianProfileDto(id = "tech-me", fullName = "Me", isOnline = true)))
 
-            override suspend fun listSchedules(technicianId: String, page: Int, size: Int) =
-                RetrofitResponse.success(ApiEnvelope(data = PageResponse<ScheduleWindowDto>()))
+            override suspend fun updateMyOnlineStatus(request: UpdateOnlineStatusRequest) =
+                RetrofitResponse.success(ApiEnvelope(data = TechnicianProfileDto(id = "tech-me", fullName = "Me", isOnline = request.online)))
 
-            override suspend fun createScheduleWindow(technicianId: String, request: CreateScheduleWindowRequest) =
-                RetrofitResponse.success(ApiEnvelope(data = ScheduleWindowDto(startsAt = request.startsAt, endsAt = request.endsAt)))
+            override suspend fun getMyCalendar(from: String, to: String) =
+                RetrofitResponse.success(ApiEnvelope(data = TechnicianCalendarDto(technicianId = "tech-me", fullName = "Me")))
 
-            override suspend fun updateScheduleWindow(technicianId: String, windowId: String, ifMatch: String?, request: ScheduleWindowDto) =
-                RetrofitResponse.success(ApiEnvelope(data = request))
+            override suspend fun submitMyScheduleRequest(request: CreateScheduleChangeRequestDto) =
+                RetrofitResponse.success(
+                    ApiEnvelope(
+                        data = ScheduleChangeRequestDto(
+                            id = "req-1",
+                            technicianId = "tech-me",
+                            organizationId = "org-1",
+                            requestType = request.requestType,
+                            fromDate = request.fromDate,
+                            toDate = request.toDate ?: request.fromDate,
+                            status = "PENDING"
+                        )
+                    )
+                )
+
+            override suspend fun listMyScheduleRequests(status: String?) =
+                RetrofitResponse.success(ApiEnvelope(data = emptyList<ScheduleChangeRequestDto>()))
+
+            override suspend fun cancelMyScheduleRequest(requestId: String) =
+                RetrofitResponse.success(
+                    ApiEnvelope(
+                        data = ScheduleChangeRequestDto(
+                            id = requestId,
+                            technicianId = "tech-me",
+                            organizationId = "org-1",
+                            requestType = "LEAVE",
+                            fromDate = "2026-12-28",
+                            toDate = "2026-12-28",
+                            status = "CANCELLED"
+                        )
+                    )
+                )
 
             override suspend fun listTechnicians(providerId: String?, page: Int, size: Int) =
                 RetrofitResponse.success(ApiEnvelope(data = PageResponse<TechnicianProfileDto>()))

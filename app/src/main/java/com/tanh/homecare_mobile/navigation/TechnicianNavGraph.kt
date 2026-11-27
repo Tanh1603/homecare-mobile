@@ -12,9 +12,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
-import com.tanh.homecare_mobile.feature.technician.ScheduleWindowDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianDependencies
 import com.tanh.homecare_mobile.feature.technician.TechnicianMainScaffold
 import com.tanh.homecare_mobile.feature.technician.history.TechServiceHistoryScreen
@@ -26,7 +26,6 @@ import com.tanh.homecare_mobile.feature.technician.jobs.TechnicianJobViewModel
 import com.tanh.homecare_mobile.feature.technician.profile.TechNotificationInboxScreen
 import com.tanh.homecare_mobile.feature.technician.profile.TechProfileScreen
 import com.tanh.homecare_mobile.feature.technician.schedule.TechScheduleCalendarScreen
-import com.tanh.homecare_mobile.feature.technician.schedule.TechScheduleEditorSheet
 import com.tanh.homecare_mobile.feature.technician.schedule.TechnicianScheduleViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -44,13 +43,9 @@ internal fun NavGraphBuilder.technicianNavGraph(
     composable(AppRoutes.TECHNICIAN_HOME) {
         var activeExecutionBookingId by remember { mutableStateOf<String?>(null) }
         var activeExecutionKind by remember { mutableStateOf("ARRIVED") }
-        var activeEditScheduleWindow by remember { mutableStateOf<ScheduleWindowDto?>(null) }
-        var isScheduleEditorOpen by remember { mutableStateOf(false) }
 
         val executionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val scheduleSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val techUiState by techJobViewModel.uiState.collectAsState()
-        val schedUiState by techScheduleViewModel.uiState.collectAsState()
 
         TechnicianMainScaffold(
             isShiftOnline = techUiState.isShiftOnline,
@@ -72,11 +67,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     }
                 )
                 1 -> TechScheduleCalendarScreen(
-                    viewModel = techScheduleViewModel,
-                    onOpenScheduleEditor = { window ->
-                        activeEditScheduleWindow = window
-                        isScheduleEditorOpen = true
-                    }
+                    viewModel = techScheduleViewModel
                 )
                 2 -> TechServiceHistoryScreen(
                     viewModel = techJobViewModel,
@@ -90,7 +81,10 @@ internal fun NavGraphBuilder.technicianNavGraph(
                 3 -> TechProfileScreen(
                     repository = TechnicianDependencies.technicianRepository,
                     onLogout = {
-                        coroutineScope.launch { tokenSessionManager.clearSession() }
+                        coroutineScope.launch {
+                            runCatching { HomeCareSupabaseClient.auth.signOut() }
+                            tokenSessionManager.clearSession()
+                        }
                         navController.navigate(AppRoutes.LOGIN) {
                             popUpTo(0) { inclusive = true }
                         }
@@ -114,20 +108,6 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
                         techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {
                             activeExecutionBookingId = null
-                        }
-                    }
-                )
-            }
-
-            if (isScheduleEditorOpen) {
-                TechScheduleEditorSheet(
-                    sheetState = scheduleSheetState,
-                    initialWindow = activeEditScheduleWindow,
-                    isLoading = schedUiState.isLoading,
-                    onDismiss = { isScheduleEditorOpen = false },
-                    onSave = { window ->
-                        techScheduleViewModel.addOrUpdateSchedule(window) {
-                            isScheduleEditorOpen = false
                         }
                     }
                 )

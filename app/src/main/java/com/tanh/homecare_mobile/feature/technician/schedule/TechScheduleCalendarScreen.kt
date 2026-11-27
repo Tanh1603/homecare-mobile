@@ -15,32 +15,44 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,25 +60,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.feature.technician.ScheduleWindowDto
+import com.tanh.homecare_mobile.feature.technician.CalendarDayDto
+import com.tanh.homecare_mobile.feature.technician.CalendarSlotDto
+import com.tanh.homecare_mobile.feature.technician.ScheduleChangeRequestDto
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
+import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TechScheduleCalendarScreen(
-    viewModel: TechnicianScheduleViewModel,
-    onOpenScheduleEditor: (window: ScheduleWindowDto?) -> Unit
+    viewModel: TechnicianScheduleViewModel
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showRequestSheet by remember { mutableStateOf(false) }
 
-    val daysOfWeek = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+    LaunchedEffect(Unit) {
+        viewModel.loadCurrentWeek()
+        viewModel.loadMyRequests()
+    }
 
     LaunchedEffect(uiState.errorMessage, uiState.successMessage) {
         uiState.errorMessage?.let {
@@ -79,25 +98,9 @@ fun TechScheduleCalendarScreen(
         }
     }
 
+    val selectedDayData: CalendarDayDto? = uiState.selectedDayData
+
     Scaffold(
-        floatingActionButton = {
-            if (uiState.schedules.isNotEmpty()) {
-                FloatingActionButton(
-                    onClick = { onOpenScheduleEditor(null) },
-                    containerColor = HcBrandSecondary,
-                    contentColor = Color.White
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Thêm ca làm")
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Đăng ký ca trực", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
@@ -106,7 +109,7 @@ fun TechScheduleCalendarScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // ETag & Header Card
+            // Read-only Organization-managed banner + Week Strip
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -121,56 +124,131 @@ fun TechScheduleCalendarScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(
-                                text = "Lịch Làm Việc & Ca Trực",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Apartment,
+                                contentDescription = null,
+                                tint = HcBrandSecondary,
+                                modifier = Modifier.size(20.dp)
                             )
-                            Text(
-                                text = "Sắp xếp thời gian rảnh để nhận việc từ AI",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Lịch do tổ chức phân công",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Liên hệ quản lý nếu cần điều chỉnh ca.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        IconButton(onClick = { viewModel.loadSchedules() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Làm mới", tint = HcBrandSecondary)
+                        IconButton(onClick = {
+                            viewModel.loadCurrentWeek()
+                            viewModel.loadMyRequests()
+                        }) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "Làm mới",
+                                tint = HcBrandSecondary
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(HcSpacing.md))
+                    Spacer(modifier = Modifier.height(HcSpacing.sm))
 
-                    // 7-day strip
+                    // Week navigation bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { viewModel.previousWeek() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = "Tuần trước"
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = ScheduleDateHelper.formatWeekRangeHeader(uiState.weekStartDate),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            TextButton(onClick = { viewModel.jumpToToday() }) {
+                                Text(
+                                    text = "Hôm nay",
+                                    fontSize = 12.sp,
+                                    color = HcBrandSecondary
+                                )
+                            }
+                        }
+                        IconButton(onClick = { viewModel.nextWeek() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "Tuần sau"
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(HcSpacing.xs))
+
+                    // 7-day strip with real dates + shift indicators
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        daysOfWeek.forEach { day ->
-                            val isSelected = uiState.selectedDay == day
+                        uiState.weekDates.forEach { isoDate ->
+                            val isSelected = uiState.selectedDate == isoDate
+                            val dayInfo = uiState.daysByDate[isoDate]
+                            val hasShift = dayInfo?.dayStatus == "WORKING" || dayInfo?.dayStatus == "BOOKED"
+                            val isOff = dayInfo?.dayStatus == "OFF"
+                            val dotColor = when {
+                                isSelected -> Color.White
+                                hasShift -> HcStatusSuccess
+                                isOff -> HcStatusWarning
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                            }
                             Column(
                                 modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 2.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
-                                        if (isSelected) HcBrandSecondary else MaterialTheme.colorScheme.surfaceVariant
+                                        if (isSelected) HcBrandSecondary
+                                        else MaterialTheme.colorScheme.surfaceVariant
                                     )
-                                    .clickable { viewModel.selectDay(day) }
-                                    .padding(vertical = 10.dp, horizontal = 12.dp),
+                                    .clickable { viewModel.selectDate(isoDate) }
+                                    .padding(vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = day,
+                                    text = ScheduleDateHelper.shortDowLabel(isoDate),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isSelected) Color.White.copy(alpha = 0.85f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = ScheduleDateHelper.dayNumber(isoDate),
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp
+                                    color = if (isSelected) Color.White
+                                    else MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (isSelected) Color.White else HcStatusSuccess
-                                        )
+                                        .background(dotColor)
                                 )
                             }
                         }
@@ -180,7 +258,10 @@ fun TechScheduleCalendarScreen(
 
             PullToRefreshBox(
                 isRefreshing = uiState.isLoading,
-                onRefresh = { viewModel.loadSchedules() },
+                onRefresh = {
+                    viewModel.loadCurrentWeek()
+                    viewModel.loadMyRequests()
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyColumn(
@@ -191,101 +272,433 @@ fun TechScheduleCalendarScreen(
                 ) {
                     item {
                         Text(
-                            text = "DANH SÁCH CA TRỰC NGÀY ${uiState.selectedDay}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = ScheduleDateHelper.fullVietnameseDate(uiState.selectedDate),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(vertical = HcSpacing.xs)
                         )
                     }
 
-                    if (uiState.isLoading && uiState.schedules.isEmpty()) {
+                    if (uiState.isLoading && uiState.daysByDate.isEmpty()) {
                         item {
-                            HcListSkeleton(itemCount = 3, itemHeight = 80.dp)
+                            HcListSkeleton(itemCount = 2, itemHeight = 96.dp)
                         }
-                    } else if (uiState.schedules.isEmpty() && !uiState.isLoading) {
+                    } else if (selectedDayData == null || selectedDayData.slots.isEmpty()) {
                         item {
-                            HcEmptyState(
-                                icon = Icons.Default.CalendarMonth,
-                                title = "Chưa có ca trực nào",
-                                description = "Đăng ký khung giờ rảnh để hệ thống tự động phân công đơn sửa chữa phù hợp.",
-                                actionLabel = "Đăng ký ca trực",
-                                onActionClick = { onOpenScheduleEditor(null) }
-                            )
+                            if (selectedDayData?.dayStatus == "OFF") {
+                                HcEmptyState(
+                                    icon = Icons.Default.EventBusy,
+                                    title = "Ngày nghỉ",
+                                    description = selectedDayData.exceptionReason?.takeIf { it.isNotBlank() }
+                                        ?: "Bạn không có ca trực được phân công trong ngày này."
+                                )
+                            } else {
+                                HcEmptyState(
+                                    icon = Icons.Default.CalendarMonth,
+                                    title = "Chưa có ca làm việc",
+                                    description = "Bạn chưa được phân công lịch làm việc trong ngày này."
+                                )
+                            }
                         }
                     } else {
-                        items(uiState.schedules, key = { it.id ?: "${it.startsAt}-${it.endsAt}" }) { window ->
-                            ScheduleWindowCard(
-                                window = window,
-                                onClick = { onOpenScheduleEditor(window) }
+                        items(
+                            selectedDayData.slots,
+                            key = { it.windowId ?: "${it.startsAt}-${it.endsAt}" }
+                        ) { slot ->
+                            ReadOnlyShiftCard(
+                                slot = slot,
+                                dayBookingCount = selectedDayData.bookingCount
                             )
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(80.dp)) }
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showRequestSheet = true },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(HcSpacing.md),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.EditCalendar,
+                                        contentDescription = null,
+                                        tint = HcBrandSecondary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = "Yêu cầu điều chỉnh lịch",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Gửi yêu cầu nghỉ phép hoặc đổi ca đến quản lý tổ chức",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (uiState.scheduleRequests.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Yêu cầu đã gửi (${uiState.scheduleRequests.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = HcSpacing.sm)
+                            )
+                        }
+                        items(uiState.scheduleRequests.take(5), key = { it.id }) { req ->
+                            ScheduleRequestStatusCard(
+                                request = req,
+                                onCancel = { viewModel.cancelScheduleRequest(req.id) }
+                            )
+                        }
+                    }
+
+                    item { Spacer(modifier = Modifier.height(32.dp)) }
                 }
             }
+        }
+    }
+
+    if (showRequestSheet) {
+        ScheduleChangeRequestSheet(
+            initialDate = uiState.selectedDate,
+            isSubmitting = uiState.isSubmittingRequest,
+            onDismiss = { showRequestSheet = false },
+            onSubmit = { type, fromDate, toDate, startTime, endTime, reason ->
+                viewModel.submitScheduleRequest(
+                    requestType = type,
+                    fromDate = fromDate,
+                    toDate = toDate,
+                    startTime = startTime,
+                    endTime = endTime,
+                    reason = reason
+                ) {
+                    showRequestSheet = false
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ScheduleRequestStatusCard(
+    request: ScheduleChangeRequestDto,
+    onCancel: () -> Unit
+) {
+    val typeLabel = when (request.requestType) {
+        "LEAVE" -> "Xin nghỉ phép"
+        "SHIFT_CHANGE" -> "Đổi giờ ca"
+        "EXTRA_HOURS" -> "Đăng ký thêm giờ"
+        else -> request.requestType
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(HcSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = typeLabel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                HcStatusBadge(status = request.status)
+            }
+            Text(
+                text = if (request.fromDate == request.toDate) request.fromDate else "${request.fromDate} → ${request.toDate}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (!request.requestedStartTime.isNullOrBlank() && !request.requestedEndTime.isNullOrBlank()) {
+                Text(
+                    text = "Khung giờ đề xuất: ${request.requestedStartTime.take(5)} – ${request.requestedEndTime.take(5)}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (!request.reviewNote.isNullOrBlank()) {
+                Text(
+                    text = "Phản hồi quản lý: ${request.reviewNote}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (request.status == "PENDING") {
+                TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
+                    Text("Hủy yêu cầu", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleChangeRequestSheet(
+    initialDate: String,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String, String?, String?, String?, String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var requestType by remember { mutableStateOf("LEAVE") }
+    var fromDate by remember { mutableStateOf(initialDate) }
+    var toDate by remember { mutableStateOf(initialDate) }
+    var startTime by remember { mutableStateOf("08:00") }
+    var endTime by remember { mutableStateOf("17:00") }
+    var reason by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val isoDateRegex = remember { Regex("^\\d{4}-\\d{2}-\\d{2}$") }
+    val isoTimeRegex = remember { Regex("^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = HcSpacing.lg, vertical = HcSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Gửi yêu cầu điều chỉnh lịch",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = requestType == "LEAVE",
+                    onClick = { requestType = "LEAVE" },
+                    label = { Text("Nghỉ phép") }
+                )
+                FilterChip(
+                    selected = requestType == "SHIFT_CHANGE",
+                    onClick = { requestType = "SHIFT_CHANGE" },
+                    label = { Text("Đổi giờ ca") }
+                )
+                FilterChip(
+                    selected = requestType == "EXTRA_HOURS",
+                    onClick = { requestType = "EXTRA_HOURS" },
+                    label = { Text("Thêm giờ") }
+                )
+            }
+
+            HcTextField(
+                value = fromDate,
+                onValueChange = { fromDate = it },
+                label = "Từ ngày (YYYY-MM-DD)",
+                placeholder = "2026-12-28",
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            HcTextField(
+                value = toDate,
+                onValueChange = { toDate = it },
+                label = "Đến ngày (YYYY-MM-DD)",
+                placeholder = "2026-12-28",
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (requestType != "LEAVE") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HcTextField(
+                        value = startTime,
+                        onValueChange = { startTime = it },
+                        label = "Giờ bắt đầu",
+                        placeholder = "08:00",
+                        modifier = Modifier.weight(1f)
+                    )
+                    HcTextField(
+                        value = endTime,
+                        onValueChange = { endTime = it },
+                        label = "Giờ kết thúc",
+                        placeholder = "17:00",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            HcTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = "Lý do gửi quản lý",
+                placeholder = "Nhập lý do ngắn gọn...",
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (!validationError.isNullOrBlank()) {
+                Text(
+                    text = validationError!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            HcPrimaryButton(
+                text = "Gửi yêu cầu đến quản lý",
+                isLoading = isSubmitting,
+                onClick = {
+                    val trimmedFrom = fromDate.trim()
+                    val trimmedTo = toDate.trim().ifBlank { trimmedFrom }
+                    val trimmedStart = startTime.trim()
+                    val trimmedEnd = endTime.trim()
+                    val needsTimes = requestType != "LEAVE"
+
+                    when {
+                        !isoDateRegex.matches(trimmedFrom) -> {
+                            validationError = "Ngày bắt đầu phải đúng định dạng YYYY-MM-DD (ví dụ 2026-12-28)."
+                        }
+                        !isoDateRegex.matches(trimmedTo) -> {
+                            validationError = "Ngày kết thúc phải đúng định dạng YYYY-MM-DD (ví dụ 2026-12-28)."
+                        }
+                        trimmedTo < trimmedFrom -> {
+                            validationError = "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu."
+                        }
+                        needsTimes && (!isoTimeRegex.matches(trimmedStart) || !isoTimeRegex.matches(trimmedEnd)) -> {
+                            validationError = "Giờ bắt đầu/kết thúc phải đúng định dạng HH:mm (ví dụ 08:00)."
+                        }
+                        needsTimes && trimmedEnd <= trimmedStart -> {
+                            validationError = "Giờ kết thúc phải sau giờ bắt đầu."
+                        }
+                        else -> {
+                            validationError = null
+                            onSubmit(
+                                requestType,
+                                trimmedFrom,
+                                trimmedTo,
+                                if (needsTimes) trimmedStart else null,
+                                if (needsTimes) trimmedEnd else null,
+                                reason
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(HcSpacing.lg))
         }
     }
 }
 
 @Composable
-private fun ScheduleWindowCard(
-    window: ScheduleWindowDto,
-    onClick: () -> Unit
+private fun ReadOnlyShiftCard(
+    slot: CalendarSlotDto,
+    dayBookingCount: Int
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(HcSpacing.md),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = HcBrandSecondary,
+                        tint = HcStatusSuccess,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "${formatScheduleTime(window.startsAt)} - ${formatScheduleTime(window.endsAt)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        text = if (slot.projected) "Ca làm việc (Dự kiến)" else "Ca làm việc",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
+                HcStatusBadge(status = slot.status)
+            }
 
-                if (!window.note.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "${slot.localStartTime} – ${slot.localEndTime}",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                text = "Được thiết lập bởi Organization",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.WorkOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = window.note,
+                        text = "Công việc trong ngày",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = dayBookingCount.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.width(HcSpacing.sm))
-            HcStatusBadge(status = window.status)
         }
-    }
-}
-
-private fun formatScheduleTime(raw: String): String {
-    val tIndex = raw.indexOf('T')
-    return if (tIndex >= 0 && raw.length >= tIndex + 6) {
-        raw.substring(tIndex + 1, tIndex + 6)
-    } else {
-        raw
     }
 }
