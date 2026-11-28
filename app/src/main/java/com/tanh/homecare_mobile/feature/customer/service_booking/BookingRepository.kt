@@ -97,6 +97,12 @@ interface BookingRepository {
         category: String,
         description: String
     ): Result<DisputeDto> = Result.failure(NotImplementedError())
+    suspend fun getBookingWarrantySnapshots(
+        bookingId: String
+    ): Result<BookingWarrantySnapshotsDto> = Result.success(BookingWarrantySnapshotsDto())
+    suspend fun submitWarrantyClaim(
+        request: SubmitWarrantyClaimRequest
+    ): Result<WarrantyClaimDto> = Result.failure(NotImplementedError())
 }
 
 class DefaultBookingRepository(
@@ -459,5 +465,26 @@ class DefaultBookingRepository(
         )
         if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
         else throw Exception(res.errorBody()?.string() ?: "Mở tranh chấp thất bại (${res.code()})")
+    }
+
+    override suspend fun getBookingWarrantySnapshots(
+        bookingId: String
+    ): Result<BookingWarrantySnapshotsDto> = runCatching {
+        val res = apiService.getBookingWarrantySnapshots(bookingId)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else BookingWarrantySnapshotsDto()
+    }
+
+    override suspend fun submitWarrantyClaim(
+        request: SubmitWarrantyClaimRequest
+    ): Result<WarrantyClaimDto> = runCatching {
+        val cleanDesc = request.issueDescription.trim()
+            .ifBlank { throw IllegalArgumentException("Vui lòng mô tả sự cố cần bảo hành") }
+        val res = apiService.submitWarrantyClaim(
+            idempotencyKey = "wclaim-${request.bookingId ?: "h"}-${System.currentTimeMillis()}",
+            request = request.copy(issueDescription = cleanDesc)
+        )
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Gửi yêu cầu bảo hành thất bại (${res.code()})")
     }
 }

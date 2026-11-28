@@ -142,6 +142,15 @@ internal fun NavGraphBuilder.technicianNavGraph(
                 onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
                     techJobViewModel.uploadEvidence(bookingId, fileName, contentType, bytes, onUploaded)
                 },
+                onCreatePartsRequest = { partName, qty, source, unitPrice, compatNote, evRef ->
+                    techJobViewModel.createPartsRequest(bookingId, partName, qty, source, unitPrice, compatNote, evRef)
+                },
+                onRefuseCustomerPart = { partName, refusalReason, evRef ->
+                    techJobViewModel.refuseCustomerPartByName(bookingId, partName, refusalReason, evRef)
+                },
+                onRecordPartsUsage = { partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef ->
+                    techJobViewModel.recordPartsUsage(bookingId, partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef)
+                },
                 onDismiss = { activeSheetKind = null },
                 onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
                     techJobViewModel.updateProgress(bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {

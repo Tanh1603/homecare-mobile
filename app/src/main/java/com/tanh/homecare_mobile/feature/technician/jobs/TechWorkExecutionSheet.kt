@@ -68,6 +68,9 @@ fun TechWorkExecutionSheet(
     isLoading: Boolean,
     hasPendingExtraCostApproval: Boolean = false,
     onUploadEvidence: (fileName: String, contentType: String, bytes: ByteArray, onUploaded: (String) -> Unit) -> Unit = { _, _, _, _ -> },
+    onCreatePartsRequest: (partName: String, quantity: Int, partSource: String, unitPrice: Long?, compatibilityNote: String?, evidenceRef: String?) -> Unit = { _, _, _, _, _, _ -> },
+    onRefuseCustomerPart: (partName: String, refusalReason: String, evidenceRef: String?) -> Unit = { _, _, _ -> },
+    onRecordPartsUsage: (partName: String, quantity: Int, partSource: String, unitPrice: Long?, partsWarrantyStatus: String, warrantyIssuer: String?, warrantyDays: Int, evidenceRef: String?) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onDismiss: () -> Unit,
     onSubmit: (
         kind: String,
@@ -97,21 +100,20 @@ fun TechWorkExecutionSheet(
         }
     }
 
-    val availableParts = remember {
-        listOf(
-            SparePartQuoteItem("p1", "Nạp bổ sung gas lạnh R32/R410A", 250_000L),
-            SparePartQuoteItem("p2", "Thay tụ đề máy nén chính hãng", 180_000L),
-            SparePartQuoteItem("p3", "Thay van cấp nước / cảm biến nhiệt", 220_000L),
-            SparePartQuoteItem("p4", "Vệ sinh chuyên sâu dàn nóng & máng nước", 150_000L)
-        )
-    }
-    val selectedPartIds = remember { mutableStateListOf<String>() }
+    var partName by remember { mutableStateOf("") }
+    var partQuantityText by remember { mutableStateOf("1") }
+    var partUnitPriceText by remember { mutableStateOf("") }
+    var partWarrantyDaysText by remember { mutableStateOf("0") }
     var partSource by remember { mutableStateOf<String?>(null) }
-    var partOrderLineId by remember { mutableStateOf("") }
+    var partsWarrantyStatus by remember { mutableStateOf("UNVERIFIED") }
+    var warrantyIssuer by remember { mutableStateOf("PROVIDER") }
+    var partEvidenceRef by remember { mutableStateOf("") }
+    var customerPartRefusalReason by remember { mutableStateOf("") }
 
-    val totalExtraCost = availableParts
-        .filter { selectedPartIds.contains(it.id) }
-        .sumOf { it.totalPrice }
+    val resolvedPartEvidenceRef = partEvidenceRef.trim().ifBlank { uploadedEvidenceIds.firstOrNull().orEmpty() }
+    val parsedQty = partQuantityText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    val parsedUnitPrice = partUnitPriceText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val totalExtraCost = if (partName.isNotBlank() && parsedUnitPrice > 0L) parsedUnitPrice * parsedQty else 0L
 
     val quickChips = when (actionKind) {
         "ARRIVED" -> listOf(
@@ -147,9 +149,10 @@ fun TechWorkExecutionSheet(
 
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasUnsavedChanges = note.isNotBlank() ||
-        selectedPartIds.isNotEmpty() ||
+        partName.isNotBlank() ||
         uploadedEvidenceIds.isNotEmpty() ||
-        partOrderLineId.isNotBlank()
+        partEvidenceRef.isNotBlank() ||
+        customerPartRefusalReason.isNotBlank()
 
     val attemptDismiss: () -> Unit = {
         when {
@@ -221,60 +224,48 @@ fun TechWorkExecutionSheet(
                 Spacer(modifier = Modifier.height(HcSpacing.md))
             }
 
-            // 2. Supplementary Spare Parts & Cost Quote Section (for DIAGNOSED)
-            if (actionKind == "DIAGNOSED") {
+            // 2. Real Parts Request / Usage Section (D-19, BR-PART-01..02 — no mock parts)
+            if (actionKind == "DIAGNOSED" || actionKind == "IN_PROGRESS") {
                 Text(
-                    text = "Vật tư & Chi phí phát sinh đề xuất (nếu có):",
+                    text = "Linh kiện & Vật tư thay thế (nếu có):",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = HcBrandPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
-                availableParts.forEach { part ->
-                    val isSelected = selectedPartIds.contains(part.id)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isSelected) HcBrandPrimary.copy(alpha = 0.08f)
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            )
-                            .clickable {
-                                if (isSelected) selectedPartIds.remove(part.id)
-                                else selectedPartIds.add(part.id)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = {
-                                    if (it) selectedPartIds.add(part.id)
-                                    else selectedPartIds.remove(part.id)
-                                }
-                            )
-                            Text(
-                                text = part.name,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Text(
-                            text = part.formattedPrice,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = HcBrandPrimary
-                        )
-                    }
+                HcTextField(
+                    value = partName,
+                    onValueChange = { partName = it },
+                    label = "Tên linh kiện",
+                    placeholder = "VD: Tụ đề máy nén 35uF",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HcTextField(
+                        value = partQuantityText,
+                        onValueChange = { partQuantityText = it.filter { ch -> ch.isDigit() } },
+                        label = "Số lượng",
+                        modifier = Modifier.weight(1f)
+                    )
+                    HcTextField(
+                        value = partUnitPriceText,
+                        onValueChange = { partUnitPriceText = it.filter { ch -> ch.isDigit() } },
+                        label = "Đơn giá (VND)",
+                        modifier = Modifier.weight(1.4f)
+                    )
+                    HcTextField(
+                        value = partWarrantyDaysText,
+                        onValueChange = { partWarrantyDaysText = it.filter { ch -> ch.isDigit() } },
+                        label = "BH (ngày)",
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = "Nguồn linh kiện",
@@ -283,23 +274,136 @@ fun TechWorkExecutionSheet(
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        "CUSTOMER_SUPPLIED" to "Khách cung cấp",
-                        "PROVIDER_STOCK" to "Kho đối tác",
-                        "HOMECARE_ORDER" to "Đơn HomeCare"
+                        "PROVIDER_INVENTORY" to "Kho đối tác",
+                        "PROVIDER_SUPPLIER" to "NCC của đối tác",
+                        "EXTERNAL_SUPPLIER" to "Mua ngoài (cần Org duyệt)",
+                        "CUSTOMER_SUPPLIED" to "Khách cung cấp"
                     ).forEach { (value, label) ->
                         FilterChip(
                             selected = partSource == value,
-                            onClick = { partSource = value },
+                            onClick = {
+                                partSource = value
+                                if (value == "CUSTOMER_SUPPLIED") {
+                                    partsWarrantyStatus = "NONE"
+                                }
+                            },
                             label = { Text(label) }
                         )
                     }
                 }
-                if (partSource == "HOMECARE_ORDER") {
-                    HcTextField(
-                        value = partOrderLineId,
-                        onValueChange = { partOrderLineId = it },
-                        label = "Mã dòng đơn linh kiện"
+                if (partSource != null && partSource != "CUSTOMER_SUPPLIED") {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Trạng thái bảo hành linh kiện",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
                     )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "AVAILABLE" to "Có BH (AVAILABLE)",
+                            "UNVERIFIED" to "Chưa xác minh",
+                            "NONE" to "Không BH (NONE)"
+                        ).forEach { (value, label) ->
+                            FilterChip(
+                                selected = partsWarrantyStatus == value,
+                                onClick = { partsWarrantyStatus = value },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    if (partsWarrantyStatus == "AVAILABLE") {
+                        Text(
+                            text = "Bên chịu trách nhiệm BH linh kiện",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "PROVIDER" to "PROVIDER",
+                                "SUPPLIER" to "SUPPLIER",
+                                "MANUFACTURER" to "MANUFACTURER"
+                            ).forEach { (value, label) ->
+                                FilterChip(
+                                    selected = warrantyIssuer == value,
+                                    onClick = { warrantyIssuer = value },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                    HcTextField(
+                        value = partEvidenceRef,
+                        onValueChange = { partEvidenceRef = it },
+                        label = "Minh chứng linh kiện (tự lấy ảnh đã tải nếu để trống)",
+                        placeholder = "https://... hoặc mã chứng từ"
+                    )
+                }
+                if (partSource == "CUSTOMER_SUPPLIED") {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HcTextField(
+                        value = customerPartRefusalReason,
+                        onValueChange = { customerPartRefusalReason = it },
+                        label = "Lý do từ chối linh kiện khách (nếu không tương thích)",
+                        placeholder = "VD: Sai thông số điện áp / hư hỏng sẵn"
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            onRefuseCustomerPart(
+                                partName.trim(),
+                                customerPartRefusalReason.trim(),
+                                resolvedPartEvidenceRef.ifBlank { null }
+                            )
+                        },
+                        enabled = !isLoading && networkAvailable && customerPartRefusalReason.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Từ chối linh kiện khách (→ Chờ linh kiện)")
+                    }
+                }
+                if (partName.isNotBlank() && partSource != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                onCreatePartsRequest(
+                                    partName.trim(),
+                                    parsedQty,
+                                    partSource!!,
+                                    parsedUnitPrice.takeIf { it > 0L },
+                                    note.trim().takeIf { it.isNotBlank() },
+                                    resolvedPartEvidenceRef.ifBlank { null }
+                                )
+                            },
+                            enabled = !isLoading && networkAvailable,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Gửi PartsRequest")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val effectiveWarrantyStatus =
+                                    if (partSource == "CUSTOMER_SUPPLIED") "NONE" else partsWarrantyStatus
+                                onRecordPartsUsage(
+                                    partName.trim(),
+                                    parsedQty,
+                                    partSource!!,
+                                    parsedUnitPrice.takeIf { it > 0L },
+                                    effectiveWarrantyStatus,
+                                    if (effectiveWarrantyStatus == "AVAILABLE") warrantyIssuer else null,
+                                    partWarrantyDaysText.toIntOrNull() ?: 0,
+                                    resolvedPartEvidenceRef.ifBlank { null }
+                                )
+                            },
+                            enabled = !isLoading && networkAvailable &&
+                                !(partsWarrantyStatus == "AVAILABLE" && partSource != "CUSTOMER_SUPPLIED" && resolvedPartEvidenceRef.isBlank()),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Ghi nhận đã lắp")
+                        }
+                    }
                 }
 
                 if (totalExtraCost > 0L) {
@@ -445,9 +549,9 @@ fun TechWorkExecutionSheet(
                     else -> "Lưu ghi chú kỹ thuật"
                 },
                 onClick = {
-                    val partsSummary = if (actionKind == "DIAGNOSED" && selectedPartIds.isNotEmpty()) {
-                        val names = availableParts.filter { selectedPartIds.contains(it.id) }.joinToString(", ") { it.name }
-                        " [Vật tư phát sinh: $names (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})]"
+                    val partsSummary = if (partName.isNotBlank()) {
+                        val costSuffix = if (totalExtraCost > 0L) " (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else ""
+                        " [Linh kiện: ${partName.trim()} × $parsedQty$costSuffix]"
                     } else ""
                     val baseNote = if (note.isBlank()) {
                         quickChips.firstOrNull() ?: "Đã cập nhật bước $actionKind"
@@ -459,7 +563,7 @@ fun TechWorkExecutionSheet(
                         totalExtraCost,
                         uploadedEvidenceIds.toList(),
                         partSource,
-                        partOrderLineId.trim().ifBlank { null }
+                        null
                     )
                 },
                 isLoading = isLoading,

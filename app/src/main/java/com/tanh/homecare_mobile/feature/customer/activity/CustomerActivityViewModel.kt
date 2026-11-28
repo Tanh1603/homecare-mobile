@@ -6,8 +6,10 @@ import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingWarrantySnapshotsDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.SubmitWarrantyClaimRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +22,7 @@ data class ActivityUiState(
     val bookings: List<BookingDto> = emptyList(),
     val serviceRequests: List<ServiceRequestDto> = emptyList(),
     val selectedBooking: BookingDto? = null,
+    val warrantySnapshots: BookingWarrantySnapshotsDto? = null,
     val errorMessage: String? = null
 )
 
@@ -59,9 +62,10 @@ class CustomerActivityViewModel(
     fun loadBookingDetail(bookingId: String) {
         viewModelScope.launch {
             val res = bookingRepository.getBooking(bookingId)
+            val snapshots = bookingRepository.getBookingWarrantySnapshots(bookingId).getOrNull()
             res.fold(
                 onSuccess = { b ->
-                    _uiState.update { it.copy(selectedBooking = b) }
+                    _uiState.update { it.copy(selectedBooking = b, warrantySnapshots = snapshots) }
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(errorMessage = err.message) }
@@ -234,6 +238,32 @@ class CustomerActivityViewModel(
                 onSuccess = {
                     loadBookingDetail(bookingId)
                     loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun submitWarrantyClaim(
+        bookingId: String,
+        warrantyCategory: String,
+        issueDescription: String,
+        onSubmitted: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            bookingRepository.submitWarrantyClaim(
+                SubmitWarrantyClaimRequest(
+                    bookingId = bookingId,
+                    warrantyCategory = warrantyCategory,
+                    warrantyIssuer = "PROVIDER",
+                    issueDescription = issueDescription
+                )
+            ).fold(
+                onSuccess = {
+                    loadBookingDetail(bookingId)
+                    onSubmitted()
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(errorMessage = err.message) }
