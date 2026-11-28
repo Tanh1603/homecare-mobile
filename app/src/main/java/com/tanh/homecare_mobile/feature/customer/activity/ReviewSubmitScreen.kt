@@ -1,6 +1,5 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +20,8 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -51,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
+import com.tanh.homecare_mobile.feature.customer.review.ServiceReviewEligibilityDto
 import com.tanh.homecare_mobile.ui.theme.HcStarGold
+import java.time.Instant
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,6 +69,7 @@ fun ReviewSubmitScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val reviewRepo = remember { ReviewRepository() }
 
+    var eligibility by remember { mutableStateOf<ServiceReviewEligibilityDto?>(null) }
     var existingReview by remember { mutableStateOf<ReviewDto?>(null) }
     var isLoadingExisting by remember { mutableStateOf(true) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -78,21 +82,47 @@ fun ReviewSubmitScreen(
 
     LaunchedEffect(bookingId) {
         isLoadingExisting = true
-        reviewRepo.getServiceReviewByBooking(bookingId).onSuccess { found ->
-            if (found != null && found.status != "DELETED") {
-                existingReview = found
-                rating = found.rating.coerceIn(1, 5)
-                comment = found.comment
+        reviewRepo.getServiceReviewEligibility(bookingId)
+            .onSuccess { dto ->
+                eligibility = dto
+                val found = dto.existingReview
+                if (found != null && found.status == "PUBLISHED") {
+                    existingReview = found
+                    rating = found.rating.coerceIn(1, 5)
+                    comment = found.comment
+                }
             }
-        }
+            .onFailure {
+                // Fallback to legacy by-booking lookup if gateway returns transient error
+                reviewRepo.getServiceReviewByBooking(bookingId).onSuccess { found ->
+                    if (found != null && found.status == "PUBLISHED") {
+                        existingReview = found
+                        rating = found.rating.coerceIn(1, 5)
+                        comment = found.comment
+                    }
+                }
+            }
         isLoadingExisting = false
+    }
+
+    val editWindowExpired = existingReview?.editableUntil?.let { raw ->
+        runCatching { Instant.now().isAfter(Instant.parse(raw)) }.getOrDefault(false)
+    } ?: false
+    val editLimitReached = (existingReview?.editCount ?: 0) >= 1
+    val canEditExisting = existingReview != null && !editLimitReached && !editWindowExpired
+    val blockedReason = when {
+        existingReview != null -> null
+        eligibility != null && !eligibility!!.eligible -> eligibility!!.reasonCode
+        else -> null
     }
 
     if (showDeleteConfirm && existingReview != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Xóa đánh giá?") },
-            text = { Text("Bạn có chắc muốn xóa đánh giá này? Bạn vẫn có thể đánh giá lại sau.") },
+            title = { Text("Xóa đánh giá vĩnh viễn?") },
+            text = {
+                Text("Đánh giá đã xóa sẽ bị gỡ vĩnh viễn và bạn sẽ không thể gửi đánh giá mới cho lịch hẹn này (chính sách D-31).")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -100,14 +130,18 @@ fun ReviewSubmitScreen(
                         showDeleteConfirm = false
                         scope.launch {
                             isSubmitting = true
-                            reviewRepo.deleteServiceReview(targetId)
+                            reviewRepo.deleteServiceReview(targetId, existingReview?.version)
                                 .onSuccess {
                                     isSubmitting = false
                                     existingReview = null
+                                    eligibility = ServiceReviewEligibilityDto(
+                                        eligible = false,
+                                        reasonCode = "PERMANENTLY_DELETED"
+                                    )
                                     comment = ""
                                     rating = 5
                                     selectedTags = emptySet()
-                                    snackbarHostState.showSnackbar("Đã xóa đánh giá")
+                                    snackbarHostState.showSnackbar("Đã xóa vĩnh viễn đánh giá")
                                     onReviewSubmitted()
                                 }
                                 .onFailure { err ->
@@ -117,7 +151,7 @@ fun ReviewSubmitScreen(
                         }
                     }
                 ) {
-                    Text("Xóa", color = MaterialTheme.colorScheme.error)
+                    Text("Xóa vĩnh viễn", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -132,7 +166,7 @@ fun ReviewSubmitScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(if (existingReview != null) "Chỉnh sửa đánh giá" else "Đánh giá dịch vụ")
+                    Text(if (existingReview != null) "Đánh giá của bạn" else "Đánh giá dịch vụ")
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
@@ -145,149 +179,223 @@ fun ReviewSubmitScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Text(
-                text = "Trải nghiệm dịch vụ của bạn như thế nào?",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            // 5 Sao đánh giá (48dp touch target)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in 1..5) {
-                    IconButton(
-                        onClick = { rating = i },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (i <= rating) Icons.Filled.Star else Icons.Outlined.Star,
-                            contentDescription = "Sao $i",
-                            tint = if (i <= rating) HcStarGold else MaterialTheme.colorScheme.outlineVariant,
-                            modifier = Modifier.size(36.dp)
+        if (isLoadingExisting) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator()
+            }
+        } else if (blockedReason != null) {
+            val blockedMessage = when (blockedReason) {
+                "PERMANENTLY_DELETED" -> "Bạn đã xóa đánh giá cho lịch hẹn này. Theo quy định D-31, không thể gửi lại đánh giá mới."
+                "HIDDEN_BY_ADMIN" -> "Đánh giá cho lịch hẹn này đã bị ẩn do vi phạm quy định cộng đồng."
+                "WARRANTY_REWORK_INELIGIBLE" -> "Lịch hẹn bảo hành 0đ không áp dụng gửi đánh giá mới."
+                "WINDOW_EXPIRED" -> "Đã quá hạn 30 ngày kể từ khi nghiệm thu nên không thể gửi đánh giá."
+                else -> "Chỉ các lịch hẹn đã nghiệm thu (ACCEPTED) trong vòng 30 ngày mới được đánh giá."
+            }
+            Column(
+                modifier = Modifier.fillMaxSize().padding(paddingValues).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Không thể gửi đánh giá",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = blockedMessage,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            }
-
-            Text(
-                text = when (rating) {
-                    5 -> "Tuyệt vời! Rất hài lòng"
-                    4 -> "Tốt, hài lòng"
-                    3 -> "Bình thường"
-                    2 -> "Chưa hài lòng"
-                    else -> "Rất tệ"
-                },
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            // Tags nhanh
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                tags.take(3).forEach { tag ->
-                    val isSelected = selectedTags.contains(tag)
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            selectedTags = if (isSelected) selectedTags - tag else selectedTags + tag
-                        },
-                        label = { Text(tag, fontSize = 11.sp) }
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = comment,
-                onValueChange = { comment = it },
-                label = { Text("Nhận xét chi tiết") },
-                placeholder = { Text("Chia sẻ đánh giá chân thực để giúp thợ nâng cao chất lượng phục vụ...") },
-                minLines = 4,
-                maxLines = 6,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp)
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            Button(
-                enabled = !isSubmitting && !isLoadingExisting,
-                onClick = {
-                    val fullComment = if (selectedTags.isNotEmpty()) {
-                        "${selectedTags.joinToString(", ")}. $comment".trim()
-                    } else {
-                        comment.trim()
-                    }
-
-                    if (fullComment.isBlank()) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Vui lòng để lại nhận xét")
-                        }
-                        return@Button
-                    }
-
-                    scope.launch {
-                        isSubmitting = true
-                        val current = existingReview
-                        val result = if (current != null) {
-                            reviewRepo.updateServiceReview(current.id, rating, fullComment)
-                        } else {
-                            reviewRepo.createServiceReview(bookingId, rating, fullComment)
-                        }
-                        isSubmitting = false
-                        result
-                            .onSuccess {
-                                snackbarHostState.showSnackbar(
-                                    if (current != null) "Đã cập nhật đánh giá!" else "Cảm ơn bạn đã gửi đánh giá!"
-                                )
-                                onReviewSubmitted()
-                            }
-                            .onFailure { err ->
-                                snackbarHostState.showSnackbar(err.message ?: "Không thể gửi đánh giá")
-                            }
-                    }
-                },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            ) {
-                if (isSubmitting || isLoadingExisting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(
-                        if (existingReview != null) "Cập nhật đánh giá" else "Gửi đánh giá",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            if (existingReview != null) {
                 OutlinedButton(
-                    enabled = !isSubmitting,
-                    onClick = { showDeleteConfirm = true },
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
+                    onClick = onBackClick,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("Xóa đánh giá", fontWeight = FontWeight.SemiBold)
+                    Text("Quay lại")
+                }
+            }
+        } else {
+            val inputsEnabled = (existingReview == null || canEditExisting) && !isSubmitting
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                if (existingReview != null) {
+                    val statusHint = when {
+                        editLimitReached -> "Đã sử dụng hết 1 lượt chỉnh sửa cho phép (D-31)."
+                        editWindowExpired -> "Đã quá hạn 7 ngày chỉnh sửa kể từ lúc gửi."
+                        else -> "Bạn còn 1 lần chỉnh sửa trong vòng 7 ngày kể từ khi gửi."
+                    }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = statusHint,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Trải nghiệm dịch vụ của bạn như thế nào?",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (i in 1..5) {
+                        IconButton(
+                            enabled = inputsEnabled,
+                            onClick = { rating = i },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (i <= rating) Icons.Filled.Star else Icons.Outlined.Star,
+                                contentDescription = "Sao $i",
+                                tint = if (i <= rating) HcStarGold else MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = when (rating) {
+                        5 -> "Tuyệt vời! Rất hài lòng"
+                        4 -> "Tốt, hài lòng"
+                        3 -> "Bình thường"
+                        2 -> "Chưa hài lòng"
+                        else -> "Rất tệ"
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    tags.take(3).forEach { tag ->
+                        val isSelected = selectedTags.contains(tag)
+                        FilterChip(
+                            enabled = inputsEnabled,
+                            selected = isSelected,
+                            onClick = {
+                                selectedTags = if (isSelected) selectedTags - tag else selectedTags + tag
+                            },
+                            label = { Text(tag, fontSize = 11.sp) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    enabled = inputsEnabled,
+                    value = comment,
+                    onValueChange = { comment = it },
+                    label = { Text("Nhận xét chi tiết") },
+                    placeholder = { Text("Chia sẻ đánh giá chân thực để giúp thợ nâng cao chất lượng phục vụ...") },
+                    minLines = 4,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                if (existingReview == null || canEditExisting) {
+                    Button(
+                        enabled = inputsEnabled,
+                        onClick = {
+                            val fullComment = if (selectedTags.isNotEmpty()) {
+                                "${selectedTags.joinToString(", ")}. $comment".trim()
+                            } else {
+                                comment.trim()
+                            }
+
+                            if (fullComment.isBlank()) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Vui lòng để lại nhận xét")
+                                }
+                                return@Button
+                            }
+
+                            scope.launch {
+                                isSubmitting = true
+                                val current = existingReview
+                                val result = if (current != null) {
+                                    reviewRepo.updateServiceReview(
+                                        current.id, rating, fullComment, current.version
+                                    )
+                                } else {
+                                    reviewRepo.createServiceReview(bookingId, rating, fullComment)
+                                }
+                                isSubmitting = false
+                                result
+                                    .onSuccess { saved ->
+                                        existingReview = saved
+                                        snackbarHostState.showSnackbar(
+                                            if (current != null) "Đã cập nhật đánh giá!" else "Cảm ơn bạn đã gửi đánh giá!"
+                                        )
+                                        onReviewSubmitted()
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Không thể gửi đánh giá")
+                                    }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                if (existingReview != null) "Cập nhật đánh giá (1 lần)" else "Gửi đánh giá",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                if (existingReview != null) {
+                    OutlinedButton(
+                        enabled = !isSubmitting,
+                        onClick = { showDeleteConfirm = true },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Xóa đánh giá vĩnh viễn", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }

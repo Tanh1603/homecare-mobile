@@ -7,6 +7,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -23,8 +24,21 @@ data class ReviewDto(
     val rating: Int,
     val comment: String = "",
     val status: String = "PUBLISHED",
+    val editCount: Int = 0,
+    val editedAt: String? = null,
+    val editableUntil: String? = null,
+    val version: Long? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null
+)
+
+@Serializable
+data class ServiceReviewEligibilityDto(
+    val eligible: Boolean,
+    val reasonCode: String,
+    val acceptedAt: String? = null,
+    val reviewDeadlineAt: String? = null,
+    val existingReview: ReviewDto? = null
 )
 
 @Serializable
@@ -49,6 +63,11 @@ data class CreateProductReviewRequest(
 )
 
 interface ReviewApiService {
+    @GET("service-reviews/eligibility/{bookingId}")
+    suspend fun getServiceReviewEligibility(
+        @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<ServiceReviewEligibilityDto>>
+
     @POST("service-reviews")
     suspend fun createServiceReview(
         @Body request: CreateServiceReviewRequest
@@ -57,7 +76,8 @@ interface ReviewApiService {
     @PATCH("service-reviews/{reviewId}")
     suspend fun updateServiceReview(
         @Path("reviewId") reviewId: String,
-        @Body request: UpdateReviewRequest
+        @Body request: UpdateReviewRequest,
+        @Header("If-Match") ifMatch: String? = null
     ): Response<ApiEnvelope<ReviewDto>>
 
     @GET("service-reviews/by-booking/{bookingId}")
@@ -67,7 +87,8 @@ interface ReviewApiService {
 
     @DELETE("service-reviews/{reviewId}")
     suspend fun deleteServiceReview(
-        @Path("reviewId") reviewId: String
+        @Path("reviewId") reviewId: String,
+        @Header("If-Match") ifMatch: String? = null
     ): Response<Unit>
 
     @GET("providers/{providerId}/service-reviews")

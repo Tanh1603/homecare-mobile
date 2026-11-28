@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +18,14 @@ class ReviewRepositoryTest {
         var existing: ReviewDto? = null
         var deletedId: String? = null
         var updatedRequest: UpdateReviewRequest? = null
+        var lastIfMatch: String? = null
+        var eligibilityDto = ServiceReviewEligibilityDto(
+            eligible = true,
+            reasonCode = "ELIGIBLE"
+        )
+
+        override suspend fun getServiceReviewEligibility(bookingId: String): Response<ApiEnvelope<ServiceReviewEligibilityDto>> =
+            Response.success(ApiEnvelope(success = true, code = 200, message = "OK", data = eligibilityDto))
 
         override suspend fun createServiceReview(request: CreateServiceReviewRequest): Response<ApiEnvelope<ReviewDto>> {
             val dto = ReviewDto(
@@ -24,7 +33,9 @@ class ReviewRepositoryTest {
                 authorName = "Nguyen Van A",
                 rating = request.rating,
                 comment = request.comment,
-                status = "PUBLISHED"
+                status = "PUBLISHED",
+                editCount = 0,
+                version = 3L
             )
             existing = dto
             return Response.success(ApiEnvelope(success = true, code = 201, message = "Created", data = dto))
@@ -32,15 +43,19 @@ class ReviewRepositoryTest {
 
         override suspend fun updateServiceReview(
             reviewId: String,
-            request: UpdateReviewRequest
+            request: UpdateReviewRequest,
+            ifMatch: String?
         ): Response<ApiEnvelope<ReviewDto>> {
             updatedRequest = request
+            lastIfMatch = ifMatch
             val dto = ReviewDto(
                 id = reviewId,
                 authorName = "Nguyen Van A",
                 rating = request.rating ?: 5,
                 comment = request.comment ?: "",
-                status = "PUBLISHED"
+                status = "PUBLISHED",
+                editCount = 1,
+                version = 4L
             )
             existing = dto
             return Response.success(ApiEnvelope(success = true, code = 200, message = "Updated", data = dto))
@@ -55,8 +70,9 @@ class ReviewRepositoryTest {
             }
         }
 
-        override suspend fun deleteServiceReview(reviewId: String): Response<Unit> {
+        override suspend fun deleteServiceReview(reviewId: String, ifMatch: String?): Response<Unit> {
             deletedId = reviewId
+            lastIfMatch = ifMatch
             existing = null
             return Response.success(204, Unit)
         }
@@ -78,6 +94,26 @@ class ReviewRepositoryTest {
     }
 
     @Test
+    fun `getServiceReviewEligibility returns D-31 eligibility state and existing review`() = runTest {
+        val fake = FakeReviewApiService()
+        val repo = ReviewRepository(fake)
+
+        val eligible = repo.getServiceReviewEligibility("booking-1")
+        assertTrue(eligible.isSuccess)
+        assertTrue(eligible.getOrNull()?.eligible == true)
+        assertEquals("ELIGIBLE", eligible.getOrNull()?.reasonCode)
+
+        fake.eligibilityDto = ServiceReviewEligibilityDto(
+            eligible = false,
+            reasonCode = "PERMANENTLY_DELETED"
+        )
+        val deleted = repo.getServiceReviewEligibility("booking-1")
+        assertTrue(deleted.isSuccess)
+        assertFalse(deleted.getOrNull()?.eligible == true)
+        assertEquals("PERMANENTLY_DELETED", deleted.getOrNull()?.reasonCode)
+    }
+
+    @Test
     fun `getServiceReviewByBooking returns null on 404 and dto when present`() = runTest {
         val fake = FakeReviewApiService()
         val repo = ReviewRepository(fake)
@@ -96,19 +132,22 @@ class ReviewRepositoryTest {
     }
 
     @Test
-    fun `update and delete service review succeed`() = runTest {
+    fun `update sends If-Match ETag and delete service review succeeds`() = runTest {
         val fake = FakeReviewApiService()
         val repo = ReviewRepository(fake)
-        repo.createServiceReview("booking-1", 4, "Ổn")
+        val created = repo.createServiceReview("booking-1", 4, "Ổn").getOrThrow()
 
-        val updated = repo.updateServiceReview("rev-1", 5, "Rất tốt")
+        val updated = repo.updateServiceReview("rev-1", 5, "Rất tốt", created.version)
         assertTrue(updated.isSuccess)
         assertEquals(5, updated.getOrNull()?.rating)
+        assertEquals(1, updated.getOrNull()?.editCount)
         assertEquals("Rất tốt", fake.updatedRequest?.comment)
+        assertEquals("\"v3\"", fake.lastIfMatch)
 
-        val deleted = repo.deleteServiceReview("rev-1")
+        val deleted = repo.deleteServiceReview("rev-1", updated.getOrNull()?.version)
         assertTrue(deleted.isSuccess)
         assertEquals("rev-1", fake.deletedId)
+        assertEquals("\"v4\"", fake.lastIfMatch)
         assertNull(repo.getServiceReviewByBooking("booking-1").getOrNull())
     }
 }
