@@ -92,6 +92,7 @@ fun TechJobDashboardScreen(
             // 1. Industrial Shift Command Hero Card
             item {
                 ShiftCommandHeroCard(
+                    technicianTitle = uiState.technicianDisplayTitle,
                     isOnline = uiState.isShiftOnline,
                     inProgressCount = uiState.inProgressJobs.size,
                     assignedCount = uiState.assignedJobs.size,
@@ -194,6 +195,7 @@ fun TechJobDashboardScreen(
 
 @Composable
 private fun ShiftCommandHeroCard(
+    technicianTitle: String,
     isOnline: Boolean,
     inProgressCount: Int,
     assignedCount: Int,
@@ -230,7 +232,7 @@ private fun ShiftCommandHeroCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isOnline) "AI AUTO-DISPATCH ĐANG BẬT" else "ĐANG TẠM NGHỈ NHẬN ĐƠN",
+                            text = if (isOnline) "ĐANG TRỰC NHẬN ĐƠN" else "ĐANG TẠM NGHỈ NHẬN ĐƠN",
                             color = if (isOnline) HcBrandSecondaryLight else Color(0xFFFBBF24),
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 11.sp
@@ -238,7 +240,7 @@ private fun ShiftCommandHeroCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "KTV Nguyễn Văn Hùng • Quận 1, Quận 3",
+                        text = technicianTitle,
                         color = Color.White,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold

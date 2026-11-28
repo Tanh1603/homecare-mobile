@@ -316,6 +316,7 @@ fun TechJobDetailScreen(
 
                         Spacer(modifier = Modifier.height(HcSpacing.md))
 
+                        val customerPhone = job.addressSnapshot?.phoneNumber?.trim().orEmpty()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
@@ -341,12 +342,15 @@ fun TechJobDetailScreen(
                             HcOutlinedButton(
                                 text = "Gọi khách hàng",
                                 onClick = {
-                                    runCatching {
-                                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:0909123456"))
-                                        context.startActivity(dialIntent)
+                                    if (customerPhone.isNotBlank()) {
+                                        runCatching {
+                                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$customerPhone"))
+                                            context.startActivity(dialIntent)
+                                        }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
+                                enabled = customerPhone.isNotBlank()
                             )
                         }
                     }

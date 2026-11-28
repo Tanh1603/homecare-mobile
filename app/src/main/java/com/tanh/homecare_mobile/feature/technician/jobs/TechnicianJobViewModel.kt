@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 data class TechJobUiState(
     val isLoading: Boolean = false,
     val isShiftOnline: Boolean = true,
+    val technicianDisplayTitle: String = "Kỹ thuật viên HomeCare",
     val assignedJobs: List<BookingDto> = emptyList(),
     val inProgressJobs: List<BookingDto> = emptyList(),
     val completedJobs: List<BookingDto> = emptyList(),
@@ -39,7 +40,17 @@ class TechnicianJobViewModel(
     fun syncOnlineStatus() {
         viewModelScope.launch {
             repository.getTechnicianProfile("me").onSuccess { profile ->
-                _uiState.value = _uiState.value.copy(isShiftOnline = profile.isOnline)
+                val suffix = profile.providerName.trim().ifBlank {
+                    profile.specialties.filter { it.isNotBlank() }.joinToString(", ")
+                }
+                val title = listOf(profile.fullName.trim(), suffix)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                    .ifBlank { "Kỹ thuật viên HomeCare" }
+                _uiState.value = _uiState.value.copy(
+                    isShiftOnline = profile.isOnline,
+                    technicianDisplayTitle = title
+                )
             }
         }
     }
