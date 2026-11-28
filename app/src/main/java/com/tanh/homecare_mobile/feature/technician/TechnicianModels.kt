@@ -120,6 +120,68 @@ data class TechSubmitCompletionRequest(
 )
 
 @Serializable
+data class CreatePartsRequestInput(
+    val partName: String,
+    val partCode: String? = null,
+    val quantity: Int = 1,
+    val partSource: String,
+    val supplierName: String? = null,
+    val costPrice: Long? = null,
+    val unitPrice: Long? = null,
+    val compatibilityNote: String? = null,
+    val evidenceRef: String? = null
+)
+
+@Serializable
+data class PartsRequestDto(
+    val id: String,
+    val bookingId: String,
+    val partName: String,
+    val quantity: Int = 1,
+    val partSource: String,
+    val status: String,
+    val unitPrice: Long? = null,
+    val refusalReason: String? = null,
+    val evidenceRef: String? = null,
+    val version: Long = 0L
+)
+
+@Serializable
+data class RefuseCustomerPartRequest(
+    val refusalReason: String,
+    val evidenceRef: String? = null
+)
+
+@Serializable
+data class RecordPartsUsageRequest(
+    val partsRequestId: String? = null,
+    val partName: String,
+    val partCode: String? = null,
+    val quantity: Int = 1,
+    val partSource: String,
+    val unitPrice: Long? = null,
+    val partsWarrantyStatus: String? = null,
+    val warrantyIssuer: String? = null,
+    val warrantyDurationDays: Int? = 0,
+    val warrantyTerms: String? = null,
+    val evidenceRef: String? = null,
+    val purchaseProofRef: String? = null
+)
+
+@Serializable
+data class PartsUsageDto(
+    val id: String,
+    val bookingId: String,
+    val partsRequestId: String? = null,
+    val partName: String,
+    val quantity: Int = 1,
+    val partSource: String,
+    val partsWarrantyStatus: String = "UNVERIFIED",
+    val warrantyIssuer: String? = null,
+    val warrantyDurationDays: Int? = 0
+)
+
+@Serializable
 data class TechWaitingForPartsRequest(
     val reason: String
 )

@@ -98,6 +98,9 @@ fun BookingDetailScreen(
     var revisionReason by remember { mutableStateOf("") }
     var showDisputeSheet by remember { mutableStateOf(false) }
     var disputeDescription by remember { mutableStateOf("") }
+    var showWarrantyClaimSheet by remember { mutableStateOf(false) }
+    var claimCategory by remember { mutableStateOf("WORKMANSHIP") }
+    var claimDescription by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -119,6 +122,55 @@ fun BookingDetailScreen(
     }
 
     val booking = uiState.selectedBooking
+
+    if (showWarrantyClaimSheet && booking != null) {
+        HcFormBottomSheet(
+            title = "Gửi yêu cầu bảo hành (0 đ)",
+            subtitle = "Chọn loại bảo hành và mô tả sự cố tái phát. Đối tác phải phản hồi trong vòng 48 giờ.",
+            hasUnsavedChanges = claimDescription.isNotBlank(),
+            confirmLabel = "Gửi yêu cầu bảo hành",
+            onDismiss = {
+                showWarrantyClaimSheet = false
+                claimDescription = ""
+            },
+            onConfirm = {
+                viewModel.submitWarrantyClaim(
+                    bookingId = booking.id,
+                    warrantyCategory = claimCategory,
+                    issueDescription = claimDescription.trim().ifBlank { "Lỗi tái phát sau sửa chữa" }
+                ) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Đã gửi yêu cầu bảo hành tới đối tác")
+                    }
+                }
+                showWarrantyClaimSheet = false
+                claimDescription = ""
+            }
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { claimCategory = "WORKMANSHIP" },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (claimCategory == "WORKMANSHIP") "✓ Tay nghề" else "Tay nghề")
+                }
+                OutlinedButton(
+                    onClick = { claimCategory = "PARTS" },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (claimCategory == "PARTS") "✓ Linh kiện" else "Linh kiện")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = claimDescription,
+                onValueChange = { claimDescription = it },
+                label = { Text("Mô tả sự cố tái phát") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 
     if (showNoShowSheet && booking != null) {
         HcFormBottomSheet(
@@ -557,6 +609,56 @@ fun BookingDetailScreen(
 
                 if (booking.status == "ACCEPTED") {
                     item {
+                        val activation = uiState.warrantySnapshots?.activationSnapshot
+                        val latestCommit = uiState.warrantySnapshots?.commitmentSnapshots?.lastOrNull()
+                        if (activation != null || latestCommit != null) {
+                            Card(
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Chế độ bảo hành đã kích hoạt",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                    val workDays = activation?.workmanshipDurationDays ?: latestCommit?.workmanshipDurationDays ?: 0
+                                    Text(
+                                        text = "Bảo hành tay nghề: $workDays ngày",
+                                        fontSize = 13.sp
+                                    )
+                                    activation?.endsAt?.let { ends ->
+                                        Text(
+                                            text = "Hiệu lực đến: $ends",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (activation?.materialDiscrepancy == true) {
+                                        Text(
+                                            text = "Cảnh báo chênh lệch bảo hành: ${activation.discrepancySummary ?: "Thời hạn thực tế thấp hơn cam kết ban đầu"}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { showWarrantyClaimSheet = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Yêu cầu bảo hành (0 đ)", fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = { showDisputeSheet = true },
                             shape = RoundedCornerShape(12.dp),

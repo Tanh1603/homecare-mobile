@@ -110,4 +110,31 @@ interface TechnicianApiService {
     suspend fun getTechnicianProfile(
         @Path("technicianId") technicianId: String
     ): Response<ApiEnvelope<TechnicianProfileDto>>
+
+    @POST("bookings/{bookingId}/parts-requests")
+    suspend fun createPartsRequest(
+        @Path("bookingId") bookingId: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: CreatePartsRequestInput
+    ): Response<ApiEnvelope<PartsRequestDto>>
+
+    @GET("bookings/{bookingId}/parts-requests")
+    suspend fun listPartsRequests(
+        @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<List<PartsRequestDto>>>
+
+    @POST("bookings/{bookingId}/parts-requests/{requestId}/refuse-customer-part")
+    suspend fun refuseCustomerPart(
+        @Path("bookingId") bookingId: String,
+        @Path("requestId") requestId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: RefuseCustomerPartRequest
+    ): Response<ApiEnvelope<PartsRequestDto>>
+
+    @POST("bookings/{bookingId}/parts-usage")
+    suspend fun recordPartsUsage(
+        @Path("bookingId") bookingId: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: RecordPartsUsageRequest
+    ): Response<ApiEnvelope<PartsUsageDto>>
 }

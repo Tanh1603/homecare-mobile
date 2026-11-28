@@ -227,4 +227,105 @@ class TechnicianJobViewModel(
     fun clearMessages() {
         _uiState.value = _uiState.value.copy(errorMessage = null, actionSuccessMessage = null)
     }
+
+    fun createPartsRequest(
+        bookingId: String,
+        partName: String,
+        quantity: Int,
+        partSource: String,
+        unitPrice: Long? = null,
+        compatibilityNote: String? = null,
+        evidenceRef: String? = null
+    ) {
+        viewModelScope.launch {
+            repository.createPartsRequest(
+                bookingId,
+                com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput(
+                    partName = partName.trim(),
+                    quantity = quantity.coerceAtLeast(1),
+                    partSource = partSource,
+                    unitPrice = unitPrice,
+                    compatibilityNote = compatibilityNote?.trim()?.takeIf { it.isNotBlank() },
+                    evidenceRef = evidenceRef?.trim()?.takeIf { it.isNotBlank() }
+                )
+            ).onSuccess {
+                _uiState.value = _uiState.value.copy(actionSuccessMessage = "Đã ghi nhận yêu cầu linh kiện: ${it.partName}")
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(errorMessage = err.message)
+            }
+        }
+    }
+
+    fun refuseCustomerPartByName(
+        bookingId: String,
+        partName: String,
+        refusalReason: String,
+        evidenceRef: String? = null
+    ) {
+        viewModelScope.launch {
+            val cleanReason = refusalReason.trim().ifBlank {
+                _uiState.value = _uiState.value.copy(errorMessage = "Vui lòng nhập lý do từ chối linh kiện khách.")
+                return@launch
+            }
+            val listResult = repository.listPartsRequests(bookingId)
+            val existing = listResult.getOrDefault(emptyList()).firstOrNull {
+                it.partSource == "CUSTOMER_SUPPLIED" &&
+                    it.status != "USED" &&
+                    it.status != "CANCELLED" &&
+                    (partName.isBlank() || it.partName.equals(partName.trim(), ignoreCase = true))
+            }
+            val target = existing ?: repository.createPartsRequest(
+                bookingId,
+                com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput(
+                    partName = partName.trim().ifBlank { "Linh kiện khách cung cấp" },
+                    quantity = 1,
+                    partSource = "CUSTOMER_SUPPLIED",
+                    evidenceRef = evidenceRef?.trim()?.takeIf { it.isNotBlank() }
+                )
+            ).getOrElse { err ->
+                _uiState.value = _uiState.value.copy(errorMessage = err.message)
+                return@launch
+            }
+            repository.refuseCustomerPart(bookingId, target.id, target.version, cleanReason, evidenceRef)
+                .onSuccess {
+                    _uiState.value = _uiState.value.copy(actionSuccessMessage = "Đã từ chối linh kiện khách & chuyển chờ linh kiện.")
+                    loadJobDetail(bookingId)
+                    loadJobs()
+                }.onFailure { err ->
+                    _uiState.value = _uiState.value.copy(errorMessage = err.message)
+                }
+        }
+    }
+
+    fun recordPartsUsage(
+        bookingId: String,
+        partName: String,
+        quantity: Int,
+        partSource: String,
+        unitPrice: Long? = null,
+        partsWarrantyStatus: String = "UNVERIFIED",
+        warrantyIssuer: String? = null,
+        warrantyDurationDays: Int = 0,
+        evidenceRef: String? = null
+    ) {
+        viewModelScope.launch {
+            repository.recordPartsUsage(
+                bookingId,
+                com.tanh.homecare_mobile.feature.technician.RecordPartsUsageRequest(
+                    partName = partName.trim(),
+                    quantity = quantity.coerceAtLeast(1),
+                    partSource = partSource,
+                    unitPrice = unitPrice,
+                    partsWarrantyStatus = partsWarrantyStatus,
+                    warrantyIssuer = warrantyIssuer?.takeIf { it.isNotBlank() },
+                    warrantyDurationDays = warrantyDurationDays.coerceAtLeast(0),
+                    evidenceRef = evidenceRef?.trim()?.takeIf { it.isNotBlank() }
+                )
+            ).onSuccess {
+                _uiState.value = _uiState.value.copy(actionSuccessMessage = "Đã ghi nhận sử dụng linh kiện: ${it.partName}")
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(errorMessage = err.message)
+            }
+        }
+    }
 }

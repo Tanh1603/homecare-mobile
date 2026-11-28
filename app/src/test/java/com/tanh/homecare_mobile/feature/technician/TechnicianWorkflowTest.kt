@@ -140,6 +140,18 @@ class TechnicianWorkflowTest {
                 request: TechCustomerNoShowRequest
             ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "CUSTOMER_NO_SHOW")))
 
+            override suspend fun createPartsRequest(bookingId: String, idempotencyKey: String, request: CreatePartsRequestInput) =
+                RetrofitResponse.success(ApiEnvelope(data = PartsRequestDto(id = "pr-1", bookingId = bookingId, partName = request.partName, quantity = request.quantity, partSource = request.partSource, status = "PROVIDER_APPROVED")))
+
+            override suspend fun listPartsRequests(bookingId: String) =
+                RetrofitResponse.success(ApiEnvelope(data = emptyList<PartsRequestDto>()))
+
+            override suspend fun refuseCustomerPart(bookingId: String, requestId: String, ifMatch: String?, request: RefuseCustomerPartRequest) =
+                RetrofitResponse.success(ApiEnvelope(data = PartsRequestDto(id = requestId, bookingId = bookingId, partName = "Part", quantity = 1, partSource = "CUSTOMER_SUPPLIED", status = "CUSTOMER_PART_REFUSED", refusalReason = request.refusalReason)))
+
+            override suspend fun recordPartsUsage(bookingId: String, idempotencyKey: String, request: RecordPartsUsageRequest) =
+                RetrofitResponse.success(ApiEnvelope(data = PartsUsageDto(id = "pu-1", bookingId = bookingId, partName = request.partName, quantity = request.quantity, partSource = request.partSource, warrantyDurationDays = request.warrantyDurationDays)))
+
             override suspend fun uploadWorkEvidence(bookingId: String, file: okhttp3.MultipartBody.Part) =
                 RetrofitResponse.success(
                     ApiEnvelope(

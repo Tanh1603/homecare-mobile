@@ -204,4 +204,15 @@ interface BookingApiService {
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 20
     ): Response<ApiEnvelope<PageResponse<DisputeDto>>>
+
+    @GET("bookings/{bookingId}/warranty-snapshots")
+    suspend fun getBookingWarrantySnapshots(
+        @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<BookingWarrantySnapshotsDto>>
+
+    @POST("warranty-claims")
+    suspend fun submitWarrantyClaim(
+        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Body request: SubmitWarrantyClaimRequest
+    ): Response<ApiEnvelope<WarrantyClaimDto>>
 }

@@ -355,4 +355,56 @@ class TechnicianRepository(
             status = "ACTIVE"
         )
     }
+
+    suspend fun createPartsRequest(
+        bookingId: String,
+        request: CreatePartsRequestInput
+    ): Result<PartsRequestDto> = runCatching {
+        val res = apiService.createPartsRequest(
+            bookingId = bookingId,
+            idempotencyKey = "parts-req-$bookingId-${System.currentTimeMillis()}",
+            request = request
+        )
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Tạo yêu cầu linh kiện thất bại (${res.code()})")
+    }
+
+    suspend fun listPartsRequests(bookingId: String): Result<List<PartsRequestDto>> = runCatching {
+        val res = apiService.listPartsRequests(bookingId)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else emptyList()
+    }
+
+    suspend fun refuseCustomerPart(
+        bookingId: String,
+        requestId: String,
+        version: Long,
+        reason: String,
+        evidenceRef: String? = null
+    ): Result<PartsRequestDto> = runCatching {
+        val res = apiService.refuseCustomerPart(
+            bookingId = bookingId,
+            requestId = requestId,
+            ifMatch = EtagStore.formatEtag(version),
+            request = RefuseCustomerPartRequest(
+                refusalReason = reason.trim(),
+                evidenceRef = evidenceRef?.trim()?.takeIf { it.isNotBlank() }
+            )
+        )
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Ghi nhận từ chối linh kiện thất bại (${res.code()})")
+    }
+
+    suspend fun recordPartsUsage(
+        bookingId: String,
+        request: RecordPartsUsageRequest
+    ): Result<PartsUsageDto> = runCatching {
+        val res = apiService.recordPartsUsage(
+            bookingId = bookingId,
+            idempotencyKey = "parts-use-$bookingId-${System.currentTimeMillis()}",
+            request = request
+        )
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else throw Exception(res.errorBody()?.string() ?: "Ghi nhận sử dụng linh kiện thất bại (${res.code()})")
+    }
 }

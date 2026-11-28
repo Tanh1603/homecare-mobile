@@ -317,3 +317,66 @@ data class ServiceRequestDto(
     val acceptedQuotationId: String? = null,
     val status: String
 )
+
+@Serializable
+data class WarrantyCommitmentSnapshotDto(
+    val id: String,
+    val bookingId: String,
+    val quotationId: String? = null,
+    val quotationVersion: Int = 1,
+    val serviceCategory: String? = null,
+    val workmanshipDurationDays: Int = 0,
+    val committedPartsJson: String? = null,
+    val policySummary: String? = null,
+    val committedAt: String? = null,
+    val committedByProfileId: String? = null
+)
+
+@Serializable
+data class WarrantyActivationSnapshotDto(
+    val id: String,
+    val bookingId: String,
+    val commitmentSnapshotId: String? = null,
+    val workmanshipDurationDays: Int = 0,
+    val startsAt: String? = null,
+    val endsAt: String? = null,
+    val actualPartsJson: String? = null,
+    val excludedScopeJson: String? = null,
+    val materialDiscrepancy: Boolean = false,
+    val discrepancySummary: String? = null,
+    val createdAt: String? = null
+)
+
+@Serializable
+data class BookingWarrantySnapshotsDto(
+    val bookingId: String? = null,
+    val commitmentSnapshots: List<WarrantyCommitmentSnapshotDto> = emptyList(),
+    val activationSnapshot: WarrantyActivationSnapshotDto? = null
+)
+
+@Serializable
+data class SubmitWarrantyClaimRequest(
+    val bookingId: String? = null,
+    val deviceId: String? = null,
+    val householdWarrantyId: String? = null,
+    val providerId: String? = null,
+    val warrantyCategory: String,
+    val warrantyIssuer: String = "PROVIDER",
+    val referenceSerial: String? = null,
+    val issueDescription: String,
+    val warrantyEvidenceRefs: List<String> = emptyList()
+)
+
+@Serializable
+data class WarrantyClaimDto(
+    val id: String,
+    val bookingId: String? = null,
+    val warrantyCategory: String,
+    val warrantyIssuer: String,
+    val warrantyVerificationStatus: String = "UNVERIFIED",
+    val claimStatus: String = "SUBMITTED",
+    val issueDescription: String,
+    val reworkBookingId: String? = null,
+    val providerResponseDeadlineAt: String? = null,
+    val createdAt: String? = null
+)
