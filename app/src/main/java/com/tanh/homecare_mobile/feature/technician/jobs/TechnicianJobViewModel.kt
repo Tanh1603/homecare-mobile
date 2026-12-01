@@ -9,6 +9,8 @@ import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 data class TechJobUiState(
@@ -31,9 +33,13 @@ class TechnicianJobViewModel(
     private val _uiState = MutableStateFlow(TechJobUiState())
     val uiState: StateFlow<TechJobUiState> = _uiState.asStateFlow()
 
-    init {
+    private var dashboardLoaded = false
+    private var jobsRefresh: Job? = null
+
+    fun ensureDashboardLoaded() {
+        if (dashboardLoaded) return
+        dashboardLoaded = true
         loadJobs()
-        loadCompletedHistory()
         syncOnlineStatus()
     }
 
@@ -81,16 +87,19 @@ class TechnicianJobViewModel(
     }
 
     fun loadJobs() {
-        viewModelScope.launch {
+        if (jobsRefresh?.isActive == true) return
+        jobsRefresh = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.getAssignedJobs()
+            val result = repository.listJobs()
+            ensureActive()
             result.onSuccess { allJobs ->
                 val assigned = allJobs.filter { it.status == "ASSIGNED" }
                 val inProgress = allJobs.filter { it.status == "IN_PROGRESS" }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     assignedJobs = assigned,
-                    inProgressJobs = inProgress
+                    inProgressJobs = inProgress,
+                    completedJobs = allJobs.filter { it.status in completedStatuses }
                 )
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
@@ -101,14 +110,9 @@ class TechnicianJobViewModel(
         }
     }
 
-    fun loadCompletedHistory() {
-        viewModelScope.launch {
-            val result = repository.getCompletedJobs()
-            result.onSuccess { completed ->
-                _uiState.value = _uiState.value.copy(completedJobs = completed)
-            }
-        }
-    }
+    private val completedStatuses = setOf(
+        "COMPLETED", "COMPLETED_PENDING_ACCEPTANCE", "ACCEPTED", "CUSTOMER_NO_SHOW", "CLOSED_UNRESOLVED"
+    )
 
     fun loadJobDetail(bookingId: String) {
         viewModelScope.launch {
@@ -220,10 +224,17 @@ class TechnicianJobViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     activeJob = updatedJob,
-                    actionSuccessMessage = "Đã cập nhật bước: $kind"
+                    actionSuccessMessage = when (kind.uppercase()) {
+                        "ARRIVED" -> "Đã xác nhận đến nơi"
+                        "DIAGNOSED" -> "Đã lưu kết quả khảo sát / chẩn đoán"
+                        "IN_PROGRESS", "STARTED" -> "Đã bắt đầu sửa chữa"
+                        "WAITING_FOR_PARTS" -> "Đã chuyển trạng thái chờ linh kiện"
+                        "CUSTOMER_NO_SHOW" -> "Đã ghi nhận khách vắng mặt"
+                        "COMPLETED" -> "Đã gửi nghiệm thu cho khách hàng"
+                        else -> "Đã lưu ghi chú kỹ thuật"
+                    }
                 )
                 loadJobs()
-                loadCompletedHistory()
                 loadTimeline(bookingId)
                 onSuccess()
             }.onFailure { err ->

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.technician.jobs.TechnicianJobViewModel
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
@@ -56,8 +56,9 @@ import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStarGold
+import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
 
 @Composable
 fun TechServiceHistoryScreen(
@@ -67,10 +68,6 @@ fun TechServiceHistoryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var searchQuery by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        viewModel.loadCompletedHistory()
-    }
 
     val filteredList = uiState.completedJobs.filter { job ->
         searchQuery.isBlank() ||
@@ -130,7 +127,7 @@ fun TechServiceHistoryScreen(
                             fontSize = 12.sp
                         )
                     }
-                    IconButton(onClick = { viewModel.loadCompletedHistory() }) {
+                    IconButton(onClick = { viewModel.loadJobs() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Tải lại", tint = Color.White)
                     }
                 }
@@ -163,36 +160,6 @@ fun TechServiceHistoryScreen(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.1f))
-                            .padding(10.dp)
-                    ) {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Star,
-                                    contentDescription = null,
-                                    tint = HcStarGold,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "4.9 / 5.0",
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 18.sp,
-                                    color = Color.White
-                                )
-                            }
-                            Text(
-                                text = "Đánh giá khách hàng",
-                                fontSize = 11.sp,
-                                color = Color(0xFFCBD5E1)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -290,14 +257,15 @@ private fun CompletedJobCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "ĐÃ NGHIỆM THU",
+                        text = if (job.purpose == "DIAGNOSTIC" && job.status == "COMPLETED") "Đã hoàn tất khảo sát"
+                        else HcStatusBadgeColors.forStatus(job.status, StatusDomain.BOOKING).labelVi,
                         color = HcStatusSuccess,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     )
                 }
                 Text(
-                    text = job.formattedPrice,
+                    text = if (job.purpose == "DIAGNOSTIC") "Phí khảo sát · ${job.formattedPrice}" else job.formattedPrice,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 14.sp,
                     color = HcBrandPrimary
@@ -307,7 +275,8 @@ private fun CompletedJobCard(
             Spacer(modifier = Modifier.height(HcSpacing.xs))
 
             Text(
-                text = job.serviceName ?: "Dịch vụ đã hoàn tất",
+                text = job.serviceName?.takeUnless { it.matches(Regex("""[A-Z0-9_]+(?: \([A-Z_]+\))?""")) }
+                    ?: "Dịch vụ đã hoàn tất",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -323,7 +292,7 @@ private fun CompletedJobCard(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = job.address,
+                    text = job.displayAddress,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -331,30 +300,9 @@ private fun CompletedJobCard(
 
             Spacer(modifier = Modifier.height(HcSpacing.sm))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    repeat(5) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = HcStarGold,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Khách đánh giá 5.0",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 HcOutlinedButton(
-                    text = "Biên bản",
+                    text = stringResource(R.string.tech_work_report),
                     onClick = onTimeline
                 )
             }

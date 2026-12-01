@@ -11,12 +11,19 @@ data class ServiceOfferingDto(
     val name: String,
     val category: String, // AIR_CONDITIONER, REFRIGERATOR, WASHING_MACHINE, WATER_PURIFIER, ELECTRICAL, PLUMBING
     val description: String? = null,
-    val basePrice: Long = 0L,
+    val basePrice: Long? = null,
     val estimatedDurationMinutes: Int = 60,
-    val active: Boolean = true
+    val active: Boolean = true,
+    val priceType: String? = null,
+    val inspectionFee: Long? = null,
+    val inspectionFeePolicy: String? = null
 ) {
     val formattedPrice: String
-        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", basePrice)
+        get() = when {
+            priceType == "QUOTE_REQUIRED" -> "Cần báo giá"
+            basePrice != null -> String.format(java.util.Locale.GERMANY, "%,d ₫", basePrice)
+            else -> "Chưa có giá"
+        }
 
     val categoryVi: String
         get() = when (category) {
@@ -142,7 +149,9 @@ data class BookingDto(
     val pendingRescheduleEnd: String? = null,
     val pendingRescheduleBy: String? = null,
     val pendingRescheduleReason: String? = null,
-    val inspectionFeePolicy: String? = null
+    val inspectionFeePolicy: String? = null,
+    val completionSummary: String? = null,
+    val purpose: String? = null
 ) {
     val displayAddress: String
         get() = addressSnapshot?.formattedAddress?.takeIf { it.isNotBlank() } ?: address
@@ -196,6 +205,7 @@ data class QuotationDto(
     val totalDueAfterCredit: Long = 0L,
     val policyVersion: String = "v1",
     val supersedeReason: String? = null,
+    val notes: String? = null,
     val revisionReason: String? = null,
     val rejectionReason: String? = null,
     val validUntil: String? = null,
@@ -205,7 +215,9 @@ data class QuotationDto(
 
 @Serializable
 data class AcceptQuotationRequest(
-    val version: Int
+    val version: Int,
+    val repairStart: String? = null,
+    val repairEnd: String? = null
 )
 
 @Serializable
@@ -233,7 +245,8 @@ data class CreateServiceRequestInput(
     val preferredStart: String? = null,
     val address: String? = null,
     val serviceAddressId: String? = null,
-    val issueDescription: String? = null
+    val issueDescription: String? = null,
+    val preferredEnd: String? = null
 )
 
 @Serializable
@@ -298,6 +311,22 @@ data class SelectFallbackProviderRequest(
 )
 
 @Serializable
+data class AcceptedPricingDto(
+    val itemsTotal: Long,
+    val inspectionFeePaid: Long,
+    val inspectionFeeCredit: Long,
+    val totalDueAfterCredit: Long
+)
+
+@Serializable
+data class JourneyPaymentsDto(
+    val expected: Long,
+    val collected: Long,
+    val refunded: Long,
+    val outstanding: Long
+)
+
+@Serializable
 data class ServiceRequestDto(
     val id: String,
     val requestType: String,
@@ -315,6 +344,11 @@ data class ServiceRequestDto(
     val diagnosticBookingId: String? = null,
     val repairBookingId: String? = null,
     val acceptedQuotationId: String? = null,
+    val acceptedPricing: AcceptedPricingDto? = null,
+    val payments: JourneyPaymentsDto? = null,
+    val agreedFixedPrice: Long? = null,
+    val preferredStart: String? = null,
+    val preferredEnd: String? = null,
     val status: String
 )
 
@@ -379,4 +413,25 @@ data class WarrantyClaimDto(
     val reworkBookingId: String? = null,
     val providerResponseDeadlineAt: String? = null,
     val createdAt: String? = null
+)
+
+
+@Serializable
+data class BookingPaymentSummaryDto(
+    val bookingId: String,
+    val expected: Long,
+    val collected: Long,
+    val refunded: Long,
+    val outstanding: Long,
+    val entries: List<BookingPaymentDto> = emptyList()
+)
+
+@Serializable
+data class BookingPaymentDto(
+    val id: String,
+    val amount: Long,
+    val method: String,
+    val reference: String? = null,
+    val refundOf: String? = null,
+    val confirmedAt: String
 )

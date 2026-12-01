@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -19,6 +21,12 @@ internal object ScheduleDateHelper {
     private val vnZone: TimeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
 
     fun todayIso(): String = formatIso(newCalendar())
+
+    fun currentScheduleTime(): Pair<String, String> {
+        val now = newCalendar()
+        val localTime = String.format(Locale.ROOT, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
+        return formatIso(now) to localTime
+    }
 
     fun mondayOfWeek(isoDate: String): String {
         val cal = parseIso(isoDate)
@@ -133,6 +141,7 @@ class TechnicianScheduleViewModel(
         )
     )
     val uiState: StateFlow<TechScheduleUiState> = _uiState.asStateFlow()
+    private var calendarLoad: Job? = null
 
     fun selectDate(isoDate: String) {
         val targetMonday = ScheduleDateHelper.mondayOfWeek(isoDate)
@@ -179,9 +188,11 @@ class TechnicianScheduleViewModel(
     fun loadCurrentWeek() {
         val from = _uiState.value.weekStartDate
         val to = ScheduleDateHelper.addDays(from, 6)
-        viewModelScope.launch {
+        calendarLoad?.cancel()
+        calendarLoad = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             val result = repository.getMyCalendar(from = from, to = to)
+            ensureActive()
             result.onSuccess { cal ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -231,7 +242,7 @@ class TechnicianScheduleViewModel(
                 _uiState.value = _uiState.value.copy(
                     isSubmittingRequest = false,
                     scheduleRequests = updated,
-                    successMessage = "Đã gửi yêu cầu điều chỉnh lịch tới quản lý tổ chức."
+                    successMessage = "Đã gửi. Lịch cập nhật sau khi quản lý duyệt."
                 )
                 onSubmitted()
             }.onFailure { err ->

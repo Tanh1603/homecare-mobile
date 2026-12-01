@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.rememberNavController
 import com.tanh.homecare_mobile.core.auth.JwtRoleParser
-import com.tanh.homecare_mobile.core.auth.RoleDestination
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.core.network.NetworkMonitor
@@ -77,12 +76,7 @@ class MainActivity : ComponentActivity() {
         } else if (!JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)) {
             if (BuildConfig.APP_FLAVOR == "TECHNICIAN") AppRoutes.WEB_ONLY_GATE else AppRoutes.CUSTOMER_ROLE_GATE
         } else {
-            when (JwtRoleParser.resolveDestination(existingToken)) {
-                RoleDestination.CUSTOMER_APP -> AppRoutes.CUSTOMER_HOME
-                RoleDestination.TECHNICIAN_APP -> AppRoutes.TECHNICIAN_HOME
-                RoleDestination.WEB_ONLY_GATE -> AppRoutes.WEB_ONLY_GATE
-                RoleDestination.UNAUTHENTICATED -> AppRoutes.LOGIN
-            }
+            if (BuildConfig.APP_FLAVOR == "TECHNICIAN") AppRoutes.TECHNICIAN_HOME else AppRoutes.CUSTOMER_HOME
         }
 
         // 5. Extract Deep Link Intent from Notification Click

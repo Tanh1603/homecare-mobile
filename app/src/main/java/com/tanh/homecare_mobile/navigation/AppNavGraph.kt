@@ -7,11 +7,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
@@ -36,7 +38,6 @@ import com.tanh.homecare_mobile.feature.auth.VerifyAndForgotScreen
 import com.tanh.homecare_mobile.feature.auth.VerifyMode
 import com.tanh.homecare_mobile.feature.auth.WebOnlyRoleGateScreen
 import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
-import com.tanh.homecare_mobile.feature.technician.TechnicianDependencies
 import com.tanh.homecare_mobile.feature.technician.auth.TechForgotPasswordScreen
 import com.tanh.homecare_mobile.feature.technician.auth.TechLoginScreen
 import com.tanh.homecare_mobile.feature.technician.auth.TechRoleGateScreen
@@ -107,28 +108,27 @@ fun AppNavGraph(
     startDestination: String = AppRoutes.LOGIN,
     modifier: Modifier = Modifier
 ) {
-    val homeViewModel = remember { CustomerDependencies.provideHomeViewModel() }
-    val checkoutViewModel = remember { CustomerDependencies.provideCheckoutViewModel() }
-    val householdViewModel = remember { CustomerDependencies.provideHouseholdViewModel() }
-    val bookingViewModel = remember { CustomerDependencies.provideBookingViewModel() }
-    val activityViewModel = remember { CustomerDependencies.provideActivityViewModel() }
+    val accessToken by tokenSessionManager.accessTokenFlow.collectAsState(
+        initial = tokenSessionManager.getAccessToken()
+    )
+    val subject = remember(accessToken) {
+        JwtRoleParser.sessionSubject(BuildConfig.APP_FLAVOR, accessToken)
+    }
+    val models = remember(subject) { subject?.let { RoleViewModels() } }
+    val roleSession = rememberUpdatedState(models)
+    DisposableEffect(models) {
+        onDispose { models?.clear() }
+    }
     val cartManager = CustomerDependencies.cartManager
 
-    val techJobViewModel = remember { TechnicianDependencies.provideJobViewModel() }
-    val techScheduleViewModel = remember { TechnicianDependencies.provideScheduleViewModel() }
-
-    val notificationRepository = remember {
+    val notificationRepository = remember(models) {
         try {
-            NotificationRepository(HomeCareApiClient.createService<NotificationApiService>())
+            models?.let { NotificationRepository(HomeCareApiClient.createService<NotificationApiService>()) }
         } catch (_: Exception) {
             null
         }
     }
-    val unreadNotificationCount = if (notificationRepository != null) {
-        notificationRepository.unreadCount.collectAsState().value
-    } else {
-        0
-    }
+    val notificationSession = rememberUpdatedState(notificationRepository)
 
     val coroutineScope = rememberCoroutineScope()
     val cartItems by cartManager.items.collectAsState()
@@ -137,24 +137,16 @@ fun AppNavGraph(
         authViewModel.navEvents.collectLatest { event ->
             when (event) {
                 is AuthNavEvent.NavigateToHome -> {
-                    if (isTechnicianFlavor() && event.destination != RoleDestination.TECHNICIAN_APP) {
-                        navController.navigate(AppRoutes.WEB_ONLY_GATE) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                        }
-                    } else if (isCustomerFlavor() && event.destination != RoleDestination.CUSTOMER_APP) {
-                        navController.navigate(AppRoutes.CUSTOMER_ROLE_GATE) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                        }
-                    } else {
-                        val targetRoute = when (event.destination) {
-                            RoleDestination.CUSTOMER_APP -> AppRoutes.CUSTOMER_HOME
-                            RoleDestination.TECHNICIAN_APP -> AppRoutes.TECHNICIAN_HOME
-                            RoleDestination.WEB_ONLY_GATE -> AppRoutes.WEB_ONLY_GATE
-                            RoleDestination.UNAUTHENTICATED -> AppRoutes.LOGIN
-                        }
-                        navController.navigate(targetRoute) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                        }
+                    val token = tokenSessionManager.getAccessToken()
+                    val destination = when {
+                        JwtRoleParser.sessionSubject(BuildConfig.APP_FLAVOR, token) != null ->
+                            if (isTechnicianFlavor()) AppRoutes.TECHNICIAN_HOME else AppRoutes.CUSTOMER_HOME
+                        event.destination == RoleDestination.UNAUTHENTICATED -> AppRoutes.LOGIN
+                        isTechnicianFlavor() -> AppRoutes.WEB_ONLY_GATE
+                        else -> AppRoutes.CUSTOMER_ROLE_GATE
+                    }
+                    navController.navigate(destination) {
+                        popUpTo(navController.graph.id) { inclusive = true }
                     }
                 }
                 is AuthNavEvent.NavigateToVerifyEmail -> {
@@ -300,28 +292,21 @@ fun AppNavGraph(
             )
         }
 
-        customerNavGraph(
+        if (isCustomerFlavor()) customerNavGraph(
             navController = navController,
             tokenSessionManager = tokenSessionManager,
-            homeViewModel = homeViewModel,
-            checkoutViewModel = checkoutViewModel,
-            householdViewModel = householdViewModel,
-            bookingViewModel = bookingViewModel,
-            activityViewModel = activityViewModel,
+            session = roleSession,
             cartManager = cartManager,
             cartItemCount = cartItems.sumOf { it.quantity },
-            notificationRepository = notificationRepository,
-            unreadNotificationCount = unreadNotificationCount
+            notificationSession = notificationSession
         )
 
-        technicianNavGraph(
+        if (isTechnicianFlavor()) technicianNavGraph(
             navController = navController,
             tokenSessionManager = tokenSessionManager,
             coroutineScope = coroutineScope,
-            techJobViewModel = techJobViewModel,
-            techScheduleViewModel = techScheduleViewModel,
-            notificationRepository = notificationRepository,
-            unreadNotificationCount = unreadNotificationCount
+            session = roleSession,
+            notificationSession = notificationSession
         )
     }
 }

@@ -20,10 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,7 +44,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +72,7 @@ fun BookingCreateAutoDispatchScreen(
     viewModel: BookingViewModel,
     onBackClick: () -> Unit,
     onBookingCreated: (bookingId: String) -> Unit,
+    onQuoteRequestSent: (requestId: String) -> Unit,
     savedAddresses: List<UserAddressDto> = emptyList(),
     onManageAddressesClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -90,7 +89,14 @@ fun BookingCreateAutoDispatchScreen(
             else catalogState.services.firstOrNull()?.id ?: ""
         )
     }
-    val selectedService = catalogState.services.firstOrNull { it.id == selectedServiceId }
+    val catalogService = catalogState.services.firstOrNull { it.id == selectedServiceId }
+    val serviceDetails by produceState<Result<ServiceOfferingDto>?>(null, selectedServiceId, catalogService) {
+        value = null
+        if (catalogService == null && BookingViewModel.isValidUuid(selectedServiceId)) {
+            value = viewModel.loadServiceDetails(selectedServiceId)
+        }
+    }
+    val selectedService = catalogService ?: serviceDetails?.getOrNull()?.takeIf { it.id == selectedServiceId }
 
     var selectedAddressId by remember(savedAddresses, initialAddress) {
         mutableStateOf(
@@ -101,22 +107,24 @@ fun BookingCreateAutoDispatchScreen(
     }
     var address by remember { mutableStateOf(initialAddress ?: "") }
     var notes by remember { mutableStateOf("") }
-    var selectedTimeSlotIndex by remember { mutableIntStateOf(0) }
+    var selectedTimeSlot by rememberSaveable { mutableStateOf<BookingTimeSlot?>(null) }
     var successBookingId by remember { mutableStateOf<String?>(null) }
 
     val isWarrantyClaim = !warrantyId.isNullOrBlank()
     val hasPreferredProvider = !preferredProviderId.isNullOrBlank()
-
-    val timeSlots = listOf(
-        "Hôm nay (Trong 2 giờ tới)",
-        "Sáng mai (08:00 - 12:00)",
-        "Chiều mai (13:30 - 17:30)"
-    )
+    val needsQuote = !isWarrantyClaim && selectedService?.priceType == "QUOTE_REQUIRED"
+    var quoteSubmittedAt by remember(selectedServiceId, selectedAddressId, selectedTimeSlot, notes.trim()) {
+        mutableStateOf<Long?>(null)
+    }
 
     LaunchedEffect(createState) {
         when (val state = createState) {
             is BookingCreateUiState.Success -> {
                 successBookingId = state.booking.id
+            }
+            is BookingCreateUiState.QuoteRequestSent -> {
+                viewModel.resetCreateState()
+                onQuoteRequestSent(state.requestId)
             }
             is BookingCreateUiState.Error -> {
                 snackbarHostState.showSnackbar(state.message)
@@ -144,21 +152,7 @@ fun BookingCreateAutoDispatchScreen(
                 Text("Đặt lịch thành công!", fontWeight = FontWeight.Bold)
             },
             text = {
-                Column {
-                    Text("Mã đặt lịch: #$bId", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        if (isWarrantyClaim) {
-                            "Yêu cầu bảo hành miễn phí 0 ₫ đã được gửi tới hệ thống. Hệ thống AI đang ưu tiên điều phối thợ kỹ thuật chính hãng gần bạn nhất."
-                        } else if (hasPreferredProvider) {
-                            "Yêu cầu đã được gửi tới đơn vị sửa chữa yêu thích của bạn (+25 điểm ưu tiên Auto-Dispatch)."
-                        } else {
-                            "Hệ thống AI Auto-Dispatch đang quét kỹ thuật viên trong bán kính 10km và điều phối thợ có tay nghề phù hợp nhất."
-                        },
-                        fontSize = 13.sp,
-                        color = Color.DarkGray
-                    )
-                }
+                Text("Bạn có thể theo dõi lịch trong Hoạt động.")
             },
             confirmButton = {
                 Button(
@@ -176,7 +170,7 @@ fun BookingCreateAutoDispatchScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Đặt lịch dịch vụ") },
+                title = { Text(if (needsQuote) "Yêu cầu báo giá" else "Đặt lịch dịch vụ") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
@@ -197,87 +191,22 @@ fun BookingCreateAutoDispatchScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Banner chế độ đặt lịch trực quan
-            when {
-                isWarrantyClaim -> {
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "YÊU CẦU BẢO HÀNH MIỄN PHÍ 0 ₫",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = Color(0xFF1B5E20)
-                                )
-                                Text(
-                                    text = "Áp dụng theo hợp đồng bảo hành điện tử chính hãng. Bạn không phải thanh toán tiền công kiểm tra.",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF2E7D32)
-                                )
-                            }
-                        }
-                    }
-                }
-                hasPreferredProvider -> {
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFEDE7F6)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFF512DA8), modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "ĐẶT THỢ QUEN (+25đ Ưu tiên)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = Color(0xFF311B92)
-                                )
-                                Text(
-                                    text = "Ưu tiên phân công kỹ thuật viên của đơn vị quen thuộc mà bạn đã chọn.",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF512DA8)
-                                )
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Handyman, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = "ĐẶT LỊCH DỊCH VỤ NHANH",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Text(
-                                    text = "Hệ thống kết nối đơn vị dịch vụ có kỹ thuật viên phù hợp theo khu vực địa chỉ của bạn.",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                    }
+            if (isWarrantyClaim) {
+                Text("Yêu cầu bảo hành", style = MaterialTheme.typography.titleSmall)
+            } else if (hasPreferredProvider) {
+                Text("Ưu tiên thợ quen", style = MaterialTheme.typography.titleSmall)
+            }
+            if (hasValidInitialService && selectedService != null) {
+                Text(selectedService.name, style = MaterialTheme.typography.titleMedium)
+            }
+            if (needsQuote) {
+                selectedService?.providerName?.takeIf { it.isNotBlank() }?.let {
+                    Text("Gửi đến $it", style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
             // Chọn địa chỉ chuẩn từ Sổ địa chỉ (Tỉnh/TP -> Phường/Xã + địa chỉ chi tiết)
-            Text("Địa chỉ thực hiện dịch vụ", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("Địa chỉ", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (savedAddresses.isNotEmpty()) {
                 SavedAddressSelector(
                     addresses = savedAddresses,
@@ -296,14 +225,9 @@ fun BookingCreateAutoDispatchScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Bạn chưa có địa chỉ chuẩn trong Sổ địa chỉ",
+                            text = "Cần thêm địa chỉ để đặt lịch",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp
-                        )
-                        Text(
-                            text = "Vui lòng thêm địa chỉ theo chuẩn Tỉnh/TP → Phường/Xã để xác định chính xác vùng phục vụ.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Button(
                             onClick = onManageAddressesClick,
@@ -312,24 +236,24 @@ fun BookingCreateAutoDispatchScreen(
                         ) {
                             Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Thêm địa chỉ trong Sổ địa chỉ")
+                            Text("Thêm địa chỉ")
                         }
                     }
                 }
             }
 
             // Khung giờ mong muốn
-            Text("Khung giờ mong muốn", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(if (needsQuote) "Giờ khảo sát mong muốn" else "Khung giờ mong muốn", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                timeSlots.forEachIndexed { index, slot ->
+                BookingTimeSlot.entries.forEach { slot ->
                     FilterChip(
-                        selected = selectedTimeSlotIndex == index,
-                        onClick = { selectedTimeSlotIndex = index },
+                        selected = selectedTimeSlot == slot,
+                        onClick = { selectedTimeSlot = slot },
                         label = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(slot)
+                                Text(slot.label)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -357,11 +281,11 @@ fun BookingCreateAutoDispatchScreen(
                 )
             }
 
-            Text("Mô tả hiện tượng / Yêu cầu chi tiết", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text("Mô tả sự cố", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                placeholder = { Text("VD: Điều hòa bật không mát, có tiếng kêu rè rè ở cục nóng...") },
+                placeholder = { Text("Ví dụ: Máy lạnh bật nhưng không mát") },
                 minLines = 3,
                 maxLines = 5,
                 modifier = Modifier.fillMaxWidth(),
@@ -376,66 +300,65 @@ fun BookingCreateAutoDispatchScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Chi phí dự kiến:", fontSize = 15.sp)
+                Text("Chi phí dự kiến", fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Text(
-                    text = if (isWarrantyClaim) "0 ₫ (Miễn phí)" else "Theo giá niêm yết dịch vụ",
+                    text = when {
+                        isWarrantyClaim -> "0 ₫ (Bảo hành)"
+                        needsQuote -> "Chờ báo giá"
+                        selectedService != null -> selectedService.formattedPrice
+                        selectedServiceId.isBlank() -> "Chọn dịch vụ"
+                        serviceDetails?.isFailure == true -> "Chưa tải được giá"
+                        else -> "Đang tải giá"
+                    },
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (isWarrantyClaim) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary
                 )
+            }
+            if (!isWarrantyClaim && selectedService != null) {
+                val fee = selectedService.inspectionFee
+                if (fee != null && (needsQuote || fee > 0)) {
+                    val feeLabel = if (fee > 0) String.format(java.util.Locale.GERMANY, "%,d ₫", fee) else "Miễn phí"
+                    Text("Phí khảo sát: $feeLabel", style = MaterialTheme.typography.bodyMedium)
+                    if (fee > 0) {
+                        val policy = when (selectedService.inspectionFeePolicy) {
+                            "CREDIT_FULL" -> "Khấu trừ khi tiếp tục sửa chữa."
+                            "NON_CREDITABLE" -> "Thu riêng, không khấu trừ vào phí sửa chữa."
+                            else -> null
+                        }
+                        policy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
             }
 
             Spacer(Modifier.height(8.dp))
 
             Button(
                 onClick = {
-                    val selectedSaved = savedAddresses.firstOrNull { it.id == selectedAddressId }
-                    if (selectedAddressId.isNullOrBlank()) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Vui lòng chọn hoặc thêm địa chỉ chuẩn từ Sổ địa chỉ")
-                        }
+                    val slot = selectedTimeSlot ?: return@Button
+                    val service = selectedService ?: return@Button
+                    val addressId = selectedAddressId
+                    if (addressId.isNullOrBlank()) {
+                        scope.launch { snackbarHostState.showSnackbar("Vui lòng chọn hoặc thêm địa chỉ.") }
                         return@Button
                     }
-                    val resolvedServiceId = selectedServiceId.trim()
-                    if (!BookingViewModel.isValidUuid(resolvedServiceId)) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Vui lòng chọn dịch vụ cần đặt trước khi xác nhận")
-                        }
-                        return@Button
-                    }
-                    val resolvedDeviceId = deviceId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) }
-                    val resolvedProviderId = preferredProviderId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) }
-                    val resolvedAddressText = selectedSaved?.formattedAddress ?: address.trim()
-
-                    if (isWarrantyClaim && resolvedDeviceId != null) {
-                        viewModel.createWarrantyClaimBooking(
-                            serviceId = resolvedServiceId,
-                            deviceId = resolvedDeviceId,
-                            warrantyId = warrantyId!!.trim(),
-                            address = resolvedAddressText,
-                            notes = notes.trim().ifEmpty { null },
-                            serviceAddressId = selectedAddressId
-                        )
-                    } else if (hasPreferredProvider && resolvedProviderId != null) {
-                        viewModel.createPreferredProviderBooking(
-                            serviceId = resolvedServiceId,
-                            providerId = resolvedProviderId,
-                            deviceId = resolvedDeviceId,
-                            address = resolvedAddressText,
-                            notes = notes.trim().ifEmpty { null },
-                            serviceAddressId = selectedAddressId
-                        )
-                    } else {
-                        viewModel.createStandardMarketplaceBooking(
-                            serviceId = resolvedServiceId,
-                            deviceId = resolvedDeviceId,
-                            address = resolvedAddressText,
-                            notes = notes.trim().ifEmpty { null },
-                            serviceAddressId = selectedAddressId
-                        )
-                    }
+                    val now = System.currentTimeMillis()
+                    val windowTime = if (needsQuote) {
+                        quoteSubmittedAt ?: now.also { quoteSubmittedAt = it }
+                    } else now
+                    viewModel.submitServiceOrder(
+                        service = service,
+                        warrantyId = warrantyId?.trim()?.takeIf { it.isNotEmpty() },
+                        preferredProviderId = preferredProviderId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) },
+                        deviceId = deviceId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) },
+                        address = savedAddresses.firstOrNull { it.id == addressId }?.formattedAddress ?: address.trim(),
+                        notes = notes.trim().ifEmpty { null },
+                        addressId = addressId,
+                        window = slot.window(windowTime)
+                    )
                 },
-                enabled = createState !is BookingCreateUiState.Submitting,
+                enabled = selectedTimeSlot != null && selectedService != null &&
+                    createState !is BookingCreateUiState.Submitting && createState !is BookingCreateUiState.QuoteRequestSent,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
@@ -450,7 +373,11 @@ fun BookingCreateAutoDispatchScreen(
                     Icon(Icons.Default.CheckCircle, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (isWarrantyClaim) "Xác nhận yêu cầu bảo hành 0 ₫" else "Xác nhận đặt lịch dịch vụ",
+                        when {
+                            isWarrantyClaim -> "Xác nhận yêu cầu bảo hành"
+                            needsQuote -> "Gửi yêu cầu báo giá"
+                            else -> "Xác nhận đặt lịch dịch vụ"
+                        },
                         fontWeight = FontWeight.Bold
                     )
                 }

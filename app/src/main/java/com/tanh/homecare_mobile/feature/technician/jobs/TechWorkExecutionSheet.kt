@@ -66,6 +66,7 @@ fun TechWorkExecutionSheet(
     bookingId: String,
     actionKind: String, // ARRIVED, DIAGNOSED, IN_PROGRESS, NOTE, COMPLETED
     isLoading: Boolean,
+    isSurvey: Boolean = false,
     hasPendingExtraCostApproval: Boolean = false,
     onUploadEvidence: (fileName: String, contentType: String, bytes: ByteArray, onUploaded: (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onCreatePartsRequest: (partName: String, quantity: Int, partSource: String, unitPrice: Long?, compatibilityNote: String?, evidenceRef: String?) -> Unit = { _, _, _, _, _, _ -> },
@@ -83,6 +84,8 @@ fun TechWorkExecutionSheet(
 ) {
     val context = LocalContext.current
     var note by remember { mutableStateOf("") }
+    var suggestedMaterials by remember { mutableStateOf("") }
+    val isSurveyResult = isSurvey && actionKind == "DIAGNOSED"
     val networkAvailable = LocalNetworkAvailable.current
     val uploadedEvidenceIds = remember { mutableStateListOf<String>() }
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -115,7 +118,7 @@ fun TechWorkExecutionSheet(
     val parsedUnitPrice = partUnitPriceText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
     val totalExtraCost = if (partName.isNotBlank() && parsedUnitPrice > 0L) parsedUnitPrice * parsedQty else 0L
 
-    val quickChips = when (actionKind) {
+    val quickChips = if (isSurvey) emptyList() else when (actionKind) {
         "ARRIVED" -> listOf(
             "Đã có mặt tại địa chỉ khách hàng đúng hẹn",
             "Đã chụp ảnh hiện trạng máy trước khi tháo kiểm tra",
@@ -187,8 +190,8 @@ fun TechWorkExecutionSheet(
         ) {
             Text(
                 text = when (actionKind) {
-                    "ARRIVED" -> "Bước 1/4: Check-in Đã đến nơi & Chụp ảnh trước sửa"
-                    "DIAGNOSED" -> "Bước 2/4: Chẩn đoán & Báo giá vật tư phát sinh"
+                    "ARRIVED" -> if (isSurvey) "Đến nơi khảo sát" else "Bước 1/4: Check-in Đã đến nơi & Chụp ảnh trước sửa"
+                    "DIAGNOSED" -> if (isSurvey) "Kết quả khảo sát" else "Bước 2/4: Chẩn đoán & Báo giá vật tư phát sinh"
                     "IN_PROGRESS", "STARTED" -> "Bước 3/4: Bắt đầu thực hiện sửa chữa"
                     "COMPLETED" -> "Bước 4/4: Nghiệm thu & Bàn giao thiết bị"
                     else -> "Ghi chú kỹ thuật bổ sung"
@@ -200,7 +203,8 @@ fun TechWorkExecutionSheet(
             Spacer(modifier = Modifier.height(HcSpacing.xs))
 
             Text(
-                text = "Mọi cập nhật kèm hình ảnh hiện trường và vật tư được đồng bộ tức thì tới ứng dụng của khách hàng.",
+                text = if (isSurvey) "Tổ chức dùng kết quả khảo sát để lập báo giá."
+                else "Cập nhật hiện trường được gửi đến khách hàng.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -208,7 +212,7 @@ fun TechWorkExecutionSheet(
             Spacer(modifier = Modifier.height(HcSpacing.md))
 
             // 1. Before / After Evidence Photo Capture Section (for ARRIVED, DIAGNOSED, COMPLETED)
-            if (actionKind == "ARRIVED" || actionKind == "DIAGNOSED" || actionKind == "COMPLETED") {
+            if (!isSurvey && actionKind in setOf("ARRIVED", "DIAGNOSED", "COMPLETED")) {
                 Text(
                     text = if (actionKind == "COMPLETED") "Ảnh hiện trường SAU sửa chữa (Nghiệm thu):"
                     else "Ảnh hiện trường TRƯỚC sửa chữa (Hiện trạng):",
@@ -225,7 +229,7 @@ fun TechWorkExecutionSheet(
             }
 
             // 2. Real Parts Request / Usage Section (D-19, BR-PART-01..02 — no mock parts)
-            if (actionKind == "DIAGNOSED" || actionKind == "IN_PROGRESS") {
+            if (!isSurvey && (actionKind == "DIAGNOSED" || actionKind == "IN_PROGRESS")) {
                 Text(
                     text = "Linh kiện & Vật tư thay thế (nếu có):",
                     style = MaterialTheme.typography.labelMedium,
@@ -493,13 +497,28 @@ fun TechWorkExecutionSheet(
             HcTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = if (actionKind == "COMPLETED") "Biên bản kết quả nghiệm thu (bắt buộc)" else "Ghi chú hiện trường",
+                label = when {
+                    isSurveyResult -> "Tình trạng và kết quả kiểm tra"
+                    actionKind == "COMPLETED" -> "Biên bản kết quả nghiệm thu (bắt buộc)"
+                    else -> "Ghi chú hiện trường"
+                },
                 placeholder = "Nhập kết quả kiểm tra, thông số kỹ thuật...",
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(HcSpacing.md))
+
+            if (isSurveyResult) {
+                HcTextField(
+                    value = suggestedMaterials,
+                    onValueChange = { suggestedMaterials = it },
+                    label = "Vật tư đề xuất (không bắt buộc)",
+                    singleLine = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(HcSpacing.md))
+            }
 
             OutlinedButton(
                 onClick = { imagePickerLauncher.launch("image/*") },
@@ -540,11 +559,11 @@ fun TechWorkExecutionSheet(
 
             HcPrimaryButton(
                 text = when (actionKind) {
-                    "ARRIVED" -> "Xác nhận Đã đến nơi (ARRIVED)"
-                    "DIAGNOSED" -> if (totalExtraCost > 0) "Lưu Chẩn đoán & Báo giá (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else "Xác nhận Đã chẩn đoán (DIAGNOSED)"
-                    "IN_PROGRESS", "STARTED" -> "Xác nhận Bắt đầu sửa chữa (IN_PROGRESS)"
-                    "WAITING_FOR_PARTS" -> "Xác nhận Chờ linh kiện (WAITING_FOR_PARTS)"
-                    "CUSTOMER_NO_SHOW" -> "Báo Khách vắng mặt (CUSTOMER_NO_SHOW)"
+                    "ARRIVED" -> "Xác nhận đã đến nơi"
+                    "DIAGNOSED" -> if (isSurvey) "Hoàn tất khảo sát" else if (totalExtraCost > 0) "Lưu chẩn đoán & báo giá (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else "Xác nhận đã chẩn đoán"
+                    "IN_PROGRESS", "STARTED" -> "Xác nhận bắt đầu sửa chữa"
+                    "WAITING_FOR_PARTS" -> "Xác nhận chờ linh kiện"
+                    "CUSTOMER_NO_SHOW" -> "Báo khách vắng mặt"
                     "COMPLETED" -> "Gửi nghiệm thu cho khách hàng"
                     else -> "Lưu ghi chú kỹ thuật"
                 },
@@ -554,20 +573,23 @@ fun TechWorkExecutionSheet(
                         " [Linh kiện: ${partName.trim()} × $parsedQty$costSuffix]"
                     } else ""
                     val baseNote = if (note.isBlank()) {
-                        quickChips.firstOrNull() ?: "Đã cập nhật bước $actionKind"
+                        quickChips.firstOrNull() ?: if (isSurvey) "Đã đến nơi khảo sát" else "Đã cập nhật bước $actionKind"
                     } else note
 
+                    val savedNote = if (isSurveyResult && suggestedMaterials.isNotBlank()) {
+                        "${baseNote.trim()}\nVật tư đề xuất: ${suggestedMaterials.trim()}"
+                    } else "$baseNote$partsSummary"
                     onSubmit(
                         actionKind,
-                        "$baseNote$partsSummary",
-                        totalExtraCost,
+                        savedNote,
+                        if (isSurvey) 0L else totalExtraCost,
                         uploadedEvidenceIds.toList(),
-                        partSource,
+                        partSource.takeUnless { isSurvey },
                         null
                     )
                 },
                 isLoading = isLoading,
-                enabled = networkAvailable &&
+                enabled = networkAvailable && (!isSurveyResult || note.isNotBlank()) &&
                     !(actionKind == "COMPLETED" && (hasPendingExtraCostApproval || uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
                     !(actionKind == "CUSTOMER_NO_SHOW" && (uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
                     !(actionKind == "WAITING_FOR_PARTS" && note.isBlank()),

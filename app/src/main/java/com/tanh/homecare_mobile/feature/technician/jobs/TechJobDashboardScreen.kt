@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +77,10 @@ fun TechJobDashboardScreen(
     onStartJobDirectly: (bookingId: String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.loadJobs()
+        onPauseOrDispose {}
+    }
 
     if (uiState.isLoading) {
         HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
@@ -325,11 +330,25 @@ private fun HeroMetricBox(
     }
 }
 
+private fun jobPurposeLabel(purpose: String?): String = when (purpose) {
+    "DIAGNOSTIC" -> "Khảo sát thiết bị"
+    "REPAIR" -> "Thực hiện sửa chữa"
+    "INSTALLATION" -> "Lắp đặt thiết bị"
+    "WARRANTY_REWORK" -> "Xử lý bảo hành"
+    else -> "Dịch vụ kỹ thuật"
+}
+
 @Composable
 private fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
     val completedSteps = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
     val nextAction = TechnicianWorkflowValidator.resolveNextActionKind(job)
-    val nextLabel = when (nextAction) {
+    val nextLabel = if (job.purpose == "DIAGNOSTIC") {
+        when (TechnicianWorkflowValidator.nextSurveyAction(job)) {
+            "ARRIVED" -> "Lịch khảo sát · Xác nhận đã đến nơi"
+            "DIAGNOSED" -> "Lịch khảo sát · Ghi kết quả"
+            else -> if (TechnicianWorkflowValidator.hasSurveyResult(job)) "Đã ghi kết quả khảo sát" else "Lịch khảo sát"
+        }
+    } else when (nextAction) {
         "ARRIVED" -> "Bước 1/4: Check-in Đã đến nơi"
         "DIAGNOSED" -> "Bước 2/4: Chẩn đoán & Báo giá vật tư"
         "IN_PROGRESS" -> "Bước 3/4: Tiến hành sửa chữa"
@@ -358,7 +377,11 @@ private fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "ĐANG TÁC NGHIỆP • BƯỚC $completedSteps/4",
+                        text = if (job.purpose == "DIAGNOSTIC") {
+                            "KHẢO SÁT THIẾT BỊ"
+                        } else {
+                            "${jobPurposeLabel(job.purpose).uppercase()} • BƯỚC $completedSteps/4"
+                        },
                         color = Color.White,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
@@ -447,7 +470,7 @@ private fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () ->
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "ĐÃ PHÂN CÔNG",
+                            text = jobPurposeLabel(job.purpose).uppercase(),
                             color = HcBrandSecondary,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 11.sp
@@ -542,7 +565,7 @@ private fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () ->
                     modifier = Modifier.weight(0.9f)
                 )
                 HcPrimaryButton(
-                    text = "Check-in Đến nơi (ARRIVED)",
+                    text = if (job.purpose == "DIAGNOSTIC") "Đến nơi khảo sát" else "Xác nhận đã đến nơi",
                     onClick = onStart,
                     modifier = Modifier.weight(1.5f)
                 )

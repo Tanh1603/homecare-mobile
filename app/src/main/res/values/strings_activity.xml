@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_bookings">Lịch đặt</string>
+    <string name="activity_orders">Đơn hàng</string>
+    <string name="activity_quote_service">Dịch vụ cần báo giá</string>
+    <string name="activity_technical_service">Dịch vụ kỹ thuật</string>
+    <string name="activity_waiting_provider">Đang chờ đơn vị tiếp nhận</string>
+    <string name="activity_survey_booked">Đã đặt lịch khảo sát</string>
+    <string name="activity_waiting_quote">Đang chờ báo giá</string>
+    <string name="activity_quote_available">Đã có báo giá</string>
+    <string name="activity_booked">Đã đặt lịch dịch vụ</string>
+    <string name="activity_cancelled">Đã hủy</string>
+    <string name="activity_expired">Đã hết hạn</string>
+    <string name="activity_processing">Đang xử lý</string>
+    <string name="activity_survey">Lịch khảo sát</string>
+    <string name="activity_repair">Lịch sửa chữa</string>
+    <string name="activity_appointment">Lịch dịch vụ</string>
+    <string name="activity_view_quote">Xem báo giá</string>
+    <string name="activity_cancel">Hủy yêu cầu</string>
+    <string name="activity_booking_detail">Chi tiết lịch đặt</string>
+    <string name="activity_accept_work">Xác nhận nghiệm thu</string>
+    <string name="activity_extra_cost">Chi phí phát sinh · %1$s</string>
+    <string name="activity_reschedule">Đề xuất đổi lịch · %1$s</string>
+</resources>

@@ -1,7 +1,10 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.EtagStore
+import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
+import retrofit2.Response
 
 interface BookingRepository {
     suspend fun listServices(category: String? = null): Result<List<ServiceOfferingDto>>
@@ -29,6 +32,8 @@ interface BookingRepository {
         request: CreateServiceRequestInput,
         idempotencyKey: String
     ): Result<ServiceRequestDto> = Result.failure(NotImplementedError())
+    suspend fun listActivityServiceRequests(): Result<List<ServiceRequestDto>> = listServiceRequests()
+
     suspend fun listServiceRequests(page: Int = 1, size: Int = 20): Result<List<ServiceRequestDto>> =
         Result.success(emptyList())
     suspend fun getServiceRequest(requestId: String): Result<ServiceRequestDto> =
@@ -38,7 +43,7 @@ interface BookingRepository {
     suspend fun acceptQuotation(
         requestId: String,
         quoteId: String,
-        version: Int,
+        request: AcceptQuotationRequest,
         idempotencyKey: String
     ): Result<QuotationDto> = Result.failure(NotImplementedError())
     suspend fun rejectQuotation(
@@ -97,6 +102,9 @@ interface BookingRepository {
         category: String,
         description: String
     ): Result<DisputeDto> = Result.failure(NotImplementedError())
+    suspend fun getBookingPayments(bookingId: String): Result<BookingPaymentSummaryDto> =
+        Result.failure(UnsupportedOperationException())
+
     suspend fun getBookingWarrantySnapshots(
         bookingId: String
     ): Result<BookingWarrantySnapshotsDto> = Result.success(BookingWarrantySnapshotsDto())
@@ -187,23 +195,37 @@ class DefaultBookingRepository(
         }
     }
 
-    override suspend fun listBookings(status: String?): Result<List<BookingDto>> {
-        return try {
-            val res = apiService.listBookings(status = status)
-            if (res.isSuccessful && res.body()?.data != null) {
-                val items = res.body()!!.data!!.items
-                items.forEach { dto ->
-                    if (dto.version != null && EtagStore.get("/api/v1/bookings/${dto.id}").isNullOrBlank()) {
-                        EtagStore.save("/api/v1/bookings/${dto.id}", EtagStore.formatEtag(dto.version))
-                    }
+    override suspend fun listBookings(status: String?): Result<List<BookingDto>> = runCatching {
+        loadActivityPages("Không thể tải lịch dịch vụ") { page ->
+            apiService.listBookings(status = status, page = page)
+        }.also { bookings ->
+            bookings.forEach { dto ->
+                val path = "/api/v1/bookings/${dto.id}"
+                dto.version?.takeIf { EtagStore.get(path).isNullOrBlank() }?.let {
+                    EtagStore.save(path, EtagStore.formatEtag(it))
                 }
-                Result.success(items)
-            } else {
-                Result.failure(Exception("Failed to list bookings"))
             }
-        } catch (e: Exception) {
-            Result.failure(e)
         }
+    }
+
+    override suspend fun listActivityServiceRequests(): Result<List<ServiceRequestDto>> = runCatching {
+        loadActivityPages("Không thể tải yêu cầu dịch vụ") { page -> apiService.listServiceRequests(page) }
+    }
+
+    private suspend fun <T> loadActivityPages(
+        errorMessage: String,
+        fetchPage: suspend (Int) -> Response<ApiEnvelope<PageResponse<T>>>
+    ): List<T> {
+        val items = mutableListOf<T>()
+        var page = 1
+        do {
+            val response = fetchPage(page)
+            val data = response.body()?.data?.toPagedResult()
+            if (!response.isSuccessful || data == null) throw IllegalStateException(errorMessage)
+            items += data.items
+            page++
+        } while (data.hasNextPage && page <= data.totalPages)
+        return items
     }
 
     override suspend fun getBooking(bookingId: String): Result<BookingDto> {
@@ -313,10 +335,10 @@ class DefaultBookingRepository(
     override suspend fun acceptQuotation(
         requestId: String,
         quoteId: String,
-        version: Int,
+        request: AcceptQuotationRequest,
         idempotencyKey: String
     ): Result<QuotationDto> = runCatching {
-        val res = apiService.acceptQuotation(requestId, quoteId, idempotencyKey, AcceptQuotationRequest(version))
+        val res = apiService.acceptQuotation(requestId, quoteId, idempotencyKey, request)
         if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
         else throw Exception(res.errorBody()?.string() ?: "Chấp nhận báo giá thất bại (${res.code()})")
     }
@@ -465,6 +487,12 @@ class DefaultBookingRepository(
         )
         if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
         else throw Exception(res.errorBody()?.string() ?: "Mở tranh chấp thất bại (${res.code()})")
+    }
+
+    override suspend fun getBookingPayments(bookingId: String): Result<BookingPaymentSummaryDto> = runCatching {
+        val response = apiService.getBookingPayments(bookingId)
+        check(response.isSuccessful) { "Không thể tải thanh toán" }
+        requireNotNull(response.body()?.data)
     }
 
     override suspend fun getBookingWarrantySnapshots(

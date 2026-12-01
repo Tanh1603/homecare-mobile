@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPaymentSummaryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingWarrantySnapshotsDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.SubmitWarrantyClaimRequest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +26,7 @@ data class ActivityUiState(
     val serviceRequests: List<ServiceRequestDto> = emptyList(),
     val selectedBooking: BookingDto? = null,
     val warrantySnapshots: BookingWarrantySnapshotsDto? = null,
+    val payment: BookingPaymentSummaryDto? = null,
     val errorMessage: String? = null
 )
 
@@ -34,23 +38,35 @@ class CustomerActivityViewModel(
     private val _uiState = MutableStateFlow(ActivityUiState(isLoading = true))
     val uiState: StateFlow<ActivityUiState> = _uiState.asStateFlow()
 
+    private var refreshJob: Job? = null
+    private var fetchedAt = System.nanoTime()
+
     init {
         loadAll()
     }
 
+    fun refreshIfStale() {
+        if (refreshJob?.isActive != true && System.nanoTime() - fetchedAt >= 5_000_000_000L) loadAll()
+    }
+
     fun loadAll() {
+        refreshJob?.cancel()
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        viewModelScope.launch {
-            val ordersRes = commerceRepository.listOrders()
-            val bookingsRes = bookingRepository.listBookings()
-            val requestsRes = bookingRepository.listServiceRequests()
+        refreshJob = viewModelScope.launch {
+            val orders = async { commerceRepository.listOrders() }
+            val bookings = async { bookingRepository.listBookings() }
+            val requests = async { bookingRepository.listActivityServiceRequests() }
+            val ordersRes = orders.await()
+            val bookingsRes = bookings.await()
+            val requestsRes = requests.await()
+            fetchedAt = System.nanoTime()
 
             _uiState.update {
                 it.copy(
                     isLoading = false,
-                    orders = ordersRes.getOrDefault(emptyList()),
-                    bookings = bookingsRes.getOrDefault(emptyList()),
-                    serviceRequests = requestsRes.getOrDefault(emptyList()),
+                    orders = ordersRes.getOrNull() ?: it.orders,
+                    bookings = bookingsRes.getOrNull() ?: it.bookings,
+                    serviceRequests = requestsRes.getOrNull() ?: it.serviceRequests,
                     errorMessage = if (ordersRes.isFailure && bookingsRes.isFailure && requestsRes.isFailure) {
                         "Không thể tải dữ liệu hoạt động"
                     } else null
@@ -62,10 +78,19 @@ class CustomerActivityViewModel(
     fun loadBookingDetail(bookingId: String) {
         viewModelScope.launch {
             val res = bookingRepository.getBooking(bookingId)
-            val snapshots = bookingRepository.getBookingWarrantySnapshots(bookingId).getOrNull()
+
             res.fold(
                 onSuccess = { b ->
-                    _uiState.update { it.copy(selectedBooking = b, warrantySnapshots = snapshots) }
+                    _uiState.update { it.copy(selectedBooking = b, warrantySnapshots = null, payment = null) }
+                    val snapshots = async { bookingRepository.getBookingWarrantySnapshots(bookingId).getOrNull() }
+                    val payment = async { bookingRepository.getBookingPayments(bookingId).getOrNull() }
+                    val fetchedSnapshots = snapshots.await()
+                    val fetchedPayment = payment.await()
+                    _uiState.update {
+                        if (it.selectedBooking?.id == bookingId) it.copy(
+                            warrantySnapshots = fetchedSnapshots, payment = fetchedPayment
+                        ) else it
+                    }
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(errorMessage = err.message) }

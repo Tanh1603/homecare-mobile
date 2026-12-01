@@ -199,6 +199,17 @@ data class ValidationResult(
 
 object TechnicianWorkflowValidator {
 
+    fun hasSurveyResult(job: BookingDto): Boolean =
+        job.workUpdates.any { it.kind == "DIAGNOSED" && !it.note.isNullOrBlank() }
+
+    fun nextSurveyAction(job: BookingDto): String? {
+        if (job.purpose != "DIAGNOSTIC") return null
+        return when (job.status) {
+            "ASSIGNED", "IN_PROGRESS" -> if (job.workUpdates.any { it.kind == "ARRIVED" }) "DIAGNOSED" else "ARRIVED"
+            else -> null
+        }
+    }
+
     val FIELD_STEPS = listOf("ARRIVED", "DIAGNOSED", "IN_PROGRESS", "COMPLETED")
 
     fun canStartWork(status: String): Boolean {

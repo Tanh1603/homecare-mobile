@@ -27,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,16 +47,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotationPrice
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
@@ -63,6 +69,7 @@ import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,7 +82,19 @@ fun CustomerActivityListScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshIfStale()
+        onPauseOrDispose {}
+    }
+
+    val bookingsById = remember(uiState.bookings) { uiState.bookings.associateBy { it.id } }
+    val linkedBookingIds = remember(uiState.serviceRequests) {
+        uiState.serviceRequests.flatMap { listOfNotNull(it.diagnosticBookingId, it.repairBookingId) }.toSet()
+    }
+    val standaloneBookings = remember(uiState.bookings, linkedBookingIds) {
+        uiState.bookings.filter { it.id !in linkedBookingIds }
+    }
 
     Scaffold(
         topBar = {
@@ -95,17 +114,12 @@ fun CustomerActivityListScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Lịch đặt (${uiState.bookings.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                    text = { Text(stringResource(R.string.activity_bookings), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Báo giá (${uiState.serviceRequests.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = { Text("Đơn hàng (${uiState.orders.size})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                    text = { Text(stringResource(R.string.activity_orders), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 )
             }
 
@@ -114,15 +128,14 @@ fun CustomerActivityListScreen(
                     HcEmptyState(
                         icon = Icons.Default.Build,
                         title = "Không thể tải dữ liệu",
-                        description = uiState.errorMessage ?: "Vui lòng kiểm tra kết nối mạng backend.",
+                        description = "Vui lòng thử lại sau.",
                         actionLabel = "Thử tải lại",
                         onActionClick = { viewModel.loadAll() }
                     )
                 }
             } else {
                 val hasLoadedData = when (selectedTab) {
-                    0 -> uiState.bookings.isNotEmpty()
-                    1 -> uiState.serviceRequests.isNotEmpty()
+                    0 -> uiState.bookings.isNotEmpty() || uiState.serviceRequests.isNotEmpty()
                     else -> uiState.orders.isNotEmpty()
                 }
                 PullToRefreshBox(
@@ -135,11 +148,10 @@ fun CustomerActivityListScreen(
                     } else {
                         when (selectedTab) {
                             0 -> BookingsTabContent(
-                                bookings = uiState.bookings,
-                                onNavigateToBookingDetail = onNavigateToBookingDetail
-                            )
-                            1 -> ServiceRequestsTabContent(
+                                bookings = standaloneBookings,
                                 requests = uiState.serviceRequests,
+                                bookingsById = bookingsById,
+                                onNavigateToBookingDetail = onNavigateToBookingDetail,
                                 onOpenQuotation = onNavigateToQuotationReview,
                                 onCancelRequest = { viewModel.cancelServiceRequest(it) }
                             )
@@ -160,20 +172,58 @@ fun CustomerActivityListScreen(
 @Composable
 private fun BookingsTabContent(
     bookings: List<BookingDto>,
+    requests: List<ServiceRequestDto>,
+    bookingsById: Map<String, BookingDto>,
+    onOpenQuotation: (String) -> Unit,
+    onCancelRequest: (String) -> Unit,
     onNavigateToBookingDetail: (bookingId: String) -> Unit
 ) {
-    if (bookings.isEmpty()) {
-        HcEmptyState(
-            icon = Icons.Default.Build,
-            title = "Chưa có lịch đặt thợ nào",
-            description = "Khi bạn đặt dịch vụ sửa chữa hoặc yêu cầu bảo hành 0 ₫, tiến độ thợ kỹ thuật sẽ hiển thị trực tiếp tại đây."
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
-        ) {
-            items(bookings, key = { it.id }) { bk ->
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    val historicalRequests = requests.filter { request ->
+        isHistoricalJourney(request.status, request.repairBookingId?.let(bookingsById::get)?.status)
+    }
+    val historicalBookings = bookings.filter { it.status in historicalBookingStatuses }
+    val visibleRequests = if (showHistory) historicalRequests else requests - historicalRequests.toSet()
+    val visibleBookings = if (showHistory) historicalBookings else bookings - historicalBookings.toSet()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
+        verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+    ) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                FilterChip(
+                    selected = !showHistory,
+                    onClick = { showHistory = false },
+                    label = { Text("Đang xử lý · ${requests.size + bookings.size - historicalRequests.size - historicalBookings.size}") }
+                )
+                FilterChip(
+                    selected = showHistory,
+                    onClick = { showHistory = true },
+                    label = { Text("Lịch sử · ${historicalRequests.size + historicalBookings.size}") }
+                )
+            }
+        }
+        if (visibleBookings.isEmpty() && visibleRequests.isEmpty()) {
+            item {
+                HcEmptyState(
+                    icon = Icons.Default.Build,
+                    title = if (showHistory) "Chưa có lịch sử dịch vụ" else "Không có dịch vụ đang xử lý",
+                    description = ""
+                )
+            }
+        }
+            items(visibleRequests, key = { "request-${it.id}" }) { request ->
+                ServiceRequestCard(
+                    request = request,
+                    bookings = listOfNotNull(request.diagnosticBookingId, request.repairBookingId)
+                        .distinct().mapNotNull(bookingsById::get),
+                    onOpenBooking = onNavigateToBookingDetail,
+                    onOpenQuotation = { onOpenQuotation(request.id) },
+                    onCancelRequest = { onCancelRequest(request.id) }
+                )
+            }
+            items(visibleBookings, key = { "booking-${it.id}" }) { bk ->
                 Card(
                     shape = RoundedCornerShape(HcRadius.md),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -187,24 +237,16 @@ private fun BookingsTabContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Lịch đặt thợ #${bk.id.take(8)}",
+                                text = bk.serviceName ?: stringResource(R.string.activity_technical_service),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f)
                             )
-                            HcStatusBadge(status = bk.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.BOOKING)
+                            HcStatusBadge(status = bk.status, domain = StatusDomain.BOOKING)
                         }
 
                         Spacer(Modifier.height(HcSpacing.sm))
 
-                        Text(
-                            text = bk.serviceName ?: "Dịch vụ kỹ thuật",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Spacer(Modifier.height(HcSpacing.xs))
                         Text(
                             text = bk.displayAddress,
                             fontSize = 12.sp,
@@ -237,7 +279,6 @@ private fun BookingsTabContent(
                     }
                 }
             }
-        }
     }
 }
 
@@ -294,8 +335,8 @@ private fun OrdersTabContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Đơn hàng #${ord.id.take(8)}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            HcStatusBadge(status = ord.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.ORDER)
+                            Text(stringResource(R.string.activity_orders), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            HcStatusBadge(status = ord.status, domain = StatusDomain.ORDER)
                         }
 
                         Spacer(Modifier.height(HcSpacing.sm))
@@ -370,76 +411,96 @@ private fun OrdersTabContent(
 }
 
 @Composable
-private fun ServiceRequestsTabContent(
-    requests: List<ServiceRequestDto>,
-    onOpenQuotation: (requestId: String) -> Unit,
-    onCancelRequest: (requestId: String) -> Unit
+private fun ServiceRequestCard(
+    request: ServiceRequestDto,
+    bookings: List<BookingDto>,
+    onOpenBooking: (String) -> Unit,
+    onOpenQuotation: () -> Unit,
+    onCancelRequest: () -> Unit
 ) {
-    if (requests.isEmpty()) {
-        HcEmptyState(
-            icon = Icons.Default.Build,
-            title = "Chưa có yêu cầu báo giá nào",
-            description = "Các yêu cầu sửa chữa cần khảo sát và báo giá sẽ hiển thị tại đây để bạn xem xét."
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+    val diagnostic = bookings.firstOrNull { it.id == request.diagnosticBookingId }
+    val repair = bookings.firstOrNull { it.id == request.repairBookingId }
+    val title = repair?.serviceName ?: diagnostic?.serviceName
+        ?: if (request.priceType == "QUOTE_REQUIRED") stringResource(R.string.activity_quote_service) else stringResource(R.string.activity_technical_service)
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(HcRadius.md)) {
+        Column(
+            modifier = Modifier.padding(HcSpacing.base),
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
         ) {
-            items(requests, key = { it.id }) { sr ->
-                Card(
-                    shape = RoundedCornerShape(HcRadius.md),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenQuotation(sr.id) }
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "Yêu cầu #${request.id.take(8).uppercase()}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (request.status == "BOOKED" && repair != null) {
+                HcStatusBadge(status = repair.status, domain = StatusDomain.BOOKING)
+            } else Text(
+                when (request.status) {
+                    "AWAITING_PROVIDER" -> stringResource(R.string.activity_waiting_provider)
+                    "DIAGNOSTIC_BOOKED" -> stringResource(
+                        if (diagnostic?.status in setOf("COMPLETED", "ACCEPTED")) R.string.activity_waiting_quote
+                        else R.string.activity_survey_booked
+                    )
+                    "AWAITING_QUOTATION" -> stringResource(R.string.activity_waiting_quote)
+                    "QUOTATION_SENT" -> stringResource(R.string.activity_quote_available)
+                    "BOOKED" -> stringResource(R.string.activity_booked)
+                    "CANCELLED" -> stringResource(R.string.activity_cancelled)
+                    "EXPIRED" -> stringResource(R.string.activity_expired)
+                    else -> stringResource(R.string.activity_processing)
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+            bookings.forEach { booking ->
+                val label = when (booking.id) {
+                    request.diagnosticBookingId -> stringResource(R.string.activity_survey)
+                    request.repairBookingId -> stringResource(R.string.activity_repair)
+                    else -> stringResource(R.string.activity_appointment)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenBooking(booking.id) }
+                        .padding(vertical = HcSpacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(HcSpacing.base),
-                        verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = sr.serviceCategory,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            HcStatusBadge(status = sr.status)
-                        }
-                        Text(
-                            text = "Loại: ${sr.priceType} · Lượt đổi đơn vị: ${sr.fallbackCount}/3",
-                            fontSize = 12.sp,
-                            color = HcLightTextSecondary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-                        ) {
-                            Button(
-                                onClick = { onOpenQuotation(sr.id) },
-                                shape = RoundedCornerShape(HcRadius.sm),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Xem báo giá", fontSize = 12.sp)
-                            }
-                            if (sr.status !in listOf("BOOKED", "CANCELLED", "EXPIRED")) {
-                                OutlinedButton(
-                                    onClick = { onCancelRequest(sr.id) },
-                                    shape = RoundedCornerShape(HcRadius.sm)
-                                ) {
-                                    Text("Hủy yêu cầu", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                                }
-                            }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                        formatLocalBookingTime(booking.preferredStart)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    HcStatusBadge(status = booking.status, domain = StatusDomain.BOOKING)
+                }
+            }
+            if (request.acceptedPricing != null) {
+                Text("Báo giá đã được duyệt", style = MaterialTheme.typography.labelMedium)
+            }
+            request.payments?.let { payment ->
+                Text("Chi phí đã ghi nhận · ${formatQuotationPrice(payment.expected)}",
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("Đã thu · ${formatQuotationPrice(payment.collected)}", style = MaterialTheme.typography.bodySmall)
+                if (payment.refunded > 0) {
+                    Text("Đã hoàn · ${formatQuotationPrice(payment.refunded)}", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Còn phải trả · ${formatQuotationPrice(payment.outstanding)}",
+                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            } ?: request.agreedFixedPrice?.let { price ->
+                Text("Giá cố định · ${formatQuotationPrice(price)}", style = MaterialTheme.typography.bodyMedium)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                if (request.priceType == "QUOTE_REQUIRED") {
+                    TextButton(onClick = onOpenQuotation) { Text(stringResource(R.string.activity_view_quote)) }
+                }
+                if (request.status !in setOf("BOOKED", "CANCELLED", "EXPIRED")) {
+                    TextButton(onClick = onCancelRequest) { Text(stringResource(R.string.activity_cancel)) }
                 }
             }
         }
     }
 }
+
+private val historicalBookingStatuses = setOf("COMPLETED", "ACCEPTED", "CANCELLED", "CUSTOMER_NO_SHOW", "CLOSED_UNRESOLVED")
+
+internal fun isHistoricalJourney(requestStatus: String, repairStatus: String?): Boolean =
+    requestStatus in setOf("CANCELLED", "EXPIRED") ||
+        (requestStatus == "BOOKED" && repairStatus != null && repairStatus in historicalBookingStatuses)

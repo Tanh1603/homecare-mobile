@@ -65,6 +65,15 @@ class CustomerActivityViewModelTest {
     }
 
     @Test
+    fun surveyAloneDoesNotMoveJourneyIntoHistory() {
+        assertFalse(isHistoricalJourney("DIAGNOSTIC_BOOKED", null))
+        assertFalse(isHistoricalJourney("QUOTATION_SENT", null))
+        assertFalse(isHistoricalJourney("BOOKED", "COMPLETED_PENDING_ACCEPTANCE"))
+        assertEquals(true, isHistoricalJourney("BOOKED", "ACCEPTED"))
+        assertEquals(true, isHistoricalJourney("CANCELLED", null))
+    }
+
+    @Test
     fun loadsOrdersAndBookingsConcurrently() = runTest {
         advanceUntilIdle()
 

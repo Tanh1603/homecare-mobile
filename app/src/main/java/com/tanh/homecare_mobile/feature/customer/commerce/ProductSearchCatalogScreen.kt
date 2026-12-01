@@ -16,17 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -45,19 +45,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.ensureActive
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.home.ProductGridCard
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,32 +67,36 @@ fun ProductSearchCatalogScreen(
     onNavigateToProductDetail: (String) -> Unit,
     onAddToCart: (ProductDto) -> Unit
 ) {
-    var searchQuery by remember { mutableStateOf(initialQuery ?: "") }
-    var selectedCategory by remember { mutableStateOf(initialCategory) }
+    var searchQuery by remember(initialQuery) { mutableStateOf(initialQuery.orEmpty()) }
+    var submittedQuery by remember(initialQuery) { mutableStateOf(initialQuery.orEmpty().trim()) }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var inStockOnly by remember { mutableStateOf(false) }
 
     var products by remember { mutableStateOf<List<ProductDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(true) }
+    var searchFailed by remember { mutableStateOf(false) }
+    var retryCount by remember { mutableStateOf(0) }
+    val focusManager = LocalFocusManager.current
 
-    val coroutineScope = rememberCoroutineScope()
-    var searchJob by remember { mutableStateOf<Job?>(null) }
-
-    fun doSearch() {
-        searchJob?.cancel()
-        searchJob = coroutineScope.launch {
-            isLoading = true
-            val res = repository.getProducts(
-                query = searchQuery.ifBlank { null },
-                category = selectedCategory,
-                inStock = if (inStockOnly) true else null
-            )
-            products = res.getOrDefault(emptyList())
-            isLoading = false
-        }
+    fun submitSearch() {
+        val query = searchQuery.trim()
+        if (query != submittedQuery) submittedQuery = query
+        else if (searchFailed && !isLoading) retryCount++
+        focusManager.clearFocus()
     }
 
-    LaunchedEffect(selectedCategory, inStockOnly) {
-        doSearch()
+    LaunchedEffect(submittedQuery, selectedCategory, inStockOnly, retryCount) {
+        isLoading = true
+        searchFailed = false
+        val result = repository.getProducts(
+            query = submittedQuery.ifBlank { null },
+            category = selectedCategory,
+            inStock = if (inStockOnly) true else null
+        )
+        coroutineContext.ensureActive()
+        products = result.getOrDefault(emptyList())
+        searchFailed = result.isFailure
+        isLoading = false
     }
 
     val categories = listOf(
@@ -112,33 +114,26 @@ fun ProductSearchCatalogScreen(
                 title = {
                     OutlinedTextField(
                         value = searchQuery,
-                        onValueChange = {
-                            searchQuery = it
-                            searchJob?.cancel()
-                            searchJob = coroutineScope.launch {
-                                delay(350)
-                                doSearch()
-                            }
-                        },
-                        placeholder = { Text("Tìm tên phụ tùng, model...", fontSize = 13.sp) },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                        },
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Tên phụ tùng hoặc model") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                         trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = {
-                                    searchQuery = ""
-                                    doSearch()
-                                }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                            Row {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Filled.Clear, contentDescription = "Xóa từ khóa")
+                                    }
+                                }
+                                IconButton(onClick = { submitSearch() }) {
+                                    Icon(Icons.Filled.Search, contentDescription = "Tìm kiếm")
                                 }
                             }
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(20.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                            .fillMaxWidth().padding(end = 12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = HcBrandPrimary,
                             unfocusedBorderColor = Color(0xFFCBD5E1),
@@ -149,7 +144,7 @@ fun ProductSearchCatalogScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -204,21 +199,6 @@ fun ProductSearchCatalogScreen(
                 }
             }
 
-            // Results count
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Tìm thấy ${products.size} sản phẩm",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             // Products Grid
             if (isLoading) {
                 HcProductGridShimmer(
@@ -229,19 +209,7 @@ fun ProductSearchCatalogScreen(
                 )
             } else if (products.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Không tìm thấy sản phẩm nào phù hợp",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Hãy thử tìm bằng từ khóa hoặc danh mục khác",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(if (searchFailed) "Không tải được kết quả. Nhấn Tìm kiếm để thử lại." else "Không tìm thấy sản phẩm")
                 }
             } else {
                 LazyVerticalGrid(

@@ -28,12 +28,10 @@ import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +46,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,9 +57,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.technician.CalendarDayDto
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.technician.CalendarSlotDto
 import com.tanh.homecare_mobile.feature.technician.ScheduleChangeRequestDto
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
@@ -82,9 +83,10 @@ fun TechScheduleCalendarScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showRequestSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LifecycleResumeEffect(viewModel) {
         viewModel.loadCurrentWeek()
         viewModel.loadMyRequests()
+        onPauseOrDispose {}
     }
 
     LaunchedEffect(uiState.errorMessage, uiState.successMessage) {
@@ -142,7 +144,7 @@ fun TechScheduleCalendarScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Liên hệ quản lý nếu cần điều chỉnh ca.",
+                                    text = "Thay đổi cần quản lý duyệt.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -279,6 +281,37 @@ fun TechScheduleCalendarScreen(
                         )
                     }
 
+                    val scheduleNow = ScheduleDateHelper.currentScheduleTime()
+                    val isPastSlot: (CalendarSlotDto) -> Boolean = { slot ->
+                        uiState.selectedDate < scheduleNow.first ||
+                            (uiState.selectedDate == scheduleNow.first && slot.localEndTime.take(5) <= scheduleNow.second)
+                    }
+                    val appliedException = when (selectedDayData?.exceptionType) {
+                        "CUSTOM_HOURS" -> "Đã đổi giờ ca"
+                        "EXTRA_HOURS" -> "Đã thêm giờ"
+                        "UNAVAILABLE" -> "Có ngoại lệ nghỉ"
+                        else -> null
+                    }
+                    if (appliedException != null) {
+                        item {
+                            val reason = selectedDayData?.exceptionReason?.takeIf { it.isNotBlank() }
+                            Text(
+                                text = listOfNotNull(appliedException, reason).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (appliedException != null && selectedDayData?.slots?.any(isPastSlot) == true) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.schedule_exception_history),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+
                     if (uiState.isLoading && uiState.daysByDate.isEmpty()) {
                         item {
                             HcListSkeleton(itemCount = 2, itemHeight = 96.dp)
@@ -289,25 +322,29 @@ fun TechScheduleCalendarScreen(
                                 HcEmptyState(
                                     icon = Icons.Default.EventBusy,
                                     title = "Ngày nghỉ",
-                                    description = selectedDayData.exceptionReason?.takeIf { it.isNotBlank() }
-                                        ?: "Bạn không có ca trực được phân công trong ngày này."
+                                    description = ""
                                 )
                             } else {
                                 HcEmptyState(
                                     icon = Icons.Default.CalendarMonth,
                                     title = "Chưa có ca làm việc",
-                                    description = "Bạn chưa được phân công lịch làm việc trong ngày này."
+                                    description = ""
                                 )
                             }
                         }
                     } else {
+                        if (selectedDayData.bookingCount > 0) {
+                            item {
+                                Text(stringResource(R.string.schedule_booking_count, selectedDayData.bookingCount))
+                            }
+                        }
                         items(
                             selectedDayData.slots,
                             key = { it.windowId ?: "${it.startsAt}-${it.endsAt}" }
                         ) { slot ->
                             ReadOnlyShiftCard(
                                 slot = slot,
-                                dayBookingCount = selectedDayData.bookingCount
+                                isPast = isPastSlot(slot)
                             )
                         }
                     }
@@ -473,7 +510,7 @@ private fun ScheduleChangeRequestSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var requestType by remember { mutableStateOf("LEAVE") }
     var fromDate by remember { mutableStateOf(initialDate) }
-    var toDate by remember { mutableStateOf(initialDate) }
+    var toDate by remember { mutableStateOf("") }
     var startTime by remember { mutableStateOf("08:00") }
     var endTime by remember { mutableStateOf("17:00") }
     var reason by remember { mutableStateOf("") }
@@ -521,15 +558,15 @@ private fun ScheduleChangeRequestSheet(
                 value = fromDate,
                 onValueChange = { fromDate = it },
                 label = "Từ ngày (YYYY-MM-DD)",
-                placeholder = "2026-12-28",
+                placeholder = initialDate,
                 modifier = Modifier.fillMaxWidth()
             )
 
             HcTextField(
                 value = toDate,
                 onValueChange = { toDate = it },
-                label = "Đến ngày (YYYY-MM-DD)",
-                placeholder = "2026-12-28",
+                label = "Đến ngày (tùy chọn)",
+                placeholder = initialDate,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -569,13 +606,13 @@ private fun ScheduleChangeRequestSheet(
             }
 
             HcPrimaryButton(
-                text = "Gửi yêu cầu đến quản lý",
+                text = "Gửi yêu cầu",
                 isLoading = isSubmitting,
                 onClick = {
                     val trimmedFrom = fromDate.trim()
                     val trimmedTo = toDate.trim().ifBlank { trimmedFrom }
-                    val trimmedStart = startTime.trim()
-                    val trimmedEnd = endTime.trim()
+                    val trimmedStart = startTime.trim().let { if (it.length == 5) "$it:00" else it }
+                    val trimmedEnd = endTime.trim().let { if (it.length == 5) "$it:00" else it }
                     val needsTimes = requestType != "LEAVE"
 
                     when {
@@ -584,6 +621,9 @@ private fun ScheduleChangeRequestSheet(
                         }
                         !isoDateRegex.matches(trimmedTo) -> {
                             validationError = "Ngày kết thúc phải đúng định dạng YYYY-MM-DD (ví dụ 2026-12-28)."
+                        }
+                        trimmedFrom < ScheduleDateHelper.todayIso() -> {
+                            validationError = "Chọn từ hôm nay trở đi."
                         }
                         trimmedTo < trimmedFrom -> {
                             validationError = "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu."
@@ -618,7 +658,7 @@ private fun ScheduleChangeRequestSheet(
 @Composable
 private fun ReadOnlyShiftCard(
     slot: CalendarSlotDto,
-    dayBookingCount: Int
+    isPast: Boolean
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -646,12 +686,18 @@ private fun ReadOnlyShiftCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (slot.projected) "Ca làm việc (Dự kiến)" else "Ca làm việc",
+                        text = stringResource(when {
+                            isPast -> R.string.schedule_past_window
+                            slot.projected -> R.string.schedule_planned_window
+                            else -> R.string.schedule_work_window
+                        }),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                HcStatusBadge(status = slot.status)
+                if (!isPast && !slot.projected) {
+                    HcStatusBadge(status = slot.status)
+                }
             }
 
             Text(
@@ -659,46 +705,6 @@ private fun ReadOnlyShiftCard(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
-
-            Text(
-                text = "Được thiết lập bởi Organization",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.WorkOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Công việc trong ngày",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Text(
-                        text = dayBookingCount.toString(),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-            }
         }
     }
 }

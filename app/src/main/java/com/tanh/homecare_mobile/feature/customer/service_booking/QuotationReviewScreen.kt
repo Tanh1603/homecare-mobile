@@ -1,13 +1,14 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -30,13 +31,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import java.util.Locale
+
+private val VietnamLocale = Locale.forLanguageTag("vi-VN")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,85 +53,125 @@ fun ServiceRequestQuotationScreen(
     onBookingCreated: (bookingId: String) -> Unit
 ) {
     val quotations by viewModel.quotations.collectAsState()
+    val request by viewModel.quotationRequest.collectAsState()
+    val loadedDiagnostic by viewModel.quotationDiagnostic.collectAsState()
     val isLoading by viewModel.quotationsLoading.collectAsState()
     val isSubmitting by viewModel.quotationSubmitting.collectAsState()
-    val errorMsg by viewModel.quotationActionError.collectAsState()
+    val error by viewModel.quotationActionError.collectAsState()
     val acceptResult by viewModel.quoteAcceptState.collectAsState()
+    val currentRequest = request?.takeIf { it.id == requestId }
+    val diagnostic = loadedDiagnostic?.takeIf { it.id == currentRequest?.diagnosticBookingId }
+    val latestQuote = quotations.filter { it.quoteKind == "INITIAL" }.maxByOrNull { it.version }
+    val minimumRepairTime = parseQuotationInstant(diagnostic?.preferredEnd)
+    val originalStart = parseQuotationInstant(currentRequest?.preferredStart)
+    val originalEnd = parseQuotationInstant(currentRequest?.preferredEnd)
+    val originalWindowValid = originalStart != null && originalEnd != null &&
+        originalStart > System.currentTimeMillis() && originalEnd > originalStart
+    val requiresAppointment = currentRequest?.requiresOnsiteSurvey == true || !originalWindowValid
+    val surveyIncomplete = currentRequest?.requiresOnsiteSurvey == true && diagnostic != null &&
+        !diagnostic.hasRecordedSurvey()
+    val reload = { viewModel.loadQuotations(requestId) }
 
     LaunchedEffect(requestId) {
         viewModel.resetQuoteAcceptState()
-        viewModel.loadQuotations(requestId)
+        reload()
     }
-
     LaunchedEffect(acceptResult) {
-        acceptResult?.onSuccess { accepted ->
+        acceptResult?.getOrNull()?.takeIf { it.serviceRequestId == requestId }?.let { accepted ->
             viewModel.resetQuoteAcceptState()
-            accepted.repairBookingId?.let(onBookingCreated)
+            if (accepted.repairBookingId != null) onBookingCreated(accepted.repairBookingId)
+            else reload()
         }
     }
+
+    BackHandler(enabled = isSubmitting) {}
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Xem báo giá dịch vụ") },
+                title = { Text(stringResource(R.string.quotation_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                    IconButton(onClick = onBackClick, enabled = !isSubmitting) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.quotation_back))
                     }
                 }
             )
         }
     ) { padding ->
         when {
-            isLoading && quotations.isEmpty() -> {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
+            isLoading -> Box(
+                Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center
+            ) { CircularProgressIndicator() }
+            quotations.isEmpty() -> Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(stringResource(error ?: R.string.quotation_empty))
+                ReloadQuotationButton(reload)
             }
-            quotations.isEmpty() -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = errorMsg ?: "Chưa có báo giá nào cho yêu cầu này.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    OutlinedButton(onClick = { viewModel.loadQuotations(requestId) }) {
-                        Text("Tải lại")
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val missingContext = latestQuote?.status == "SENT" &&
+                    (currentRequest == null || (currentRequest.requiresOnsiteSurvey && minimumRepairTime == null))
+                if (error != null || missingContext || surveyIncomplete) {
+                    item {
+                        Text(
+                            stringResource(error ?: if (surveyIncomplete) {
+                                R.string.quotation_survey_incomplete
+                            } else {
+                                R.string.quotation_context_error
+                            }),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        ReloadQuotationButton(reload)
                     }
                 }
-            }
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!errorMsg.isNullOrBlank()) {
-                        item {
-                            Text(
-                                text = errorMsg!!,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
+                val surveyNote = diagnostic?.workUpdates
+                    ?.lastOrNull { it.kind == "DIAGNOSED" && !it.note.isNullOrBlank() }
+                    ?.note
+                if (!surveyNote.isNullOrBlank()) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Kết quả khảo sát", style = MaterialTheme.typography.titleSmall)
+                                Text(surveyNote.trim(), style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
-                    items(quotations, key = { it.id }) { q ->
-                        QuotationReviewScreen(
-                            quotation = q,
-                            isSubmitting = isSubmitting,
-                            onAccept = { reqId, qId, ver ->
-                                viewModel.acceptQuotation(reqId, qId, ver)
-                            },
-                            onReject = { reqId, qId, reason ->
-                                viewModel.rejectQuotation(reqId, qId, reason)
-                            }
-                        )
-                    }
+                }
+                items(quotations.sortedByDescending { it.version }, key = { it.id }) { quote ->
+                    val canRespond = !missingContext &&
+                        quote.id == latestQuote?.id &&
+                        currentRequest?.status == "QUOTATION_SENT" &&
+                        currentRequest?.assignedProviderId == quote.providerId &&
+                        quote.status == "SENT" &&
+                        (parseQuotationInstant(quote.validUntil) ?: Long.MIN_VALUE) >= System.currentTimeMillis()
+                    QuotationCard(
+                        quotation = quote,
+                        configuredFee = currentRequest?.inspectionFee ?: 0,
+                        canRespond = canRespond,
+                        requiresAppointment = requiresAppointment,
+                        minimumRepairTime = minimumRepairTime,
+                        surveyWindow = diagnostic?.let { booking ->
+                            val start = booking.preferredStart
+                            val end = booking.preferredEnd
+                            if (start != null && end != null) BookingTimeWindow(start, end) else null
+                        },
+                        isSubmitting = isSubmitting,
+                        canApprove = !surveyIncomplete,
+                        onAccept = { appointment ->
+                            viewModel.acceptQuotation(requestId, quote.id, quote.version, appointment?.start, appointment?.end)
+                        },
+                        onReject = { reason -> viewModel.rejectQuotation(requestId, quote.id, reason) }
+                    )
                 }
             }
         }
@@ -133,150 +179,160 @@ fun ServiceRequestQuotationScreen(
 }
 
 @Composable
-fun QuotationReviewScreen(
-    quotation: QuotationDto,
-    onAccept: (requestId: String, quoteId: String, version: Int) -> Unit,
-    modifier: Modifier = Modifier,
-    isSubmitting: Boolean = false,
-    onReject: ((requestId: String, quoteId: String, reason: String) -> Unit)? = null
-) {
-    var showRejectSheet by remember { mutableStateOf(false) }
-    var rejectReason by remember { mutableStateOf("") }
-    val reqId = quotation.serviceRequestId ?: quotation.bookingId.orEmpty()
+private fun ReloadQuotationButton(onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick) { Text(stringResource(R.string.quotation_reload)) }
+}
 
-    Card(modifier = modifier.fillMaxWidth().padding(16.dp)) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+@Composable
+private fun QuotationCard(
+    quotation: QuotationDto,
+    configuredFee: Long,
+    canRespond: Boolean,
+    requiresAppointment: Boolean,
+    minimumRepairTime: Long?,
+    surveyWindow: BookingTimeWindow?,
+    isSubmitting: Boolean,
+    canApprove: Boolean,
+    onAccept: (BookingTimeWindow?) -> Unit,
+    onReject: (String) -> Unit
+) {
+    var showRejectSheet by rememberSaveable { mutableStateOf(false) }
+    var rejectReason by rememberSaveable { mutableStateOf("") }
+    var showAppointment by rememberSaveable { mutableStateOf(false) }
+    var appointment by rememberSaveable { mutableStateOf<String?>(null) }
+    var appointmentEnd by rememberSaveable { mutableStateOf<String?>(null) }
+    val isRevised = quotation.quoteKind == "REVISED"
+    val validUntil = parseQuotationInstant(quotation.validUntil)
+    val expired = validUntil != null && validUntil < System.currentTimeMillis()
+    val status = when (quotation.status) {
+        "SENT" -> if (expired) R.string.quotation_expired else R.string.quotation_pending
+        "ACCEPTED" -> R.string.quotation_accepted
+        "REJECTED" -> R.string.quotation_rejected
+        "SUPERSEDED" -> R.string.quotation_superseded
+        "EXPIRED" -> R.string.quotation_expired
+        else -> R.string.quotation_unavailable
+    }
+    val start = appointment
+    val end = appointmentEnd
+    val selectedWindow = if (start != null && end != null) BookingTimeWindow(start, end) else null
+    val selectedStart = parseQuotationInstant(selectedWindow?.start)
+    val validSelection = selectedStart != null &&
+        selectedStart > System.currentTimeMillis() &&
+        (minimumRepairTime == null || selectedStart >= minimumRepairTime)
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = if (quotation.quoteKind == "REVISED") {
-                    "Báo giá phát sinh (Phiên bản v${quotation.version})"
-                } else {
-                    "Báo giá sửa chữa (Phiên bản v${quotation.version})"
-                },
+                stringResource(if (isRevised) R.string.quotation_revised else R.string.quotation_initial),
                 style = MaterialTheme.typography.titleMedium
             )
-            if (!quotation.validUntil.isNullOrBlank()) {
+            Text(stringResource(status), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (quotation.status == "SENT" && !expired && validUntil != null) {
                 Text(
-                    text = "Hiệu lực đến: ${quotation.validUntil}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    stringResource(R.string.quotation_valid_until, formatVietnamTime(validUntil, "dd/MM/yyyy HH:mm")),
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
-            if (!quotation.revisionReason.isNullOrBlank()) {
-                Text(
-                    text = "Lý do phát sinh: ${quotation.revisionReason}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (!quotation.supersedeReason.isNullOrBlank()) {
-                Text(
-                    text = "Lý do điều chỉnh: ${quotation.supersedeReason}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            listOfNotNull(quotation.revisionReason, quotation.supersedeReason)
+                .filter(String::isNotBlank)
+                .forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             quotation.items.forEach { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "${item.description} x${item.quantity}")
-                    Text(text = String.format(Locale.GERMANY, "%,d ₫", item.lineTotal))
-                }
+                PriceRow(
+                    stringResource(R.string.quotation_line_quantity, item.description, item.quantity),
+                    formatQuotationPrice(item.lineTotal)
+                )
+            }
+            quotation.notes?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium)
             }
             HorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(text = "Tổng hạng mục")
-                Text(text = String.format(Locale.GERMANY, "%,d ₫", quotation.itemsTotal))
-            }
-            if (quotation.inspectionFeePaid > 0 && quotation.inspectionFeeCredit == 0L) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Phí khảo sát đã thu (không khấu trừ)",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = String.format(Locale.GERMANY, "%,d ₫", quotation.inspectionFeePaid),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+            PriceRow(stringResource(R.string.quotation_total), formatQuotationPrice(quotation.itemsTotal))
+            if (quotation.inspectionFeePaid > 0) {
+                PriceRow(stringResource(R.string.quotation_fee_paid), formatQuotationPrice(quotation.inspectionFeePaid))
+            } else if (configuredFee > 0) {
+                PriceRow(stringResource(R.string.quotation_fee_unconfirmed), formatQuotationPrice(configuredFee))
             }
             if (quotation.inspectionFeeCredit > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Khấu trừ phí khảo sát đã thu")
-                    Text(text = "-" + String.format(Locale.GERMANY, "%,d ₫", quotation.inspectionFeeCredit))
+                PriceRow(stringResource(R.string.quotation_fee_credit), formatQuotationPrice(-quotation.inspectionFeeCredit))
+            }
+            PriceRow(
+                stringResource(R.string.quotation_remaining),
+                formatQuotationPrice(quotation.totalDueAfterCredit),
+                emphasized = true
+            )
+            if (quotation.inspectionFeePaid > 0) {
+                PriceRow(
+                    stringResource(R.string.quotation_total_recorded),
+                    formatQuotationPrice(quotation.totalDueAfterCredit + quotation.inspectionFeePaid)
+                )
+            }
+            if (canRespond && canApprove) {
+                surveyWindow?.let { window ->
+                    AppointmentSummary(window, R.string.quotation_survey_summary)
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Còn phải thanh toán",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = String.format(Locale.GERMANY, "%,d ₫", quotation.totalDueAfterCredit),
-                    style = MaterialTheme.typography.titleSmall
-                )
-            }
-            if (quotation.status == "SENT") {
-                Button(
-                    onClick = { onAccept(reqId, quotation.id, quotation.version) },
+                OutlinedButton(
+                    onClick = { showAppointment = true },
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (isSubmitting) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(stringResource(if (selectedWindow == null) R.string.quotation_choose_slot else R.string.quotation_change_slot))
+                }
+                if (selectedWindow != null) {
+                    AppointmentSummary(selectedWindow, R.string.quotation_slot_summary)
+                }
+                if (!validSelection && requiresAppointment) {
+                    val guidance = if (minimumRepairTime == null) {
+                        R.string.quotation_slot_required_remote
                     } else {
-                        Text("Chấp nhận báo giá & Tạo lịch sửa chữa")
+                        R.string.quotation_slot_required
                     }
+                    Text(stringResource(guidance), style = MaterialTheme.typography.bodySmall)
                 }
-                if (onReject != null) {
-                    OutlinedButton(
-                        onClick = { showRejectSheet = true },
-                        enabled = !isSubmitting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Từ chối báo giá")
-                    }
+                Button(
+                    onClick = { onAccept(selectedWindow) },
+                    enabled = !isSubmitting && (validSelection || (!requiresAppointment && selectedWindow == null)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(if (isSubmitting) R.string.quotation_processing else R.string.quotation_accept))
                 }
-            } else {
-                Text(
-                    text = "Trạng thái: ${quotation.status}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            }
+            if (canRespond) {
+                OutlinedButton(
+                    onClick = { showRejectSheet = true },
+                    enabled = !isSubmitting,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.quotation_reject)) }
             }
         }
     }
 
-    if (showRejectSheet && onReject != null) {
+    if (showAppointment && canRespond && canApprove) {
+        RepairAppointmentSheet(
+            minimumRepairTime = minimumRepairTime,
+            initialWindow = selectedWindow,
+            onDismiss = { showAppointment = false },
+            onSelect = {
+                appointment = it.start
+                appointmentEnd = it.end
+                showAppointment = false
+            }
+        )
+    }
+
+    if (showRejectSheet && canRespond) {
         HcFormBottomSheet(
-            title = "Từ chối báo giá",
-            subtitle = "Yêu cầu sẽ chuyển sang chế độ chọn đơn vị khác (tối đa 3 lượt).",
+            title = stringResource(R.string.quotation_reject),
             isSubmitting = isSubmitting,
             hasUnsavedChanges = rejectReason.isNotBlank(),
             confirmEnabled = rejectReason.isNotBlank(),
-            confirmLabel = "Xác nhận từ chối",
+            confirmLabel = stringResource(R.string.quotation_confirm_reject),
             onDismiss = {
                 showRejectSheet = false
                 rejectReason = ""
             },
             onConfirm = {
-                onReject(reqId, quotation.id, rejectReason.trim())
+                onReject(rejectReason.trim())
                 showRejectSheet = false
                 rejectReason = ""
             }
@@ -284,11 +340,40 @@ fun QuotationReviewScreen(
             OutlinedTextField(
                 value = rejectReason,
                 onValueChange = { rejectReason = it },
-                label = { Text("Lý do từ chối *") },
-                placeholder = { Text("VD: Giá vật tư cao hơn dự kiến") },
+                label = { Text(stringResource(R.string.quotation_rejection_reason)) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2
             )
         }
     }
 }
+
+@Composable
+private fun AppointmentSummary(window: BookingTimeWindow, label: Int) {
+    val start = parseQuotationInstant(window.start) ?: return
+    val end = parseQuotationInstant(window.end) ?: return
+    Text(
+        stringResource(
+            label,
+            formatVietnamTime(start, "dd/MM/yyyy HH:mm"),
+            formatVietnamTime(end, "dd/MM/yyyy HH:mm")
+        ),
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
+@Composable
+private fun PriceRow(label: String, value: String, emphasized: Boolean = false) {
+    val style = if (emphasized) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, modifier = Modifier.weight(1f), style = style)
+        Text(value, textAlign = TextAlign.End, style = style)
+    }
+}
+
+private fun BookingDto.hasRecordedSurvey(): Boolean =
+    status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS", "COMPLETED_PENDING_ACCEPTANCE", "COMPLETED", "ACCEPTED") &&
+        workUpdates.any { it.kind == "DIAGNOSED" && !it.note.isNullOrBlank() }
+
+internal fun formatQuotationPrice(amount: Long): String =
+    String.format(VietnamLocale, "%,d ₫", amount)

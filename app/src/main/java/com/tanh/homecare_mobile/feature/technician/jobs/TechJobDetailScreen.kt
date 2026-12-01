@@ -78,7 +78,7 @@ fun TechJobDetailScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val job = uiState.activeJob
+    val job = uiState.activeJob?.takeIf { it.id == bookingId }
 
     LaunchedEffect(bookingId) {
         viewModel.loadJobDetail(bookingId)
@@ -98,7 +98,7 @@ fun TechJobDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Tác nghiệp #${bookingId.takeLast(6).uppercase()}", fontWeight = FontWeight.ExtraBold) },
+                title = { Text(if (job?.purpose == "DIAGNOSTIC") "Lịch khảo sát" else "Chi tiết công việc", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
@@ -115,7 +115,25 @@ fun TechJobDetailScreen(
             )
         },
         bottomBar = {
-            if (job != null) {
+            if (job?.purpose == "DIAGNOSTIC") {
+                val surveyAction = TechnicianWorkflowValidator.nextSurveyAction(job)
+                Surface {
+                    Box(Modifier.fillMaxWidth().padding(HcSpacing.md)) {
+                        if (surveyAction != null) {
+                            HcPrimaryButton(
+                                text = if (surveyAction == "ARRIVED") "Xác nhận đã đến nơi" else "Hoàn tất khảo sát",
+                                onClick = { onOpenExecutionSheet(surveyAction) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else if (job.status == "COMPLETED") {
+                            Text("Đã hoàn tất khảo sát · Tổ chức phụ trách báo giá", style = MaterialTheme.typography.titleSmall)
+                        } else if (TechnicianWorkflowValidator.hasSurveyResult(job) &&
+                            job.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS")) {
+                            Text("Chờ tổ chức gửi báo giá", style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                }
+            } else if (job != null) {
                 val completedStepCount = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
                 val nextActionKind = TechnicianWorkflowValidator.resolveNextActionKind(job)
 
@@ -187,9 +205,9 @@ fun TechJobDetailScreen(
                                     }
                                     HcPrimaryButton(
                                         text = when (nextActionKind) {
-                                            "ARRIVED" -> "Bước 1/4: Check-in Đã đến nơi (ARRIVED)"
-                                            "DIAGNOSED" -> "Bước 2/4: Chẩn đoán & Báo giá (DIAGNOSED)"
-                                            "IN_PROGRESS" -> "Bước 3/4: Bắt đầu sửa chữa (IN_PROGRESS)"
+                                            "ARRIVED" -> "Bước 1/4: Xác nhận đã đến nơi"
+                                            "DIAGNOSED" -> "Bước 2/4: Chẩn đoán & Báo giá phát sinh"
+                                            "IN_PROGRESS" -> "Bước 3/4: Bắt đầu sửa chữa"
                                             else -> "Bước 4/4: Gửi nghiệm thu cho khách"
                                         },
                                         onClick = { onOpenExecutionSheet(nextActionKind) },
@@ -226,7 +244,7 @@ fun TechJobDetailScreen(
                     "CUSTOMER_NO_SHOW",
                     "CLOSED_UNRESOLVED"
                 )
-                FieldWorkflowStepperCard(
+                if (job.purpose != "DIAGNOSTIC") FieldWorkflowStepperCard(
                     completedSteps = completedSteps,
                     onStepClick = { stepKind ->
                         if (job.status !in lockedStatuses) {
@@ -234,6 +252,13 @@ fun TechJobDetailScreen(
                         }
                     }
                 )
+
+                if (job.purpose == "DIAGNOSTIC") {
+                    Text(
+                        if (job.quotedPrice > 0) "Phí khảo sát niêm yết · ${job.formattedPrice}" else "Khảo sát miễn phí",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
 
                 // 2. Status & Pricing Header Card
                 Card(
@@ -279,7 +304,7 @@ fun TechJobDetailScreen(
 
                         Spacer(modifier = Modifier.height(HcSpacing.sm))
 
-                        Text(
+                        if (job.purpose != "DIAGNOSTIC") Text(
                             text = "Tổng thu dự kiến (gồm phát sinh): ${job.formattedPrice}",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.ExtraBold,

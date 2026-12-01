@@ -38,6 +38,15 @@ object JwtRoleParser {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    internal fun sessionSubject(flavor: String, token: String?): String? {
+        if (!isAllowedForFlavor(flavor, token)) return null
+        return runCatching {
+            val payload = Base64.getUrlDecoder().decode(requireNotNull(token).split(".")[1])
+            json.decodeFromString<JwtPayload>(payload.toString(Charsets.UTF_8)).sub
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     fun extractRoles(token: String?): List<String> {
         if (token.isNullOrBlank()) return emptyList()
         val parts = token.split(".")

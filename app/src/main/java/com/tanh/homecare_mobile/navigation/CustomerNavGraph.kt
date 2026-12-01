@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -10,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
-import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
@@ -20,26 +20,21 @@ import com.tanh.homecare_mobile.feature.customer.CustomerMainScaffold
 import com.tanh.homecare_mobile.feature.customer.CustomerTab
 import com.tanh.homecare_mobile.feature.customer.activity.BookingDetailScreen
 import com.tanh.homecare_mobile.feature.customer.activity.CustomerActivityListScreen
-import com.tanh.homecare_mobile.feature.customer.activity.CustomerActivityViewModel
 import com.tanh.homecare_mobile.feature.customer.activity.NotificationInboxScreen
 import com.tanh.homecare_mobile.feature.customer.activity.OrderReturnRequestScreen
 import com.tanh.homecare_mobile.feature.customer.activity.ReviewSubmitScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
-import com.tanh.homecare_mobile.feature.customer.commerce.CommerceCheckoutViewModel
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDetailScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductSearchCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScreen
-import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeViewModel
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddApplianceScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddressBookScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
-import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
 import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
-import com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestQuotationScreen
@@ -47,17 +42,14 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestQ
 internal fun NavGraphBuilder.customerNavGraph(
     navController: NavHostController,
     tokenSessionManager: TokenSessionManager,
-    homeViewModel: SuperAppHomeViewModel,
-    checkoutViewModel: CommerceCheckoutViewModel,
-    householdViewModel: HouseholdViewModel,
-    bookingViewModel: BookingViewModel,
-    activityViewModel: CustomerActivityViewModel,
+    session: State<RoleViewModels?>,
     cartManager: CartManager,
     cartItemCount: Int,
-    notificationRepository: NotificationRepository?,
-    unreadNotificationCount: Int
+    notificationSession: State<NotificationRepository?>
 ) {
-    composable(AppRoutes.CUSTOMER_HOME) {
+    roleDestination(navController, session, AppRoutes.CUSTOMER_HOME) {
+        val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
+        val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
         var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
 
         BackHandler(enabled = currentTab != CustomerTab.HOME) {
@@ -73,7 +65,7 @@ internal fun NavGraphBuilder.customerNavGraph(
             when (tab) {
                 CustomerTab.HOME -> {
                     SuperAppHomeScreen(
-                        viewModel = homeViewModel,
+                        viewModel = model(CustomerDependencies::provideHomeViewModel),
                         cartItemCount = cartItemCount,
                         notificationCount = unreadNotificationCount,
                         onNavigateToSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
@@ -101,7 +93,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                 }
                 CustomerTab.DEVICES -> {
                     ApplianceInventoryListScreen(
-                        viewModel = householdViewModel,
+                        viewModel = model(CustomerDependencies::provideHouseholdViewModel),
                         onManageAddressesClick = {
                             navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK)
                         },
@@ -118,7 +110,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                 }
                 CustomerTab.SERVICES -> {
                     ServiceCatalogScreen(
-                        viewModel = bookingViewModel,
+                        viewModel = model(CustomerDependencies::provideBookingViewModel),
                         onBackClick = { currentTab = CustomerTab.HOME },
                         onServiceSelected = { serviceId, providerId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
@@ -130,7 +122,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                 }
                 CustomerTab.ACTIVITY -> {
                     CustomerActivityListScreen(
-                        viewModel = activityViewModel,
+                        viewModel = model(CustomerDependencies::provideActivityViewModel),
                         onNavigateToBookingDetail = { bookingId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId")
                         },
@@ -164,7 +156,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         }
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/{productId}",
         arguments = listOf(navArgument("productId") { type = NavType.StringType })
     ) { backStackEntry ->
@@ -178,7 +172,7 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(AppRoutes.CUSTOMER_PRODUCT_SEARCH) {
+    roleDestination(navController, session, AppRoutes.CUSTOMER_PRODUCT_SEARCH) {
         ProductSearchCatalogScreen(
             repository = CustomerDependencies.commerceRepository,
             onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
@@ -191,14 +185,17 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(AppRoutes.CUSTOMER_ADDRESS_BOOK) {
+    roleDestination(navController, session, AppRoutes.CUSTOMER_ADDRESS_BOOK) {
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         AddressBookScreen(
             viewModel = householdViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) }
         )
     }
 
-    composable(AppRoutes.CUSTOMER_CART_CHECKOUT) {
+    roleDestination(navController, session, AppRoutes.CUSTOMER_CART_CHECKOUT) {
+        val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val hhState by householdViewModel.uiState.collectAsState()
         LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
         CartCheckoutScreen(
@@ -216,7 +213,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId={orderId}&status={status}",
         arguments = listOf(
             navArgument("orderId") {
@@ -261,10 +260,13 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_ADD_APPLIANCE}/{householdId}",
         arguments = listOf(navArgument("householdId") { type = NavType.StringType })
     ) { backStackEntry ->
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val householdId = backStackEntry.arguments?.getString("householdId") ?: ""
         AddApplianceScreen(
             householdId = householdId,
@@ -279,10 +281,14 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_APPLIANCE_DETAIL}/{deviceId}",
         arguments = listOf(navArgument("deviceId") { type = NavType.StringType })
     ) { backStackEntry ->
+        val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val deviceId = backStackEntry.arguments?.getString("deviceId") ?: ""
         ApplianceDetailScreen(
             deviceId = deviceId,
@@ -301,7 +307,8 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(AppRoutes.CUSTOMER_SERVICE_CATALOG) {
+    roleDestination(navController, session, AppRoutes.CUSTOMER_SERVICE_CATALOG) {
+        val bookingViewModel = model(CustomerDependencies::provideBookingViewModel)
         ServiceCatalogScreen(
             viewModel = bookingViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
@@ -314,7 +321,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/{providerId}",
         arguments = listOf(navArgument("providerId") { type = NavType.StringType })
     ) { backStackEntry ->
@@ -329,7 +338,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId={serviceId}&deviceId={deviceId}&warrantyId={warrantyId}&preferredProviderId={preferredProviderId}",
         arguments = listOf(
             navArgument("serviceId") {
@@ -353,6 +364,8 @@ internal fun NavGraphBuilder.customerNavGraph(
             }
         )
     ) { backStackEntry ->
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
+        val bookingViewModel = model(CustomerDependencies::provideBookingViewModel)
         val serviceId = backStackEntry.arguments?.getString("serviceId").orEmpty()
         val deviceId = backStackEntry.arguments?.getString("deviceId")?.takeIf { it.isNotBlank() }
         val warrantyId = backStackEntry.arguments?.getString("warrantyId")?.takeIf { it.isNotBlank() }
@@ -370,7 +383,14 @@ internal fun NavGraphBuilder.customerNavGraph(
             savedAddresses = hhState.addresses,
             onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
+            onQuoteRequestSent = { requestId ->
+                navController.navigate("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$requestId") {
+                    popUpTo(backStackEntry.destination.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
             onBookingCreated = { bookingId ->
+                model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
                     popUpTo(
                         "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId={serviceId}&deviceId={deviceId}&warrantyId={warrantyId}&preferredProviderId={preferredProviderId}"
@@ -381,10 +401,14 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_BOOKING_DETAIL}/{bookingId}",
         arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
     ) { backStackEntry ->
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
+        val activityViewModel = model(CustomerDependencies::provideActivityViewModel)
         val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
         BookingDetailScreen(
             bookingId = bookingId,
@@ -397,16 +421,20 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/{requestId}",
         arguments = listOf(navArgument("requestId") { type = NavType.StringType })
     ) { backStackEntry ->
+        val bookingViewModel = model(CustomerDependencies::provideBookingViewModel)
         val requestId = backStackEntry.arguments?.getString("requestId") ?: ""
         ServiceRequestQuotationScreen(
             requestId = requestId,
             viewModel = bookingViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onBookingCreated = { bookingId ->
+                model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
                     popUpTo("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/{requestId}") { inclusive = true }
                     launchSingleTop = true
@@ -415,7 +443,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_ORDER_RETURN}/{orderId}/{lineId}",
         arguments = listOf(
             navArgument("orderId") { type = NavType.StringType },
@@ -435,7 +465,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.CUSTOMER_REVIEW}/{bookingId}",
         arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
     ) { backStackEntry ->
@@ -449,9 +481,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    composable(AppRoutes.CUSTOMER_NOTIFICATIONS) {
+    roleDestination(navController, session, AppRoutes.CUSTOMER_NOTIFICATIONS) {
         NotificationInboxScreen(
-            repository = notificationRepository,
+            repository = notificationSession.value,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) }
         )
     }

@@ -30,6 +30,17 @@ class JwtRoleParserTest {
     }
 
     @Test
+    fun navigationSessionRequiresMatchingRoleAndIsKeyedByAccount() {
+        val customer = createLegacyJwt(listOf("CUSTOMER"))
+        val technician = createSupabaseJwt(listOf("TECHNICIAN"))
+        assertEquals("user-123", JwtRoleParser.sessionSubject("CUSTOMER", customer))
+        assertEquals(null, JwtRoleParser.sessionSubject("TECHNICIAN", customer))
+        assertEquals(null, JwtRoleParser.sessionSubject("CUSTOMER", technician))
+        assertEquals(null, JwtRoleParser.sessionSubject("TECHNICIAN", null))
+        assertEquals("b2f67a21-1234-5678-90ab-cdef12345678", JwtRoleParser.sessionSubject("TECHNICIAN", technician))
+    }
+
+    @Test
     fun extractsRolesCorrectlyFromSupabaseJwt() {
         val jwt = createSupabaseJwt(listOf("CUSTOMER"), listOf("booking:read", "household:read"))
         val roles = JwtRoleParser.extractRoles(jwt)

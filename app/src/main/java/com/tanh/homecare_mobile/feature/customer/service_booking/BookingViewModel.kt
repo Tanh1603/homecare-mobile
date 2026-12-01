@@ -1,17 +1,25 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 sealed interface BookingCreateUiState {
     data object Idle : BookingCreateUiState
     data object Submitting : BookingCreateUiState
     data class Success(val booking: BookingDto) : BookingCreateUiState
+    data class QuoteRequestSent(val requestId: String) : BookingCreateUiState
     data class Error(val message: String) : BookingCreateUiState
 }
 
@@ -31,6 +39,7 @@ class BookingViewModel(
 
     private val _createState = MutableStateFlow<BookingCreateUiState>(BookingCreateUiState.Idle)
     val createState: StateFlow<BookingCreateUiState> = _createState.asStateFlow()
+    private var pendingQuote: Pair<CreateServiceRequestInput, String>? = null
 
     init {
         loadServices()
@@ -51,6 +60,79 @@ class BookingViewModel(
         }
     }
 
+    internal suspend fun loadServiceDetails(serviceId: String): Result<ServiceOfferingDto> =
+        repository.getService(serviceId)
+
+    internal fun submitServiceOrder(
+        service: ServiceOfferingDto,
+        warrantyId: String?,
+        preferredProviderId: String?,
+        deviceId: String?,
+        address: String,
+        notes: String?,
+        addressId: String,
+        window: BookingTimeWindow
+    ) {
+        if (_createState.value is BookingCreateUiState.Submitting) return
+        when {
+            !service.active -> {
+                _createState.value = BookingCreateUiState.Error("Dịch vụ hiện không khả dụng.")
+            }
+            warrantyId != null && deviceId != null -> createWarrantyClaimBooking(
+                serviceId = service.id, deviceId = deviceId, warrantyId = warrantyId,
+                address = address, notes = notes, serviceAddressId = addressId,
+                scheduledAt = window.start, scheduledEnd = window.end
+            )
+            warrantyId != null -> {
+                _createState.value = BookingCreateUiState.Error("Vui lòng chọn thiết bị cần bảo hành.")
+            }
+            service.priceType == "QUOTE_REQUIRED" -> submitQuoteRequest(
+                CreateServiceRequestInput(
+                    serviceCategory = service.category,
+                    serviceOfferingId = service.id,
+                    requiresOnsiteSurvey = true,
+                    inspectionFee = service.inspectionFee ?: 0,
+                    inspectionFeePolicy = service.inspectionFeePolicy,
+                    deviceId = deviceId,
+                    preferredProviderId = service.providerId,
+                    preferredStart = window.start,
+                    preferredEnd = window.end,
+                    serviceAddressId = addressId,
+                    issueDescription = notes
+                )
+            )
+            service.priceType != "FIXED" -> {
+                _createState.value = BookingCreateUiState.Error("Chưa xác định được loại giá của dịch vụ.")
+            }
+            preferredProviderId != null -> createPreferredProviderBooking(
+                serviceId = service.id, providerId = preferredProviderId, deviceId = deviceId,
+                address = address, notes = notes, serviceAddressId = addressId,
+                scheduledAt = window.start, scheduledEnd = window.end
+            )
+            else -> createStandardMarketplaceBooking(
+                serviceId = service.id, deviceId = deviceId, address = address, notes = notes,
+                serviceAddressId = addressId, scheduledAt = window.start, scheduledEnd = window.end
+            )
+        }
+    }
+
+    private fun submitQuoteRequest(request: CreateServiceRequestInput) {
+        val key = pendingQuote?.takeIf { it.first == request }?.second ?: UUID.randomUUID().toString()
+        pendingQuote = request to key
+        _createState.value = BookingCreateUiState.Submitting
+        viewModelScope.launch {
+            repository.createServiceRequest(request, key).fold(
+                onSuccess = {
+                    pendingQuote = null
+                    _createState.value = BookingCreateUiState.QuoteRequestSent(it.id)
+                },
+                onFailure = {
+                    _createState.value = BookingCreateUiState.Error("Không gửi được yêu cầu báo giá. Vui lòng thử lại.")
+                }
+            )
+        }
+    }
+
     // Luồng 1: Yêu cầu bảo hành 0 ₫ (WARRANTY_CLAIM)
     fun createWarrantyClaimBooking(
         serviceId: String,
@@ -59,7 +141,8 @@ class BookingViewModel(
         address: String,
         notes: String? = null,
         scheduledAt: String? = null,
-        serviceAddressId: String? = null
+        serviceAddressId: String? = null,
+        scheduledEnd: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -70,6 +153,7 @@ class BookingViewModel(
                 address = address.ifBlank { null },
                 notes = notes,
                 preferredStart = scheduledAt,
+                preferredEnd = scheduledEnd,
                 serviceAddressId = serviceAddressId
             )
         )
@@ -83,7 +167,8 @@ class BookingViewModel(
         address: String,
         notes: String? = null,
         scheduledAt: String? = null,
-        serviceAddressId: String? = null
+        serviceAddressId: String? = null,
+        scheduledEnd: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -94,6 +179,7 @@ class BookingViewModel(
                 address = address.ifBlank { null },
                 notes = notes,
                 preferredStart = scheduledAt,
+                preferredEnd = scheduledEnd,
                 serviceAddressId = serviceAddressId
             )
         )
@@ -106,7 +192,8 @@ class BookingViewModel(
         address: String,
         notes: String? = null,
         scheduledAt: String? = null,
-        serviceAddressId: String? = null
+        serviceAddressId: String? = null,
+        scheduledEnd: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -116,6 +203,7 @@ class BookingViewModel(
                 address = address.ifBlank { null },
                 notes = notes,
                 preferredStart = scheduledAt,
+                preferredEnd = scheduledEnd,
                 serviceAddressId = serviceAddressId
             )
         )
@@ -180,7 +268,11 @@ class BookingViewModel(
         requestId: String,
         quoteId: String,
         version: Int,
-        idempotencyKey: String = "quote-accept-$quoteId-v$version"
+        repairStart: String? = null,
+        repairEnd: String? = null,
+        idempotencyKey: String = UUID.nameUUIDFromBytes(
+            "quote-accept-$quoteId-$version-$repairStart-$repairEnd".toByteArray()
+        ).toString()
     ) {
         if (_quotationSubmitting.value) return
         _quotationSubmitting.value = true
@@ -189,12 +281,12 @@ class BookingViewModel(
             val result = repository.acceptQuotation(
                 requestId = requestId,
                 quoteId = quoteId,
-                version = version,
+                request = AcceptQuotationRequest(version, repairStart, repairEnd),
                 idempotencyKey = idempotencyKey
             )
             _quotationSubmitting.value = false
             result.onFailure { err ->
-                _quotationActionError.value = err.message ?: "Chấp nhận báo giá thất bại"
+                _quotationActionError.value = quotationApprovalError(err)
             }
             _quoteAcceptState.value = result
         }
@@ -209,23 +301,43 @@ class BookingViewModel(
     private val _quotationsLoading = MutableStateFlow(false)
     val quotationsLoading: StateFlow<Boolean> = _quotationsLoading.asStateFlow()
 
-    private val _quotationActionError = MutableStateFlow<String?>(null)
-    val quotationActionError: StateFlow<String?> = _quotationActionError.asStateFlow()
+    private val _quotationActionError = MutableStateFlow<Int?>(null)
+    val quotationActionError = _quotationActionError.asStateFlow()
+
+    private val _quotationRequest = MutableStateFlow<ServiceRequestDto?>(null)
+    val quotationRequest = _quotationRequest.asStateFlow()
+
+    private val _quotationDiagnostic = MutableStateFlow<BookingDto?>(null)
+    val quotationDiagnostic = _quotationDiagnostic.asStateFlow()
+
+    private var quotationLoadJob: Job? = null
 
     fun loadQuotations(requestId: String) {
+        quotationLoadJob?.cancel()
+        if (_quotationRequest.value?.id != requestId) _quotations.value = emptyList()
+        _quotationRequest.value = null
+        _quotationDiagnostic.value = null
         _quotationsLoading.value = true
         _quotationActionError.value = null
-        viewModelScope.launch {
-            repository.listQuotations(requestId).fold(
+        quotationLoadJob = viewModelScope.launch {
+            val result = repository.listQuotations(requestId)
+            coroutineContext.ensureActive()
+            result.fold(
                 onSuccess = { list ->
                     _quotations.value = list
-                    _quotationsLoading.value = false
+                    if (list.any { it.status == "SENT" }) {
+                        val request = repository.getServiceRequest(requestId).getOrNull()
+                        val diagnostic = request?.diagnosticBookingId?.let { bookingId ->
+                            repository.getBooking(bookingId).getOrNull()
+                        }
+                        coroutineContext.ensureActive()
+                        _quotationRequest.value = request
+                        _quotationDiagnostic.value = diagnostic
+                    }
                 },
-                onFailure = { err ->
-                    _quotationActionError.value = err.message ?: "Không thể tải báo giá"
-                    _quotationsLoading.value = false
-                }
+                onFailure = { _quotationActionError.value = R.string.quotation_load_error }
             )
+            _quotationsLoading.value = false
         }
     }
 
@@ -233,7 +345,7 @@ class BookingViewModel(
         if (_quotationSubmitting.value) return
         val clean = reason.trim()
         if (clean.isEmpty()) {
-            _quotationActionError.value = "Vui lòng nhập lý do từ chối báo giá"
+            _quotationActionError.value = R.string.quotation_rejection_reason_required
             return
         }
         _quotationSubmitting.value = true
@@ -244,18 +356,34 @@ class BookingViewModel(
                     _quotationSubmitting.value = false
                     loadQuotations(requestId)
                 },
-                onFailure = { err ->
+                onFailure = {
                     _quotationSubmitting.value = false
-                    _quotationActionError.value = err.message ?: "Từ chối báo giá thất bại"
+                    _quotationActionError.value = R.string.quotation_reject_error
                 }
             )
         }
     }
 
+    private val quotationErrorJson = Json { ignoreUnknownKeys = true }
+
+    @StringRes
+    private fun quotationApprovalError(error: Throwable): Int {
+        val errorCode = runCatching {
+            quotationErrorJson.decodeFromString<ApiEnvelope<QuotationDto>>(error.message.orEmpty())
+                .resolveErrorCode()
+        }.getOrNull()
+        return when (errorCode) {
+            "REPAIR_APPOINTMENT_REQUIRED" -> R.string.quotation_slot_invalid
+            "ONSITE_SURVEY_REQUIRED" -> R.string.quotation_survey_incomplete
+            "INSPECTION_PAYMENT_UNVERIFIED" -> R.string.quotation_payment_unverified
+            else -> R.string.quotation_accept_error
+        }
+    }
+
     fun cancelServiceRequest(requestId: String, reason: String? = null) {
         viewModelScope.launch {
-            repository.cancelServiceRequest(requestId, reason).onFailure { err ->
-                _quotationActionError.value = err.message ?: "Hủy yêu cầu thất bại"
+            repository.cancelServiceRequest(requestId, reason).onFailure {
+                _quotationActionError.value = R.string.quotation_cancel_request_error
             }
         }
     }

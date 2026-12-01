@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
@@ -62,6 +63,10 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotationPrice
 import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
@@ -314,7 +319,7 @@ fun BookingDetailScreen(
     }
 
     LaunchedEffect(bookingId, booking?.status) {
-        if (booking?.status == "ACCEPTED" || booking?.status == "COMPLETED") {
+        if (booking?.purpose != "DIAGNOSTIC" && (booking?.status == "ACCEPTED" || booking?.status == "COMPLETED")) {
             reviewRepo.getServiceReviewByBooking(bookingId).onSuccess { found ->
                 existingReview = found?.takeIf { it.status != "DELETED" }
             }
@@ -324,7 +329,7 @@ fun BookingDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Chi tiết lịch đặt #${bookingId.take(8)}") },
+                title = { Text(stringResource(R.string.activity_booking_detail)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
@@ -361,7 +366,9 @@ fun BookingDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = booking.statusVi,
+                                    text = HcStatusBadgeColors.forStatus(
+                                        booking.status, StatusDomain.BOOKING
+                                    ).labelVi,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.primary
@@ -383,6 +390,25 @@ fun BookingDetailScreen(
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(text = booking.displayAddress, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+
+                uiState.payment?.takeIf { it.bookingId == booking.id }?.let { payment ->
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Thanh toán trực tiếp", style = MaterialTheme.typography.titleSmall)
+                            Text("Chi phí của lịch · ${formatQuotationPrice(payment.expected)}")
+                            Text("Đã ghi nhận thu · ${formatQuotationPrice(payment.collected)}")
+                            if (payment.refunded > 0) Text("Đã hoàn · ${formatQuotationPrice(payment.refunded)}")
+                            Text("Còn phải trả · ${formatQuotationPrice(payment.outstanding)}", fontWeight = FontWeight.SemiBold)
+                            payment.entries.forEach { entry ->
+                                val action = if (entry.refundOf == null) "Thu tiền" else "Hoàn tiền"
+                                val method = if (entry.method == "CASH") "Tiền mặt" else "Chuyển khoản"
+                                Text("$action · $method · ${formatQuotationPrice(entry.amount)}",
+                                    style = MaterialTheme.typography.bodySmall)
+                                formatLocalBookingTime(entry.confirmedAt)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                             }
                         }
                     }
@@ -481,7 +507,7 @@ fun BookingDetailScreen(
                                 if (extraCost != null && extraCost > 0L) {
                                     val formattedExtra = String.format(java.util.Locale.GERMANY, "%,d ₫", extraCost)
                                     Text(
-                                        text = "Chi phí phát sinh: $formattedExtra (${wu.extraCostStatus ?: "PENDING_APPROVAL"})",
+                                        text = stringResource(R.string.activity_extra_cost, formattedExtra),
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.primary
@@ -520,7 +546,7 @@ fun BookingDetailScreen(
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = "Đề xuất đổi lịch: ${booking.pendingRescheduleStart}",
+                                        text = stringResource(R.string.activity_reschedule, formatLocalBookingTime(booking.pendingRescheduleStart).orEmpty()),
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.sp
                                     )
@@ -589,7 +615,7 @@ fun BookingDetailScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("Xác nhận nghiệm thu (ACCEPTED)")
+                                    Text(stringResource(R.string.activity_accept_work))
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     OutlinedButton(
@@ -708,7 +734,7 @@ fun BookingDetailScreen(
                 }
 
                 // Nút Đánh giá nếu đã nghiệm thu / hoàn thành
-                if (booking.status == "ACCEPTED" || booking.status == "COMPLETED") {
+                if (booking.purpose != "DIAGNOSTIC" && (booking.status == "ACCEPTED" || booking.status == "COMPLETED")) {
                     item {
                         Spacer(Modifier.height(10.dp))
                         if (existingReview != null) {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="schedule_exception_history">Ca đã qua được giữ trong lịch sử</string>
+    <string name="schedule_booking_count">Lịch đã phân công trong ngày · %1$d</string>
+    <string name="schedule_past_window">Ca đã qua</string>
+    <string name="schedule_planned_window">Ca theo kế hoạch</string>
+    <string name="schedule_work_window">Ca làm việc</string>
+</resources>

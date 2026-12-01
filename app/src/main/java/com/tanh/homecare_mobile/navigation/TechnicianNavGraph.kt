@@ -2,6 +2,8 @@ package com.tanh.homecare_mobile.navigation
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
-import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
@@ -22,11 +23,9 @@ import com.tanh.homecare_mobile.feature.technician.jobs.TechJobDashboardScreen
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobDetailScreen
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobTimelineScreen
 import com.tanh.homecare_mobile.feature.technician.jobs.TechWorkExecutionSheet
-import com.tanh.homecare_mobile.feature.technician.jobs.TechnicianJobViewModel
 import com.tanh.homecare_mobile.feature.technician.profile.TechNotificationInboxScreen
 import com.tanh.homecare_mobile.feature.technician.profile.TechProfileScreen
 import com.tanh.homecare_mobile.feature.technician.schedule.TechScheduleCalendarScreen
-import com.tanh.homecare_mobile.feature.technician.schedule.TechnicianScheduleViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -34,13 +33,14 @@ import kotlinx.coroutines.launch
 internal fun NavGraphBuilder.technicianNavGraph(
     navController: NavHostController,
     tokenSessionManager: TokenSessionManager,
+    session: State<RoleViewModels?>,
     coroutineScope: CoroutineScope,
-    techJobViewModel: TechnicianJobViewModel,
-    techScheduleViewModel: TechnicianScheduleViewModel,
-    notificationRepository: NotificationRepository?,
-    unreadNotificationCount: Int
+    notificationSession: State<NotificationRepository?>
 ) {
-    composable(AppRoutes.TECHNICIAN_HOME) {
+    roleDestination(navController, session, AppRoutes.TECHNICIAN_HOME) {
+        val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
+        val techJobViewModel = model(TechnicianDependencies::provideJobViewModel)
+        LaunchedEffect(techJobViewModel) { techJobViewModel.ensureDashboardLoaded() }
         var activeExecutionBookingId by remember { mutableStateOf<String?>(null) }
         var activeExecutionKind by remember { mutableStateOf("ARRIVED") }
 
@@ -67,7 +67,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     }
                 )
                 1 -> TechScheduleCalendarScreen(
-                    viewModel = techScheduleViewModel
+                    viewModel = model(TechnicianDependencies::provideScheduleViewModel)
                 )
                 2 -> TechServiceHistoryScreen(
                     viewModel = techJobViewModel,
@@ -94,11 +94,12 @@ internal fun NavGraphBuilder.technicianNavGraph(
 
             if (activeExecutionBookingId != null) {
                 val activeExecJob = techUiState.assignedJobs.firstOrNull { it.id == activeExecutionBookingId }
-                    ?: techUiState.activeJob
+                    ?: techUiState.activeJob?.takeIf { it.id == activeExecutionBookingId }
                 TechWorkExecutionSheet(
                     sheetState = executionSheetState,
                     bookingId = activeExecutionBookingId!!,
                     actionKind = activeExecutionKind,
+                    isSurvey = activeExecJob?.purpose == "DIAGNOSTIC",
                     isLoading = techUiState.isLoading,
                     hasPendingExtraCostApproval = activeExecJob?.hasPendingExtraCostApproval == true,
                     onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
@@ -115,10 +116,13 @@ internal fun NavGraphBuilder.technicianNavGraph(
         }
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.TECHNICIAN_JOB_DETAIL}/{bookingId}",
         arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
     ) { backStackEntry ->
+        val techJobViewModel = model(TechnicianDependencies::provideJobViewModel)
         val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
         var activeSheetKind by remember { mutableStateOf<String?>(null) }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -137,6 +141,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
                 sheetState = sheetState,
                 bookingId = bookingId,
                 actionKind = activeSheetKind!!,
+                isSurvey = techUiState.activeJob?.takeIf { it.id == bookingId }?.purpose == "DIAGNOSTIC",
                 isLoading = techUiState.isLoading,
                 hasPendingExtraCostApproval = techUiState.activeJob?.hasPendingExtraCostApproval == true,
                 onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
@@ -161,10 +166,13 @@ internal fun NavGraphBuilder.technicianNavGraph(
         }
     }
 
-    composable(
+    roleDestination(
+        navController,
+        session,
         route = "${AppRoutes.TECHNICIAN_TIMELINE}/{bookingId}",
         arguments = listOf(navArgument("bookingId") { type = NavType.StringType })
     ) { backStackEntry ->
+        val techJobViewModel = model(TechnicianDependencies::provideJobViewModel)
         val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
         TechJobTimelineScreen(
             bookingId = bookingId,
@@ -173,9 +181,9 @@ internal fun NavGraphBuilder.technicianNavGraph(
         )
     }
 
-    composable(AppRoutes.TECHNICIAN_NOTIFICATIONS) {
+    roleDestination(navController, session, AppRoutes.TECHNICIAN_NOTIFICATIONS) {
         TechNotificationInboxScreen(
-            repository = notificationRepository,
+            repository = notificationSession.value,
             onNavigateBack = { navController.safePopBackStack(AppRoutes.TECHNICIAN_HOME) },
             onNavigateToJobDetail = { bookingId ->
                 navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")

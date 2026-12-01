@@ -115,6 +115,85 @@ class BookingViewModelTest {
     }
 
     @Test
+    fun bookingForwardsBothEndsOfSelectedWindow() = runTest {
+        val start = "2026-12-01T01:00:00Z"
+        val end = "2026-12-01T05:00:00Z"
+        viewModel.createStandardMarketplaceBooking(
+            serviceId = "srv-01",
+            address = "789 Tran Xuan Soan, Q7",
+            scheduledAt = start,
+            scheduledEnd = end
+        )
+        advanceUntilIdle()
+        assertEquals(start, fakeRepo.lastCreateRequest?.preferredStart)
+        assertEquals(end, fakeRepo.lastCreateRequest?.preferredEnd)
+    }
+
+    @Test
+    fun bookingWindowsUseVietnamTimeAcrossMidnight() {
+        val now = 1796056200000L // 2026-11-30 23:30 in Vietnam
+        assertEquals("2026-11-30T18:30:00Z", BookingTimeSlot.NEXT_TWO_HOURS.window(now).end)
+        assertEquals("2026-12-01T01:00:00Z", BookingTimeSlot.TOMORROW_MORNING.window(now).start)
+        assertEquals("2026-12-01T05:00:00Z", BookingTimeSlot.TOMORROW_MORNING.window(now).end)
+        assertEquals("2026-12-01T06:00:00Z", BookingTimeSlot.TOMORROW_AFTERNOON.window(now).start)
+        assertEquals("2026-12-01T10:00:00Z", BookingTimeSlot.TOMORROW_AFTERNOON.window(now).end)
+    }
+
+    @Test
+    fun quoteRequiredServiceDoesNotDisplayBasePriceAsFixed() {
+        assertEquals("250.000 ₫", sampleService.formattedPrice)
+        assertEquals("Cần báo giá", sampleService.copy(priceType = "QUOTE_REQUIRED").formattedPrice)
+        assertEquals("Chưa có giá", sampleService.copy(basePrice = null).formattedPrice)
+    }
+
+    @Test
+    fun quoteRequiredOfferingSendsDirectedRequestAndKeepsKeyOnRetry() = runTest {
+        val service = sampleService.copy(
+            priceType = "QUOTE_REQUIRED",
+            inspectionFee = 150000,
+            inspectionFeePolicy = "CREDIT_FULL"
+        )
+        val window = BookingTimeWindow("2026-12-01T01:00:00Z", "2026-12-01T05:00:00Z")
+        repeat(2) {
+            viewModel.submitServiceOrder(service, null, null, null, "123 Q7", "Máy không mát", "address-1", window)
+            advanceUntilIdle()
+        }
+        val request = fakeRepo.quoteRequests.first().first
+        assertEquals(service.id, request.serviceOfferingId)
+        assertEquals(service.providerId, request.preferredProviderId)
+        assertEquals("QUOTE_REQUIRED", request.priceType)
+        assertEquals(150000L, request.inspectionFee)
+        assertEquals("CREDIT_FULL", request.inspectionFeePolicy)
+        assertTrue(request.requiresOnsiteSurvey)
+        assertEquals(window.start, request.preferredStart)
+        assertEquals(window.end, request.preferredEnd)
+        assertEquals(fakeRepo.quoteRequests.first(), fakeRepo.quoteRequests.last())
+        assertEquals(null, fakeRepo.lastCreateRequest)
+
+        fakeRepo.quoteResponse = ServiceRequestDto(
+            id = "request-1",
+            requestType = "PAID_REPAIR",
+            serviceCategory = service.category,
+            status = "AWAITING_PROVIDER"
+        )
+        viewModel.submitServiceOrder(service, null, null, null, "123 Q7", "Máy không mát", "address-1", window)
+        advanceUntilIdle()
+        assertEquals(BookingCreateUiState.QuoteRequestSent("request-1"), viewModel.createState.value)
+        assertEquals(fakeRepo.quoteRequests.first(), fakeRepo.quoteRequests.last())
+    }
+
+    @Test
+    fun fixedOfferingStillCreatesBooking() = runTest {
+        val service = sampleService.copy(priceType = "FIXED")
+        val window = BookingTimeWindow("2026-12-01T01:00:00Z", "2026-12-01T05:00:00Z")
+        viewModel.submitServiceOrder(service, null, null, null, "123 Q7", null, "address-1", window)
+        advanceUntilIdle()
+        assertEquals(service.id, fakeRepo.lastCreateRequest?.serviceId)
+        assertEquals(window.end, fakeRepo.lastCreateRequest?.preferredEnd)
+        assertTrue(fakeRepo.quoteRequests.isEmpty())
+    }
+
+    @Test
     fun bookingWithServiceAddressIdForwardsAddressIdWithoutManualString() = runTest {
         advanceUntilIdle()
 
@@ -139,6 +218,8 @@ class BookingViewModelTest {
             requestId = "req-01",
             quoteId = "quote-02",
             version = 2,
+            repairStart = "2030-12-01T06:00:00Z",
+            repairEnd = "2030-12-01T10:00:00Z",
             idempotencyKey = "idem-quote-02-v2"
         )
         viewModel.selectFallbackProvider(
@@ -150,7 +231,7 @@ class BookingViewModelTest {
         )
         advanceUntilIdle()
 
-        assertEquals(2, fakeRepo.lastAcceptedVersion)
+        assertEquals(AcceptQuotationRequest(2, "2030-12-01T06:00:00Z", "2030-12-01T10:00:00Z"), fakeRepo.lastAcceptedRequest)
         assertEquals("idem-quote-02-v2", fakeRepo.lastIdempotencyKey)
         assertEquals("ACCEPTED", viewModel.quoteAcceptState.value?.getOrNull()?.status)
         assertEquals("prv-fallback-99", fakeRepo.lastFallbackRequest?.providerId)
@@ -161,7 +242,18 @@ class BookingViewModelTest {
         private val services: List<ServiceOfferingDto>
     ) : BookingRepository {
         var lastCreateRequest: CreateBookingRequest? = null
-        var lastAcceptedVersion: Int? = null
+        val quoteRequests = mutableListOf<Pair<CreateServiceRequestInput, String>>()
+        var quoteResponse: ServiceRequestDto? = null
+
+        override suspend fun createServiceRequest(
+            request: CreateServiceRequestInput,
+            idempotencyKey: String
+        ): Result<ServiceRequestDto> {
+            quoteRequests += request to idempotencyKey
+            return quoteResponse?.let { Result.success(it) }
+                ?: Result.failure(IllegalStateException("Connection lost"))
+        }
+        var lastAcceptedRequest: AcceptQuotationRequest? = null
         var lastIdempotencyKey: String? = null
         var lastFallbackRequest: SelectFallbackProviderRequest? = null
 
@@ -211,17 +303,17 @@ class BookingViewModelTest {
         override suspend fun acceptQuotation(
             requestId: String,
             quoteId: String,
-            version: Int,
+            request: AcceptQuotationRequest,
             idempotencyKey: String
         ): Result<QuotationDto> {
-            lastAcceptedVersion = version
+            lastAcceptedRequest = request
             lastIdempotencyKey = idempotencyKey
             return Result.success(
                 QuotationDto(
                     id = quoteId,
                     serviceRequestId = requestId,
                     providerId = "prv-01",
-                    version = version,
+                    version = request.version,
                     itemsTotal = 500000L,
                     inspectionFeePaid = 150000L,
                     inspectionFeeCredit = 150000L,

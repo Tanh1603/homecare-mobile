@@ -28,6 +28,26 @@ import java.util.concurrent.TimeUnit
 class TechnicianWorkflowTest {
 
     @Test
+    fun surveyStopsAfterRecordedResultAndRepairRetainsItsOwnWorkflow() {
+        val survey = BookingDto(id = "survey", serviceId = "service", address = "Địa chỉ khách",
+            status = "ASSIGNED", purpose = "DIAGNOSTIC")
+        assertEquals("ARRIVED", TechnicianWorkflowValidator.nextSurveyAction(survey))
+        val arrived = survey.copy(status = "IN_PROGRESS", workUpdates = listOf(
+            WorkUpdateDto(id = "arrival", bookingId = survey.id, kind = "ARRIVED")
+        ))
+        assertEquals("DIAGNOSED", TechnicianWorkflowValidator.nextSurveyAction(arrived))
+        val diagnosis = WorkUpdateDto(id = "diagnosis", bookingId = survey.id, kind = "DIAGNOSED")
+        assertEquals("DIAGNOSED", TechnicianWorkflowValidator.nextSurveyAction(
+            arrived.copy(workUpdates = arrived.workUpdates + diagnosis)
+        ))
+        assertNull(TechnicianWorkflowValidator.nextSurveyAction(
+            arrived.copy(status = "COMPLETED", workUpdates = arrived.workUpdates + diagnosis.copy(note = "Kiểm tra tụ điện"))
+        ))
+        assertNull(TechnicianWorkflowValidator.nextSurveyAction(survey.copy(status = "CANCELLED")))
+        assertEquals("ARRIVED", TechnicianWorkflowValidator.resolveNextActionKind(survey.copy(purpose = "REPAIR")))
+    }
+
+    @Test
     fun canStartWorkOnlyFromAssignedOrRequested() {
         assertTrue(TechnicianWorkflowValidator.canStartWork("ASSIGNED"))
         assertTrue(TechnicianWorkflowValidator.canStartWork("REQUESTED"))
@@ -104,13 +124,15 @@ class TechnicianWorkflowTest {
 
     @Test
     fun updateWorkProgressPreservesExtraCostInNoteWhenNotAlreadyIncluded() = runTest {
+        EtagStore.clear("/api/v1/bookings/bk-1")
         val recordedRequests = mutableListOf<TechWorkUpdateRequest>()
+        val sentVersions = mutableListOf<String?>()
         val fakeApi = object : TechnicianApiService {
             override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
                 RetrofitResponse.success(ApiEnvelope(data = PageResponse<BookingDto>()))
 
             override suspend fun getBooking(bookingId: String) =
-                RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "ASSIGNED")))
+                RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "ASSIGNED", version = 3L)))
 
             override suspend fun createWorkUpdate(
                 bookingId: String,
@@ -119,6 +141,7 @@ class TechnicianWorkflowTest {
                 ifMatch: String?
             ): RetrofitResponse<ApiEnvelope<BookingDto>> {
                 recordedRequests.add(request)
+                sentVersions.add(ifMatch)
                 return RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "IN_PROGRESS")))
             }
 
@@ -217,6 +240,7 @@ class TechnicianWorkflowTest {
         assertEquals(250_000L, recordedRequests[0].extraCost)
         assertEquals("Thay tụ quạt", recordedRequests[0].note)
         assertEquals(listOf("ev-1"), recordedRequests[0].evidenceIds)
+        assertEquals(listOf("\"v3\""), sentVersions)
     }
 
     @Test

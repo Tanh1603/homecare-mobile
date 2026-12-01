@@ -83,8 +83,14 @@ object HcStatusBadgeColors {
         "ALLOCATED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã gán đơn")
         "SCHEDULED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã lên lịch")
         "IN_PROGRESS" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đang thực hiện")
+        "WAITING_FOR_PARTS" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang chờ linh kiện")
+        "CUSTOMER_NO_SHOW" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Khách vắng mặt")
+        "COMPLETED_PENDING_ACCEPTANCE" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Chờ nghiệm thu")
+        "REVISION_REQUESTED" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đã yêu cầu sửa lại")
+        "DISPUTED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Đang giải quyết tranh chấp")
+        "CLOSED_UNRESOLVED" -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, "Đã đóng, chưa giải quyết")
         "STARTED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã bắt đầu")
 
-        else -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, status)
+        else -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, "Chưa cập nhật")
     }
 }
