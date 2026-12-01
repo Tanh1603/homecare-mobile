@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -16,6 +17,7 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
+import com.tanh.homecare_mobile.core.media.ContentUriMediaSource
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.feature.technician.TechnicianDependencies
 import com.tanh.homecare_mobile.feature.technician.TechnicianMainScaffold
@@ -101,6 +103,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
             }
 
             if (activeExecutionBookingId != null) {
+                val context = LocalContext.current
                 val activeExecJob = techUiState.assignedJobs.firstOrNull { it.id == activeExecutionBookingId }
                     ?: techUiState.activeJob?.takeIf { it.id == activeExecutionBookingId }
                 TechWorkExecutionSheet(
@@ -110,10 +113,22 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     isSurvey = activeExecJob?.purpose == "DIAGNOSTIC",
                     isLoading = techUiState.isLoading,
                     hasPendingExtraCostApproval = activeExecJob?.hasPendingExtraCostApproval == true,
+                    evidenceUploads = techUiState.evidenceUploads,
+                    onPickEvidenceUris = { uris ->
+                        techJobViewModel.enqueueEvidenceUploads(
+                            actionKind = activeExecutionKind,
+                            sources = uris.map { it.toString() to ContentUriMediaSource(context.contentResolver, it) }
+                        )
+                    },
+                    onRetryEvidence = techJobViewModel::retryEvidenceUpload,
+                    onRemoveEvidence = techJobViewModel::removeOrCancelEvidenceUpload,
                     onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
                         techJobViewModel.uploadEvidence(activeExecutionBookingId!!, fileName, contentType, bytes, onUploaded)
                     },
-                    onDismiss = { activeExecutionBookingId = null },
+                    onDismiss = {
+                        techJobViewModel.clearUnattachedEvidenceUploads(cancelRemote = true)
+                        activeExecutionBookingId = null
+                    },
                     onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
                         techJobViewModel.updateProgress(activeExecutionBookingId!!, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {
                             activeExecutionBookingId = null
@@ -145,6 +160,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
         )
 
         if (activeSheetKind != null) {
+            val context = LocalContext.current
             TechWorkExecutionSheet(
                 sheetState = sheetState,
                 bookingId = bookingId,
@@ -152,6 +168,15 @@ internal fun NavGraphBuilder.technicianNavGraph(
                 isSurvey = techUiState.activeJob?.takeIf { it.id == bookingId }?.purpose == "DIAGNOSTIC",
                 isLoading = techUiState.isLoading,
                 hasPendingExtraCostApproval = techUiState.activeJob?.hasPendingExtraCostApproval == true,
+                evidenceUploads = techUiState.evidenceUploads,
+                onPickEvidenceUris = { uris ->
+                    techJobViewModel.enqueueEvidenceUploads(
+                        actionKind = activeSheetKind!!,
+                        sources = uris.map { it.toString() to ContentUriMediaSource(context.contentResolver, it) }
+                    )
+                },
+                onRetryEvidence = techJobViewModel::retryEvidenceUpload,
+                onRemoveEvidence = techJobViewModel::removeOrCancelEvidenceUpload,
                 onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
                     techJobViewModel.uploadEvidence(bookingId, fileName, contentType, bytes, onUploaded)
                 },
@@ -164,7 +189,10 @@ internal fun NavGraphBuilder.technicianNavGraph(
                 onRecordPartsUsage = { partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef ->
                     techJobViewModel.recordPartsUsage(bookingId, partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef)
                 },
-                onDismiss = { activeSheetKind = null },
+                onDismiss = {
+                    techJobViewModel.clearUnattachedEvidenceUploads(cancelRemote = true)
+                    activeSheetKind = null
+                },
                 onSubmit = { kind, note, extraCost, evidenceIds, partSource, partOrderLineId ->
                     techJobViewModel.updateProgress(bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId) {
                         activeSheetKind = null

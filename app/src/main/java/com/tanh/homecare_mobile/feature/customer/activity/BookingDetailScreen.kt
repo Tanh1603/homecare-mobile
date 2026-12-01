@@ -58,7 +58,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -492,13 +495,11 @@ fun BookingDetailScreen(
                                 if (wu.evidence.isNotEmpty()) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         wu.evidence.forEach { ev ->
-                                            if (!ev.signedUrl.isNullOrBlank()) {
-                                                coil3.compose.AsyncImage(
-                                                    model = ev.signedUrl,
-                                                    contentDescription = "Ảnh minh chứng công việc",
-                                                    modifier = Modifier
-                                                        .size(64.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
+                                            val previewUrl = ev.signedUrl?.takeIf { it.isNotBlank() }
+                                            if (previewUrl != null) {
+                                                EvidenceThumbnail(
+                                                    signedUrl = previewUrl,
+                                                    onRetry = { viewModel.loadBookingDetail(booking.id) }
                                                 )
                                             }
                                         }
@@ -774,6 +775,65 @@ fun BookingDetailScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EvidenceThumbnail(
+    signedUrl: String,
+    onRetry: () -> Unit
+) {
+    var isImageLoading by remember(signedUrl) { mutableStateOf(true) }
+    var loadFailed by remember(signedUrl) { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(enabled = loadFailed) {
+                loadFailed = false
+                isImageLoading = true
+                onRetry()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (!loadFailed) {
+            coil3.compose.AsyncImage(
+                model = signedUrl,
+                contentDescription = "Ảnh minh chứng công việc",
+                onLoading = { isImageLoading = true },
+                onSuccess = {
+                    isImageLoading = false
+                    loadFailed = false
+                },
+                onError = {
+                    isImageLoading = false
+                    loadFailed = true
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (isImageLoading && !loadFailed) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp
+            )
+        } else if (loadFailed) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Default.BrokenImage,
+                    contentDescription = "Không tải được ảnh, chạm để làm mới",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
             }
         }
     }

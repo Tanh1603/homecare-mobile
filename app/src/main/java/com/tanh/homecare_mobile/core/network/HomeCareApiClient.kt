@@ -27,8 +27,10 @@ object HomeCareApiClient {
         val tokenSessionManager = TokenSessionManager.getInstance(context)
 
         val loggingInterceptor = HttpLoggingInterceptor().apply {
+            redactHeader("Authorization")
+            redactHeader("X-Internal-Secret")
             level = if (BuildConfig.DEBUG) {
-                HttpLoggingInterceptor.Level.BODY
+                HttpLoggingInterceptor.Level.BASIC
             } else {
                 HttpLoggingInterceptor.Level.NONE
             }
@@ -61,6 +63,19 @@ object HomeCareApiClient {
 
     inline fun <reified T> createService(): T {
         return getRetrofit().create(T::class.java)
+    }
+
+    /**
+     * Clean HTTP client for presigned external storage PUT uploads.
+     * Deliberately omits auth interceptors and body/URL logging to prevent signed URL or credential leaks.
+     */
+    fun createDirectUploadClient(): OkHttpClient {
+        return OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .addInterceptor(HostFallbackInterceptor())
+            .build()
     }
 }
 

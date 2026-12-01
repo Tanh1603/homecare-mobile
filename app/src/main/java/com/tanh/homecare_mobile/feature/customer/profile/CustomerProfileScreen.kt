@@ -71,6 +71,7 @@ fun Modifier.CustomerProfileScreen(
     onNavigateToLogin: () -> Unit,
     onNavigateToDevices: () -> Unit,
     onNavigateToServices: () -> Unit,
+    onNavigateToNotifications: () -> Unit = {},
     onNavigateToForgotPassword: () -> Unit,
     onNavigateToAddressBook: () -> Unit = {}
 ) {
