@@ -119,4 +119,36 @@ class NotificationRepositoryTest {
         assertEquals(2, readAllRes.getOrNull())
         assertEquals(0, repository.unreadCount.value)
     }
+
+    @Test
+    fun testFetchNotificationsFailurePopulatesErrorAndClearsOnRetry() = runBlocking {
+        val fakeApi = FakeNotificationApiService(
+            shouldSucceed = false,
+            notifications = listOf(
+                NotificationItemDto(
+                    id = "1",
+                    recipientId = "u1",
+                    eventType = "booking.assigned.v1",
+                    title = "Đã phân công kỹ thuật viên",
+                    body = "KTV đang đến",
+                    read = false,
+                    readAt = null,
+                    createdAt = "2026-12-01T10:00:00Z",
+                    deeplink = "homecare://requests/bk-1"
+                )
+            )
+        )
+        val repository = NotificationRepository(fakeApi)
+
+        val failRes = repository.fetchNotifications()
+        assertTrue(failRes.isFailure)
+        assertEquals("Lỗi tải thông báo (500)", repository.errorMessage.value)
+        assertEquals(false, repository.isLoading.value)
+
+        fakeApi.shouldSucceed = true
+        val okRes = repository.fetchNotifications()
+        assertTrue(okRes.isSuccess)
+        assertEquals(null, repository.errorMessage.value)
+        assertEquals("homecare://requests/bk-1", repository.notifications.value.first().deeplink)
+    }
 }

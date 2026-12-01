@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
+import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.theme.HcStarGold
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,7 +144,7 @@ fun ProviderDetailScreen(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFB300), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Star, contentDescription = null, tint = HcStarGold, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(text = "${prv.ratingAvg} / 5.0", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         Text(text = " • ${prv.city ?: "Toàn quốc"}", fontSize = 13.sp, color = Color.Gray)

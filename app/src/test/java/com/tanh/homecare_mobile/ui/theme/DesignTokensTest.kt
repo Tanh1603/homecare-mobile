@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -13,6 +15,31 @@ class DesignTokensTest {
         assertEquals(Color(0xFF007B4D), HcBrandSecondary)
         assertEquals(Color(0xFFD97706), HcBrandAccent)
         assertEquals(Color(0xFF0C1713), HcBrandRail)
+    }
+
+    @Test
+    fun semanticRailHeroAndAccentColorsMatchDesignSpecification() {
+        assertEquals(Color(0xFFCBD5E1), HcRailTextMuted)
+        assertEquals(Color(0xFF94A3B8), HcRailTextSubtle)
+        assertEquals(Color(0xFF475569), HcRailControlSurface)
+        assertEquals(Color(0xFF334155), HcRailPillSurface)
+        assertEquals(Color(0xFF064E3B), HcRailOnlineContainer)
+        assertEquals(Color(0xFF6EE7B7), HcRailOnlineContent)
+        assertEquals(Color(0xFFFDE68A), HcRailOfflineContent)
+        assertEquals(Color(0xFFFBBF24), HcRailStatusAmber)
+        assertEquals(Color(0xFFEA580C), HcNotificationBadge)
+        assertEquals(Color(0xFF60A5FA), HcHeroMetricInProgress)
+        assertEquals(Color(0xFFFB923C), HcHeroMetricAssigned)
+        assertEquals(Color(0xFF34D399), HcHeroMetricCompleted)
+        assertEquals(Color(0xFFEF4444), HcStatusDangerDark)
+        assertEquals(Color(0xFF450A0A), HcStatusDangerContainerDark)
+        assertEquals(Color(0xFFFCA5A5), HcStatusDangerOnContainerDark)
+        assertEquals(Color(0xFF7A8F84), HcLightOutlineStrong)
+        assertEquals(Color(0xFF566B60), HcDarkOutlineStrong)
+        assertEquals(11.sp, HcTypography.badgeLabel.fontSize)
+        assertEquals(FontWeight.ExtraBold, HcTypography.badgeLabel.fontWeight)
+        assertEquals(22.sp, HcTypography.metricValue.fontSize)
+        assertEquals(26.sp, HcTypography.heroStatValue.fontSize)
     }
 
     @Test

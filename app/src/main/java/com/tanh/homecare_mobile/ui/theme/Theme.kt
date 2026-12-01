@@ -28,12 +28,12 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = HcDarkTextPrimary,
     surfaceVariant = HcDarkSurfaceVariant,
     onSurfaceVariant = HcDarkTextSecondary,
-    error = Color(0xFFEF4444),
+    error = HcStatusDangerDark,
     onError = Color.White,
-    errorContainer = Color(0xFF450A0A),
-    onErrorContainer = Color(0xFFFCA5A5),
-    outline = HcDarkBorder,
-    outlineVariant = HcDarkSurfaceVariant
+    errorContainer = HcStatusDangerContainerDark,
+    onErrorContainer = HcStatusDangerOnContainerDark,
+    outline = HcDarkOutlineStrong,
+    outlineVariant = HcDarkBorder
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -57,8 +57,8 @@ private val LightColorScheme = lightColorScheme(
     onError = Color.White,
     errorContainer = HcStatusDangerContainer,
     onErrorContainer = HcStatusDanger,
-    outline = HcLightBorder,
-    outlineVariant = HcLightBorderSubtle
+    outline = HcLightOutlineStrong,
+    outlineVariant = HcLightBorder
 )
 
 @Composable

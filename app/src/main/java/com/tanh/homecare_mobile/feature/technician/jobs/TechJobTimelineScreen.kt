@@ -26,7 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.tanh.homecare_mobile.R
-import com.tanh.homecare_mobile.feature.customer.activity.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
 import com.tanh.homecare_mobile.ui.theme.StatusDomain

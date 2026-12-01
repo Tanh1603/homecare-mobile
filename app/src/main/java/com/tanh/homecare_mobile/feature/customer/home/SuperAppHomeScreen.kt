@@ -71,9 +71,18 @@ import com.tanh.homecare_mobile.ui.components.HcBannerCarousel
 import com.tanh.homecare_mobile.ui.components.HcBrandLogo
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
+import com.tanh.homecare_mobile.ui.theme.HcBentoActivityBg
+import com.tanh.homecare_mobile.ui.theme.HcBentoActivityTint
+import com.tanh.homecare_mobile.ui.theme.HcBentoServiceBg
 import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
+import com.tanh.homecare_mobile.ui.theme.HcStarGold
+import com.tanh.homecare_mobile.ui.theme.HcStatusInfoContainer
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -391,13 +400,13 @@ fun ProductGridCard(
                         modifier = Modifier
                             .padding(6.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFFDCFCE7))
+                            .background(HcStatusSuccessContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                             .align(Alignment.TopStart)
                     ) {
                         Text(
                             text = "Bảo hành ${product.warrantyMonths}T",
-                            color = Color(0xFF15803D),
+                            color = HcStatusSuccess,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -407,13 +416,13 @@ fun ProductGridCard(
                         modifier = Modifier
                             .padding(6.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFFFEF3C7))
+                            .background(HcStatusWarningContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                             .align(Alignment.TopStart)
                     ) {
                         Text(
                             text = "Đổi trả ${product.returnWindowDays} ngày",
-                            color = Color(0xFFB45309),
+                            color = HcStatusWarning,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -441,7 +450,7 @@ fun ProductGridCard(
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = null,
-                            tint = Color(0xFFF59E0B),
+                            tint = HcStarGold,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
@@ -456,7 +465,7 @@ fun ProductGridCard(
                     Text(
                         text = product.merchantName ?: "Gian hàng chính hãng",
                         fontSize = 10.sp,
-                        color = Color(0xFF64748B),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -514,7 +523,7 @@ fun BentoQuickActionsRow(
             subtitle = "AI chọn thợ giỏi",
             icon = Icons.Filled.Handyman,
             iconTint = HcBrandPrimary,
-            bgColor = Color(0xFFDBEAFE),
+            bgColor = HcBentoServiceBg,
             onClick = { onActionClick("services") }
         )
         BentoActionCard(
@@ -523,7 +532,7 @@ fun BentoQuickActionsRow(
             subtitle = "Nhắc bảo trì",
             icon = Icons.Filled.Devices,
             iconTint = HcBrandSecondary,
-            bgColor = Color(0xFFCCFBF1),
+            bgColor = HcStatusInfoContainer,
             onClick = { onActionClick("devices") }
         )
         BentoActionCard(
@@ -531,8 +540,8 @@ fun BentoQuickActionsRow(
             title = "Đơn & Lịch",
             subtitle = "Theo dõi",
             icon = Icons.AutoMirrored.Filled.ReceiptLong,
-            iconTint = Color(0xFFC2410C),
-            bgColor = Color(0xFFFFEDD5),
+            iconTint = HcBentoActivityTint,
+            bgColor = HcBentoActivityBg,
             onClick = { onActionClick("activity") }
         )
     }
@@ -672,7 +681,7 @@ fun FeaturedServicesSection(
                                 Text(
                                     text = "~$mins phút",
                                     fontSize = 10.sp,
-                                    color = Color(0xFF64748B)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import androidx.core.content.edit
 
 class HomeCareFcmService : FirebaseMessagingService() {
 
@@ -43,11 +44,12 @@ class HomeCareFcmService : FirebaseMessagingService() {
             ?: ""
 
         showNotification(title, body, remoteMessage.data)
+        NotificationRefreshBus.notifyPushReceived()
     }
 
     private fun showNotification(title: String, body: String, data: Map<String, String>) {
         createNotificationChannel(this)
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -65,6 +67,7 @@ class HomeCareFcmService : FirebaseMessagingService() {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
@@ -74,8 +77,8 @@ class HomeCareFcmService : FirebaseMessagingService() {
     }
 
     private fun saveCachedToken(token: String) {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_FCM_TOKEN, token).apply()
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        prefs.edit { putString(KEY_FCM_TOKEN, token) }
     }
 
     private fun syncTokenWithBackend(token: String) {
@@ -112,7 +115,7 @@ class HomeCareFcmService : FirebaseMessagingService() {
 
         fun createNotificationChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                val notificationManager = context.getSystemService(NOTIFICATION_SERVICE) as NotificationManager
                 val channel = NotificationChannel(
                     CHANNEL_ID,
                     "HomeCare Thông báo",
@@ -127,33 +130,33 @@ class HomeCareFcmService : FirebaseMessagingService() {
         }
 
         fun getCachedToken(context: Context): String? {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .getString(KEY_FCM_TOKEN, null)
         }
 
         fun saveToken(context: Context, token: String) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putString(KEY_FCM_TOKEN, token).apply()
+            context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit { putString(KEY_FCM_TOKEN, token) }
         }
 
         fun clearCachedToken(context: Context) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().remove(KEY_FCM_TOKEN).apply()
+            context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit { remove(KEY_FCM_TOKEN) }
         }
 
         fun getRegisteredDeviceId(context: Context): String? {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .getString(KEY_DEVICE_ID, null)
         }
 
         fun saveRegisteredDeviceId(context: Context, deviceId: String) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putString(KEY_DEVICE_ID, deviceId).apply()
+            context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit { putString(KEY_DEVICE_ID, deviceId) }
         }
 
         fun clearRegisteredDeviceId(context: Context) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().remove(KEY_DEVICE_ID).apply()
+            context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit { remove(KEY_DEVICE_ID) }
         }
     }
 }

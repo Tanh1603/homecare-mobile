@@ -1,10 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.profile
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.HeadsetMic
@@ -54,25 +51,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
+import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import io.github.jan.supabase.auth.auth
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import kotlinx.coroutines.launch
 
 @Composable
-fun CustomerProfileScreen(
+fun Modifier.CustomerProfileScreen(
     tokenSessionManager: TokenSessionManager,
     onNavigateToLogin: () -> Unit,
     onNavigateToDevices: () -> Unit,
     onNavigateToServices: () -> Unit,
-    onNavigateToNotifications: () -> Unit,
     onNavigateToForgotPassword: () -> Unit,
-    onNavigateToAddressBook: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onNavigateToAddressBook: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -85,8 +85,7 @@ fun CustomerProfileScreen(
         ?.takeIf { it.isNotBlank() } ?: "Khách hàng HomeCare"
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
+        modifier = fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
@@ -138,7 +137,7 @@ fun CustomerProfileScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
-                        color = Color(0xFFFEF3C7),
+                        color = HcStatusWarningContainer,
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Row(
@@ -148,15 +147,15 @@ fun CustomerProfileScreen(
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = null,
-                                tint = Color(0xFFD97706),
+                                tint = HcBrandAccent,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Khách hàng thân thiết",
+                                text = stringResource(R.string.customer_profile_loyalty_badge),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFB45309)
+                                color = HcStatusWarning
                             )
                         }
                     }
@@ -243,7 +242,7 @@ fun CustomerProfileScreen(
                     subtitle = "Hotline: 1900 8821 (Miễn phí cước gọi)",
                     onClick = {
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:19008821")))
+                            context.startActivity(Intent(Intent.ACTION_DIAL, "tel:19008821".toUri()))
                         }
                     }
                 )

@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -10,10 +11,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 
 @Composable
 fun HcPrimaryButton(
@@ -60,8 +64,50 @@ fun HcOutlinedButton(
             .fillMaxWidth()
             .height(50.dp),
         enabled = enabled,
-        shape = RoundedCornerShape(HcRadius.md)
+        shape = RoundedCornerShape(HcRadius.md),
+        border = BorderStroke(
+            width = 1.5.dp,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            }
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        )
     ) {
-        Text(text = text)
+        Text(
+            text = text,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+fun HcGhostButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.height(HcTouchTarget.buttonHeight),
+        enabled = enabled,
+        shape = RoundedCornerShape(HcRadius.md),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
+            contentColor = MaterialTheme.colorScheme.primary,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Text(
+            text = text,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }

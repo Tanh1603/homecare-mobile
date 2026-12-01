@@ -8,11 +8,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 val LocalNetworkAvailable = staticCompositionLocalOf { true }
 
@@ -24,10 +26,10 @@ fun HcOfflineBanner(modifier: Modifier = Modifier) {
         contentColor = MaterialTheme.colorScheme.onErrorContainer
     ) {
         Text(
-            text = "Không có kết nối mạng — một số thao tác bị tạm khóa",
+            text = stringResource(R.string.offline_banner_message),
             modifier = Modifier
                 .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium
         )

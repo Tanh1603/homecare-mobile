@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -41,6 +42,13 @@ internal fun NavGraphBuilder.technicianNavGraph(
         val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
         val techJobViewModel = model(TechnicianDependencies::provideJobViewModel)
         LaunchedEffect(techJobViewModel) { techJobViewModel.ensureDashboardLoaded() }
+        LifecycleResumeEffect(notificationSession.value) {
+            val repo = notificationSession.value
+            if (repo != null) {
+                coroutineScope.launch { repo.fetchUnreadCount() }
+            }
+            onPauseOrDispose {}
+        }
         var activeExecutionBookingId by remember { mutableStateOf<String?>(null) }
         var activeExecutionKind by remember { mutableStateOf("ARRIVED") }
 

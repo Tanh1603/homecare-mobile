@@ -6,8 +6,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.launch
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -50,6 +54,14 @@ internal fun NavGraphBuilder.customerNavGraph(
     roleDestination(navController, session, AppRoutes.CUSTOMER_HOME) {
         val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val navScope = rememberCoroutineScope()
+        LifecycleResumeEffect(notificationSession.value) {
+            val repo = notificationSession.value
+            if (repo != null) {
+                navScope.launch { repo.fetchUnreadCount() }
+            }
+            onPauseOrDispose {}
+        }
         var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
 
         BackHandler(enabled = currentTab != CustomerTab.HOME) {
@@ -138,7 +150,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                     )
                 }
                 CustomerTab.PROFILE -> {
-                    CustomerProfileScreen(
+                    Modifier.CustomerProfileScreen(
                         tokenSessionManager = tokenSessionManager,
                         onNavigateToLogin = {
                             navController.navigate(AppRoutes.LOGIN) {
@@ -148,9 +160,8 @@ internal fun NavGraphBuilder.customerNavGraph(
                         onNavigateToDevices = { currentTab = CustomerTab.DEVICES },
                         onNavigateToServices = { currentTab = CustomerTab.SERVICES },
                         onNavigateToNotifications = { navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS) },
-                        onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) },
-                        onNavigateToAddressBook = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) }
-                    )
+                        onNavigateToForgotPassword = { navController.navigate(AppRoutes.FORGOT_PASSWORD) }
+                    ) { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) }
                 }
             }
         }
@@ -236,7 +247,7 @@ internal fun NavGraphBuilder.customerNavGraph(
         val status = backStackEntry.arguments?.getString("status") ?: "00"
         val isSuccess = status == "00" || status.equals("PAID", ignoreCase = true)
 
-        VnpayPaymentResultScreen(
+        Modifier.VnpayPaymentResultScreen(
             orderId = orderId,
             isSuccess = isSuccess,
             onFetchPaymentStatus = { id ->
@@ -253,11 +264,10 @@ internal fun NavGraphBuilder.customerNavGraph(
                     popUpTo(0) { inclusive = true }
                     launchSingleTop = true
                 }
-            },
-            onRetryPayment = {
-                navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
             }
-        )
+        ) {
+            navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
+        }
     }
 
     roleDestination(
@@ -290,7 +300,7 @@ internal fun NavGraphBuilder.customerNavGraph(
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
         val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val deviceId = backStackEntry.arguments?.getString("deviceId") ?: ""
-        ApplianceDetailScreen(
+        Modifier.ApplianceDetailScreen(
             deviceId = deviceId,
             viewModel = householdViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
@@ -299,12 +309,11 @@ internal fun NavGraphBuilder.customerNavGraph(
             },
             onBookMaintenanceClick = { devId ->
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?deviceId=$devId")
-            },
-            onBuyCompatiblePartClick = { product, devId ->
-                checkoutViewModel.cartManager.clearAndAdd(product, 1, targetDeviceId = devId)
-                navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
             }
-        )
+        ) { product, devId ->
+            checkoutViewModel.cartManager.clearAndAdd(product, 1, targetDeviceId = devId)
+            navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
+        }
     }
 
     roleDestination(navController, session, AppRoutes.CUSTOMER_SERVICE_CATALOG) {
@@ -374,21 +383,13 @@ internal fun NavGraphBuilder.customerNavGraph(
         val hhState by householdViewModel.uiState.collectAsState()
         LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
 
-        BookingCreateAutoDispatchScreen(
+        Modifier.BookingCreateAutoDispatchScreen(
             serviceId = serviceId,
             deviceId = deviceId,
             warrantyId = warrantyId,
             preferredProviderId = preferredProviderId,
             viewModel = bookingViewModel,
-            savedAddresses = hhState.addresses,
-            onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
-            onQuoteRequestSent = { requestId ->
-                navController.navigate("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$requestId") {
-                    popUpTo(backStackEntry.destination.id) { inclusive = true }
-                    launchSingleTop = true
-                }
-            },
             onBookingCreated = { bookingId ->
                 model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
@@ -397,8 +398,15 @@ internal fun NavGraphBuilder.customerNavGraph(
                     ) { inclusive = true }
                     launchSingleTop = true
                 }
-            }
-        )
+            },
+            onQuoteRequestSent = { requestId ->
+                navController.navigate("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$requestId") {
+                    popUpTo(backStackEntry.destination.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+            },
+            savedAddresses = hhState.addresses
+        ) { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) }
     }
 
     roleDestination(

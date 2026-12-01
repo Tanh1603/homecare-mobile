@@ -19,10 +19,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
@@ -30,7 +34,7 @@ import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
 @Composable
 fun HcLoadingView(
     modifier: Modifier = Modifier,
-    message: String = "Đang tải dữ liệu..."
+    message: String = stringResource(R.string.common_loading_data)
 ) {
     Box(
         modifier = modifier
@@ -117,7 +121,8 @@ fun HcErrorView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(HcSpacing.xl),
+            .padding(HcSpacing.xl)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -132,7 +137,7 @@ fun HcErrorView(
             )
             Spacer(modifier = Modifier.height(HcSpacing.base))
             Text(
-                text = "Đã xảy ra lỗi",
+                text = stringResource(R.string.common_error_title),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center
             )
@@ -146,17 +151,17 @@ fun HcErrorView(
             if (correlationId != null) {
                 Spacer(modifier = Modifier.height(HcSpacing.xs))
                 Text(
-                    text = "Mã tra cứu: $correlationId",
+                    text = stringResource(R.string.common_correlation_id, correlationId),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     textAlign = TextAlign.Center,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (onRetry != null) {
                 Spacer(modifier = Modifier.height(HcSpacing.base))
                 HcOutlinedButton(
-                    text = "Thử lại",
+                    text = stringResource(R.string.common_retry),
                     onClick = onRetry,
                     modifier = Modifier.fillMaxWidth(0.6f)
                 )

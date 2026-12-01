@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Engineering
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -26,14 +25,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
+import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 
 @Composable
 fun CustomerRoleGateScreen(
@@ -41,7 +43,10 @@ fun CustomerRoleGateScreen(
     onLogout: () -> Unit
 ) {
     val isTechnician = roles.contains("TECHNICIAN")
-    val roleDisplay = roles.filter { !it.startsWith("default-") }.joinToString(", ").ifEmpty { "Không xác định" }
+    val roleDisplay = roles
+        .filter { !it.startsWith("default-") }
+        .joinToString(", ")
+        .ifEmpty { stringResource(R.string.role_unknown) }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { paddingValues ->
         Column(
@@ -57,13 +62,13 @@ fun CustomerRoleGateScreen(
                 modifier = Modifier
                     .size(90.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFEF3C7)),
+                    .background(HcStatusWarningContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isTechnician) Icons.Outlined.Engineering else Icons.Outlined.AdminPanelSettings,
                     contentDescription = null,
-                    tint = Color(0xFFB45309),
+                    tint = HcStatusWarning,
                     modifier = Modifier.size(48.dp)
                 )
             }
@@ -71,7 +76,7 @@ fun CustomerRoleGateScreen(
             Spacer(modifier = Modifier.height(HcSpacing.xl))
 
             Text(
-                text = "Tài khoản không thuộc Ứng dụng Khách hàng",
+                text = stringResource(R.string.role_gate_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -83,12 +88,12 @@ fun CustomerRoleGateScreen(
             // Role Badge Pill
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(HcRadius.sm))
                     .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = HcSpacing.md, vertical = 6.dp)
             ) {
                 Text(
-                    text = "Vai trò tài khoản: $roleDisplay",
+                    text = stringResource(R.string.role_gate_badge, roleDisplay),
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
@@ -103,29 +108,22 @@ fun CustomerRoleGateScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    if (isTechnician) {
-                        Text(
-                            text = "• Bạn đang đăng nhập bằng tài khoản Kỹ thuật viên.\n• Vui lòng mở ứng dụng HomeCare Pro (Technician App) để nhận việc, cập nhật tiến độ và nghiệm thu.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            lineHeight = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    } else {
-                        Text(
-                            text = "• Tài khoản của bạn thuộc phân hệ Quản trị / Đối tác (Provider, Merchant, Admin).\n• Vui lòng truy cập HomeCare Web Portal trên trình duyệt máy tính để quản lý dịch vụ và đơn hàng.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            lineHeight = 22.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                Column(modifier = Modifier.padding(HcSpacing.base)) {
+                    Text(
+                        text = stringResource(
+                            if (isTechnician) R.string.role_gate_technician_desc else R.string.role_gate_partner_desc
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = 22.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(HcSpacing.xxl))
 
             HcOutlinedButton(
-                text = "Đăng xuất tài khoản",
+                text = stringResource(R.string.role_gate_logout),
                 onClick = onLogout,
                 modifier = Modifier.fillMaxWidth(0.8f)
             )

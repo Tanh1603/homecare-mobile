@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,23 +39,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.technician.jobs.TechnicianJobViewModel
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandRail
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcRailTextMuted
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcTypography
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
 
 @Composable
@@ -109,26 +110,28 @@ fun TechServiceHistoryScreen(
                 ) {
                     Column {
                         Text(
-                            text = "THỐNG KÊ THU NHẬP & CHẤT LƯỢNG",
+                            text = stringResource(R.string.tech_history_hero_title),
                             color = HcBrandSecondaryLight,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp
+                            style = HcTypography.badgeLabel
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(HcSpacing.xs))
                         Text(
                             text = formattedTotalEarnings,
                             color = Color.White,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 26.sp
+                            style = HcTypography.heroStatValue
                         )
                         Text(
-                            text = "Tổng doanh thu công việc đã nghiệm thu",
-                            color = Color(0xFFCBD5E1),
+                            text = stringResource(R.string.tech_history_hero_subtitle),
+                            color = HcRailTextMuted,
                             fontSize = 12.sp
                         )
                     }
                     IconButton(onClick = { viewModel.loadJobs() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Tải lại", tint = Color.White)
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.tech_history_reload_desc),
+                            tint = Color.White
+                        )
                     }
                 }
 
@@ -141,21 +144,21 @@ fun TechServiceHistoryScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(HcRadius.md))
                             .background(Color.White.copy(alpha = 0.1f))
                             .padding(10.dp)
                     ) {
                         Column {
                             Text(
-                                text = "${uiState.completedJobs.size} ca",
+                                text = stringResource(R.string.tech_history_completed_count, uiState.completedJobs.size),
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 18.sp,
                                 color = Color.White
                             )
                             Text(
-                                text = "Đơn hoàn thành",
-                                fontSize = 11.sp,
-                                color = Color(0xFFCBD5E1)
+                                text = stringResource(R.string.tech_history_completed_label),
+                                style = HcTypography.captionLabel,
+                                color = HcRailTextMuted
                             )
                         }
                     }
@@ -168,8 +171,8 @@ fun TechServiceHistoryScreen(
             HcTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = "Tìm theo mã đơn, dịch vụ hoặc địa chỉ",
-                placeholder = "Nhập mã #BK hoặc tên đường...",
+                label = stringResource(R.string.tech_history_search_label),
+                placeholder = stringResource(R.string.tech_history_search_placeholder),
                 leadingIcon = {
                     Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 },

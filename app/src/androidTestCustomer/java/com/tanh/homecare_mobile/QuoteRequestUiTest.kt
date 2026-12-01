@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -27,16 +28,16 @@ class QuoteRequestUiTest {
         var openedRequest: String? = null
         compose.setContent {
             MaterialTheme {
-                BookingCreateAutoDispatchScreen(
+                Modifier.BookingCreateAutoDispatchScreen(
                     serviceId = repo.offering.id,
                     viewModel = androidx.lifecycle.viewmodel.compose.viewModel { BookingViewModel(repo) },
+                    onBackClick = {},
+                    onBookingCreated = { error("Expected a service request") },
+                    onQuoteRequestSent = { openedRequest = it },
                     savedAddresses = listOf(
                         UserAddressDto("address-1", "Nhà", "Khách", "0900000000", "123",
                             "001", "Phường A", "01", "Hà Nội", "123, Phường A, Hà Nội")
-                    ),
-                    onBackClick = {},
-                    onBookingCreated = { error("Expected a service request") },
-                    onQuoteRequestSent = { openedRequest = it }
+                    )
                 )
             }
         }

@@ -27,8 +27,6 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,20 +49,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
+import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcBrandRail
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
+import com.tanh.homecare_mobile.ui.theme.HcRailPillSurface
+import com.tanh.homecare_mobile.ui.theme.HcRailTextSubtle
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import com.tanh.homecare_mobile.ui.theme.HcTypography
+import androidx.core.net.toUri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -350,13 +355,18 @@ fun TechJobDetailScreen(
                                 text = "Dẫn đường Maps",
                                 onClick = {
                                     runCatching {
-                                        val mapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(job.address)}"))
+                                        val mapIntent = Intent(Intent.ACTION_VIEW,
+                                            "geo:0,0?q=${Uri.encode(job.address)}".toUri())
                                         context.startActivity(mapIntent)
                                     }.onFailure {
                                         runCatching {
                                             val webIntent = Intent(
                                                 Intent.ACTION_VIEW,
-                                                Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(job.address)}")
+                                                "https://www.google.com/maps/search/?api=1&query=${
+                                                    Uri.encode(
+                                                        job.address
+                                                    )
+                                                }".toUri()
                                             )
                                             context.startActivity(webIntent)
                                         }
@@ -369,7 +379,8 @@ fun TechJobDetailScreen(
                                 onClick = {
                                     if (customerPhone.isNotBlank()) {
                                         runCatching {
-                                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$customerPhone"))
+                                            val dialIntent = Intent(Intent.ACTION_DIAL,
+                                                "tel:$customerPhone".toUri())
                                             context.startActivity(dialIntent)
                                         }
                                     }
@@ -506,10 +517,9 @@ private fun FieldWorkflowStepperCard(
     ) {
         Column(modifier = Modifier.padding(HcSpacing.md)) {
             Text(
-                text = "QUY TRÌNH TÁC NGHIỆP CHUẨN 4 BƯỚC",
-                color = Color(0xFF94A3B8),
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 11.sp
+                text = stringResource(R.string.tech_workflow_4_step_title),
+                color = HcRailTextSubtle,
+                style = HcTypography.badgeLabel
             )
             Spacer(modifier = Modifier.height(HcSpacing.sm))
 
@@ -533,7 +543,7 @@ private fun FieldWorkflowStepperCard(
                                     when {
                                         isDone -> HcStatusSuccess
                                         isCurrent -> HcBrandSecondary
-                                        else -> Color(0xFF334155)
+                                        else -> HcRailPillSurface
                                     }
                                 ),
                             contentAlignment = Alignment.Center
@@ -559,14 +569,14 @@ private fun FieldWorkflowStepperCard(
 
                         Text(
                             text = title,
-                            color = if (isDone || isCurrent) Color.White else Color(0xFF94A3B8),
+                            color = if (isDone || isCurrent) Color.White else HcRailTextSubtle,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center
                         )
                         Text(
                             text = subtitle,
-                            color = Color(0xFF64748B),
+                            color = HcRailTextSubtle,
                             fontSize = 10.sp,
                             textAlign = TextAlign.Center
                         )

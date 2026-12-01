@@ -1,8 +1,20 @@
 package com.tanh.homecare_mobile.core.notification
 
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+object NotificationRefreshBus {
+    private val _events = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val events: SharedFlow<Unit> = _events.asSharedFlow()
+
+    fun notifyPushReceived() {
+        _events.tryEmit(Unit)
+    }
+}
 
 class NotificationRepository(
     private val apiService: NotificationApiService
@@ -13,7 +25,15 @@ class NotificationRepository(
     private val _unreadCount = MutableStateFlow(0)
     val unreadCount: StateFlow<Int> = _unreadCount.asStateFlow()
 
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     suspend fun fetchNotifications(): Result<List<NotificationItemDto>> {
+        _isLoading.value = true
+        _errorMessage.value = null
         return try {
             val response = apiService.listNotifications(page = 1, size = 50)
             if (response.isSuccessful) {
@@ -22,10 +42,15 @@ class NotificationRepository(
                 _unreadCount.value = items.count { !it.read }
                 Result.success(items)
             } else {
-                Result.failure(Exception("Lỗi tải thông báo (${response.code()})"))
+                val msg = "Lỗi tải thông báo (${response.code()})"
+                _errorMessage.value = msg
+                Result.failure(Exception(msg))
             }
         } catch (e: Exception) {
+            _errorMessage.value = e.message ?: "Không thể kết nối máy chủ thông báo"
             Result.failure(e)
+        } finally {
+            _isLoading.value = false
         }
     }
 

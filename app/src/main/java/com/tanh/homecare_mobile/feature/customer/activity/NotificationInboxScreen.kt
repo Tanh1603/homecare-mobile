@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.Card
@@ -32,27 +33,46 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.core.notification.NotificationItemDto
+import com.tanh.homecare_mobile.core.notification.NotificationRefreshBus
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcErrorView
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
+import com.tanh.homecare_mobile.ui.theme.HcBrandPrimaryLight
+import com.tanh.homecare_mobile.ui.theme.HcLightSurfaceVariant
+import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
+import com.tanh.homecare_mobile.ui.theme.HcNotifBookingBg
+import com.tanh.homecare_mobile.ui.theme.HcNotifBookingTint
+import com.tanh.homecare_mobile.ui.theme.HcNotifPromoBg
+import com.tanh.homecare_mobile.ui.theme.HcNotifPromoTint
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 data class CustomerNotificationItem(
@@ -61,7 +81,8 @@ data class CustomerNotificationItem(
     val title: String,
     val body: String,
     val timeAgo: String,
-    val isRead: Boolean
+    val isRead: Boolean,
+    val deeplink: String? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,13 +91,30 @@ fun NotificationInboxScreen(
     repository: NotificationRepository? = null,
     notifications: List<CustomerNotificationItem> = emptyList(),
     onBackClick: () -> Unit,
+    onNotificationClick: (CustomerNotificationItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val repoNotifications by repository?.notifications?.collectAsState() ?: remember { androidx.compose.runtime.mutableStateOf(emptyList<NotificationItemDto>()) }
+    val repoNotifications by repository?.notifications?.collectAsState()
+        ?: remember { mutableStateOf(emptyList<NotificationItemDto>()) }
+    val isLoading by repository?.isLoading?.collectAsState()
+        ?: remember { mutableStateOf(false) }
+    val errorMessage by repository?.errorMessage?.collectAsState()
+        ?: remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(repository) {
-        repository?.fetchNotifications()
+        val repo = repository ?: return@LaunchedEffect
+        repo.fetchNotifications()
+        NotificationRefreshBus.events.collectLatest {
+            repo.fetchNotifications()
+        }
+    }
+
+    LifecycleResumeEffect(repository) {
+        if (repository != null) {
+            coroutineScope.launch { repository.fetchNotifications() }
+        }
+        onPauseOrDispose {}
     }
 
     val displayList = if (repository != null) {
@@ -86,21 +124,49 @@ fun NotificationInboxScreen(
                 type = dto.eventType ?: "SYSTEM",
                 title = dto.title,
                 body = dto.body,
-                timeAgo = dto.createdAt.take(16).replace("T", " "),
-                isRead = dto.read
+                timeAgo = formatLocalBookingTime(dto.createdAt)
+                    ?: dto.createdAt.take(16).replace("T", " "),
+                isRead = dto.read,
+                deeplink = dto.deeplink
             )
         }
     } else {
         notifications
     }
+    val hasUnread = displayList.any { !it.isRead }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Thông báo") },
+                title = { Text(stringResource(R.string.notif_customer_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.notif_back_desc)
+                        )
+                    }
+                },
+                actions = {
+                    if (repository != null && hasUnread) {
+                        TextButton(
+                            onClick = { coroutineScope.launch { repository.markAllAsRead() } }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.notif_mark_all_read),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (repository != null) {
+                        IconButton(
+                            onClick = { coroutineScope.launch { repository.fetchNotifications() } }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.notif_refresh_desc)
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -108,91 +174,110 @@ fun NotificationInboxScreen(
         },
         modifier = modifier
     ) { paddingValues ->
-        if (displayList.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                HcEmptyState(
-                    title = "Hộp thư rỗng",
-                    description = "Bạn chưa có thông báo mới nào từ hệ thống HomeCare.",
-                    icon = Icons.Default.Notifications
+        when {
+            isLoading && displayList.isEmpty() -> {
+                HcListSkeleton(
+                    itemCount = 5,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
                 )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(displayList, key = { it.id }) { item ->
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (!item.isRead) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            }
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (!item.isRead && repository != null) {
-                                    coroutineScope.launch {
-                                        repository.markAsRead(item.id)
-                                    }
+            errorMessage != null && displayList.isEmpty() -> {
+                HcErrorView(
+                    message = errorMessage.orEmpty(),
+                    onRetry = { coroutineScope.launch { repository?.fetchNotifications() } },
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
+            displayList.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    HcEmptyState(
+                        title = stringResource(R.string.notif_customer_empty_title),
+                        description = stringResource(R.string.notif_customer_empty_desc),
+                        icon = Icons.Default.Notifications
+                    )
+                }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .padding(HcSpacing.base),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+                ) {
+                    items(displayList, key = { it.id }) { item ->
+                        Card(
+                            shape = RoundedCornerShape(HcRadius.md),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (!item.isRead) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
                                 }
-                            }
-                    ) {
-                        Row(
+                            ),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.Top
+                                .clickable {
+                                    if (!item.isRead && repository != null) {
+                                        coroutineScope.launch {
+                                            repository.markAsRead(item.id)
+                                        }
+                                    }
+                                    onNotificationClick(item)
+                                }
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(getNotifBadgeBg(item.type)),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Icon(
-                                    imageVector = getNotifIcon(item.type),
-                                    contentDescription = null,
-                                    tint = getNotifIconTint(item.type),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(getNotifBadgeBg(item.type)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = getNotifIcon(item.type),
+                                        contentDescription = null,
+                                        tint = getNotifIconTint(item.type),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
 
-                            Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(HcSpacing.md))
 
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.title,
-                                    fontWeight = if (!item.isRead) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = item.body,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 16.sp
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = item.timeAgo,
-                                    fontSize = 10.sp,
-                                    color = Color.Gray
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        fontWeight = if (!item.isRead) FontWeight.Bold else FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(HcSpacing.xs))
+                                    Text(
+                                        text = item.body,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = 16.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = item.timeAgo,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -202,26 +287,48 @@ fun NotificationInboxScreen(
     }
 }
 
-private fun getNotifIcon(type: String) = when (type.uppercase()) {
-    "WARRANTY" -> Icons.Default.Security
-    "BOOKING" -> Icons.Default.Build
-    "ORDER" -> Icons.Default.ShoppingBag
-    "PROMO" -> Icons.Default.CardGiftcard
-    else -> Icons.Default.CheckCircle
+private enum class NotificationVisualCategory {
+    WARRANTY,
+    BOOKING,
+    ORDER,
+    PROMO,
+    SYSTEM
 }
 
-private fun getNotifBadgeBg(type: String) = when (type.uppercase()) {
-    "WARRANTY" -> Color(0xFFDCFCE7)
-    "BOOKING" -> Color(0xFFE0F2FE)
-    "ORDER" -> Color(0xFFFEF3C7)
-    "PROMO" -> Color(0xFFFCE7F3)
-    else -> Color(0xFFF1F5F9)
+private fun classifyNotificationCategory(type: String): NotificationVisualCategory {
+    val upper = type.uppercase()
+    return when {
+        upper.contains("PROMO") || upper.contains("VOUCHER") -> NotificationVisualCategory.PROMO
+        upper.contains("WARRANTY") -> NotificationVisualCategory.WARRANTY
+        upper.contains("ORDER") || upper.contains("PAYMENT") || upper.contains("REFUND") || upper.contains("RETURN") ->
+            NotificationVisualCategory.ORDER
+        upper.contains("BOOKING") || upper.contains("QUOTATION") || upper.contains("SERVICE_REQUEST") ||
+            upper.contains("INSTALLATION") || upper.contains("DISPUTE") || upper.contains("CARE") ||
+            upper.contains("SCHEDULE") -> NotificationVisualCategory.BOOKING
+        else -> NotificationVisualCategory.SYSTEM
+    }
 }
 
-private fun getNotifIconTint(type: String) = when (type.uppercase()) {
-    "WARRANTY" -> Color(0xFF16A34A)
-    "BOOKING" -> Color(0xFF0284C7)
-    "ORDER" -> Color(0xFFD97706)
-    "PROMO" -> Color(0xFFDB2777)
-    else -> Color(0xFF64748B)
+private fun getNotifIcon(type: String) = when (classifyNotificationCategory(type)) {
+    NotificationVisualCategory.WARRANTY -> Icons.Default.Security
+    NotificationVisualCategory.BOOKING -> Icons.Default.Build
+    NotificationVisualCategory.ORDER -> Icons.Default.ShoppingBag
+    NotificationVisualCategory.PROMO -> Icons.Default.CardGiftcard
+    NotificationVisualCategory.SYSTEM -> Icons.Default.CheckCircle
+}
+
+private fun getNotifBadgeBg(type: String) = when (classifyNotificationCategory(type)) {
+    NotificationVisualCategory.WARRANTY -> HcStatusSuccessContainer
+    NotificationVisualCategory.BOOKING -> HcNotifBookingBg
+    NotificationVisualCategory.ORDER -> HcStatusWarningContainer
+    NotificationVisualCategory.PROMO -> HcNotifPromoBg
+    NotificationVisualCategory.SYSTEM -> HcLightSurfaceVariant
+}
+
+private fun getNotifIconTint(type: String) = when (classifyNotificationCategory(type)) {
+    NotificationVisualCategory.WARRANTY -> HcBrandPrimaryLight
+    NotificationVisualCategory.BOOKING -> HcNotifBookingTint
+    NotificationVisualCategory.ORDER -> HcBrandAccent
+    NotificationVisualCategory.PROMO -> HcNotifPromoTint
+    NotificationVisualCategory.SYSTEM -> HcLightTextSecondary
 }

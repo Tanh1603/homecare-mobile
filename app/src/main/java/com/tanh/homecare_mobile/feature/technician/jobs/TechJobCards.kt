@@ -1,0 +1,466 @@
+package com.tanh.homecare_mobile.feature.technician.jobs
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
+import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
+import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
+import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
+import com.tanh.homecare_mobile.ui.theme.HcBrandRail
+import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
+import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
+import com.tanh.homecare_mobile.ui.theme.HcDarkSurfaceVariant
+import com.tanh.homecare_mobile.ui.theme.HcElevation
+import com.tanh.homecare_mobile.ui.theme.HcHeroMetricAssigned
+import com.tanh.homecare_mobile.ui.theme.HcHeroMetricCompleted
+import com.tanh.homecare_mobile.ui.theme.HcHeroMetricInProgress
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcRailControlSurface
+import com.tanh.homecare_mobile.ui.theme.HcRailStatusAmber
+import com.tanh.homecare_mobile.ui.theme.HcRailTextMuted
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcTypography
+
+@Composable
+internal fun ShiftCommandHeroCard(
+    technicianTitle: String,
+    isOnline: Boolean,
+    inProgressCount: Int,
+    assignedCount: Int,
+    completedCount: Int,
+    onToggleOnline: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    val gradient = Brush.linearGradient(
+        colors = listOf(HcBrandRail, HcDarkSurfaceVariant)
+    )
+    val shiftStatusTint = if (isOnline) HcBrandSecondaryLight else HcRailStatusAmber
+    val switchLabel = stringResource(R.string.tech_shift_toggle_desc)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.cardHover)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(gradient)
+                .padding(HcSpacing.md)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = null,
+                            tint = shiftStatusTint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(HcSpacing.xs))
+                        Text(
+                            text = stringResource(
+                                if (isOnline) R.string.tech_hero_status_online else R.string.tech_hero_status_offline
+                            ),
+                            color = shiftStatusTint,
+                            style = HcTypography.badgeLabel
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = technicianTitle,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Switch(
+                    checked = isOnline,
+                    onCheckedChange = { onToggleOnline() },
+                    modifier = Modifier.semantics { contentDescription = switchLabel },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = HcBrandSecondary,
+                        uncheckedThumbColor = HcRailTextMuted,
+                        uncheckedTrackColor = HcRailControlSurface
+                    )
+                )
+
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.tech_action_refresh),
+                        tint = Color.White
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(HcSpacing.md))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HeroMetricBox(
+                    label = stringResource(R.string.tech_metric_in_progress),
+                    count = inProgressCount,
+                    accentColor = HcHeroMetricInProgress,
+                    modifier = Modifier.weight(1f)
+                )
+                HeroMetricBox(
+                    label = stringResource(R.string.tech_metric_assigned),
+                    count = assignedCount,
+                    accentColor = HcHeroMetricAssigned,
+                    modifier = Modifier.weight(1f)
+                )
+                HeroMetricBox(
+                    label = stringResource(R.string.tech_metric_completed),
+                    count = completedCount,
+                    accentColor = HcHeroMetricCompleted,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroMetricBox(
+    label: String,
+    count: Int,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(HcRadius.md))
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(vertical = 10.dp, horizontal = HcSpacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = count.toString(),
+            style = HcTypography.metricValue,
+            color = accentColor
+        )
+        Text(
+            text = label,
+            style = HcTypography.captionLabel,
+            color = HcRailTextMuted
+        )
+    }
+}
+
+@StringRes
+internal fun jobPurposeLabelRes(purpose: String?): Int = when (purpose) {
+    "DIAGNOSTIC" -> R.string.job_purpose_diagnostic
+    "REPAIR" -> R.string.job_purpose_repair
+    "INSTALLATION" -> R.string.job_purpose_installation
+    "WARRANTY_REWORK" -> R.string.job_purpose_warranty_rework
+    else -> R.string.job_purpose_default
+}
+
+@Composable
+internal fun jobPurposeLabel(purpose: String?): String = stringResource(jobPurposeLabelRes(purpose))
+
+@Composable
+internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
+    val completedSteps = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
+    val nextAction = TechnicianWorkflowValidator.resolveNextActionKind(job)
+    val nextLabel = if (job.purpose == "DIAGNOSTIC") {
+        when (TechnicianWorkflowValidator.nextSurveyAction(job)) {
+            "ARRIVED" -> stringResource(R.string.tech_survey_step_arrived)
+            "DIAGNOSED" -> stringResource(R.string.tech_survey_step_diagnosed)
+            else -> stringResource(
+                if (TechnicianWorkflowValidator.hasSurveyResult(job)) {
+                    R.string.tech_survey_step_recorded
+                } else {
+                    R.string.tech_survey_step_default
+                }
+            )
+        }
+    } else {
+        stringResource(
+            when (nextAction) {
+                "ARRIVED" -> R.string.tech_repair_step_arrived
+                "DIAGNOSED" -> R.string.tech_repair_step_diagnosed
+                "IN_PROGRESS" -> R.string.tech_repair_step_in_progress
+                else -> R.string.tech_repair_step_finish
+            }
+        )
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(2.dp, HcBrandPrimary, RoundedCornerShape(HcRadius.lg))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(HcRadius.lg),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(modifier = Modifier.padding(HcSpacing.md)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(HcRadius.sm))
+                        .background(HcBrandPrimary)
+                        .padding(horizontal = 10.dp, vertical = HcSpacing.xs)
+                ) {
+                    Text(
+                        text = if (job.purpose == "DIAGNOSTIC") {
+                            stringResource(R.string.tech_badge_diagnostic_upper)
+                        } else {
+                            stringResource(
+                                R.string.tech_badge_purpose_step,
+                                jobPurposeLabel(job.purpose).uppercase(),
+                                completedSteps
+                            )
+                        },
+                        color = Color.White,
+                        style = HcTypography.badgeLabel
+                    )
+                }
+                Text(
+                    text = "#${job.id.takeLast(6).uppercase()}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(HcSpacing.sm))
+
+            Text(
+                text = job.serviceName ?: stringResource(R.string.tech_default_service_active),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            LinearProgressIndicator(
+                progress = { (completedSteps.coerceAtLeast(1)) / 4f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = HcBrandSecondary,
+                trackColor = HcBrandSecondary.copy(alpha = 0.15f)
+            )
+
+            Spacer(modifier = Modifier.height(HcSpacing.sm))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = HcBrandPrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(HcSpacing.xs))
+                Text(
+                    text = job.address,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Spacer(modifier = Modifier.height(HcSpacing.md))
+
+            HcPrimaryButton(
+                text = nextLabel,
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(HcRadius.lg),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.card)
+    ) {
+        Column(modifier = Modifier.padding(HcSpacing.md)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(HcRadius.sm))
+                            .background(HcBrandSecondary.copy(alpha = 0.14f))
+                            .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
+                    ) {
+                        Text(
+                            text = jobPurposeLabel(job.purpose).uppercase(),
+                            color = HcBrandSecondary,
+                            style = HcTypography.badgeLabel
+                        )
+                    }
+                    if (job.isWarrantyClaim) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(HcRadius.sm))
+                                .background(HcStatusSuccess.copy(alpha = 0.14f))
+                                .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = HcStatusSuccess,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = stringResource(R.string.tech_badge_warranty),
+                                    color = HcStatusSuccess,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "#${job.id.takeLast(6).uppercase()}",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(HcSpacing.sm))
+
+            Text(
+                text = job.serviceName ?: stringResource(R.string.tech_default_service_assigned),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (!job.preferredStart.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(HcSpacing.xs))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = HcBrandSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(HcSpacing.xs))
+                    Text(
+                        text = stringResource(R.string.tech_appointment_customer_prefix, job.preferredStart),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HcBrandSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(HcSpacing.xs))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(HcSpacing.xs))
+                Text(
+                    text = job.address,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(HcSpacing.md))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+            ) {
+                HcOutlinedButton(
+                    text = stringResource(R.string.tech_action_detail),
+                    onClick = onClick,
+                    modifier = Modifier.weight(0.9f)
+                )
+                HcPrimaryButton(
+                    text = stringResource(
+                        if (job.purpose == "DIAGNOSTIC") {
+                            R.string.tech_action_arrive_diagnostic
+                        } else {
+                            R.string.tech_action_arrive_default
+                        }
+                    ),
+                    onClick = onStart,
+                    modifier = Modifier.weight(1.5f)
+                )
+            }
+        }
+    }
+}

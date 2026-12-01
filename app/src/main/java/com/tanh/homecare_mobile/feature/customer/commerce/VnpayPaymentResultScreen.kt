@@ -38,22 +38,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
+import com.tanh.homecare_mobile.ui.theme.HcStatusDangerContainer
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
-fun VnpayPaymentResultScreen(
+fun Modifier.VnpayPaymentResultScreen(
     orderId: String,
     isSuccess: Boolean,
     onFetchPaymentStatus: (suspend (String) -> String?)? = null,
     onNavigateToHome: () -> Unit,
     onNavigateToAppliances: () -> Unit,
-    onRetryPayment: () -> Unit,
-    modifier: Modifier = Modifier
+    onRetryPayment: () -> Unit
 ) {
     var isVerifying by remember(orderId) { mutableStateOf(onFetchPaymentStatus != null && orderId != "ord-current") }
     var serverPaymentStatus by remember(orderId) { mutableStateOf<String?>(null) }
@@ -70,7 +78,7 @@ fun VnpayPaymentResultScreen(
                         return@LaunchedEffect
                     }
                 }
-                if (attempt < 4) delay(2000L)
+                if (attempt < 4) delay(2000L.milliseconds)
             }
             isVerifying = false
         }
@@ -82,186 +90,186 @@ fun VnpayPaymentResultScreen(
         else -> isSuccess
     }
 
-    Scaffold(modifier = modifier) { paddingValues ->
+    Scaffold(modifier = this) { paddingValues ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(24.dp),
+                .padding(HcSpacing.xl),
             contentAlignment = Alignment.Center
         ) {
             if (isVerifying) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(HcSpacing.base))
                     Text(
-                        text = "Đang xác nhận giao dịch từ máy chủ...",
+                        text = stringResource(R.string.vnpay_verifying_transaction),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
             } else {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (effectiveSuccess) {
-                    Box(
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFE8F5E9)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Check,
-                            contentDescription = "Thành công",
-                            tint = Color(0xFF2E7D32),
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.height(24.dp))
-
-                    Text(
-                        text = "Thanh toán thành công!",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Text(
-                        text = "Mã đơn hàng: #$orderId",
-                        fontSize = 14.sp,
-                        color = Color.Gray
-                    )
-
-                    Spacer(Modifier.height(24.dp))
-
-                    // Card thông báo kích hoạt bảo hành tự động
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F8E9)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.Top
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (effectiveSuccess) {
+                        Box(
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(CircleShape)
+                                .background(HcWarrantyGreenBg),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Default.Security,
-                                contentDescription = null,
-                                tint = Color(0xFF2E7D32),
-                                modifier = Modifier.size(24.dp)
+                                Icons.Default.Check,
+                                contentDescription = stringResource(R.string.vnpay_status_success_desc),
+                                tint = HcWarrantyGreen,
+                                modifier = Modifier.size(48.dp)
                             )
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Bảo hành tự kích hoạt (ORDER_AUTO_ACTIVATED)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = Color(0xFF1B5E20)
+                        }
+
+                        Spacer(Modifier.height(HcSpacing.xl))
+
+                        Text(
+                            text = stringResource(R.string.vnpay_payment_success_title),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        Spacer(Modifier.height(HcSpacing.sm))
+
+                        Text(
+                            text = stringResource(R.string.vnpay_order_code_label, orderId),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(Modifier.height(HcSpacing.xl))
+
+                        // Card thông báo kích hoạt bảo hành tự động
+                        Card(
+                            shape = RoundedCornerShape(HcRadius.md),
+                            colors = CardDefaults.cardColors(containerColor = HcWarrantyGreenBg),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    Icons.Default.Security,
+                                    contentDescription = null,
+                                    tint = HcWarrantyGreen,
+                                    modifier = Modifier.size(24.dp)
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "Các thiết bị mua trong đơn hàng này đã được tự động thêm vào mục Thiết bị trong nhà và kích hoạt bảo hành điện tử chính hãng.",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF2E7D32),
-                                    lineHeight = 18.sp
-                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.vnpay_warranty_auto_title),
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = HcWarrantyGreen
+                                    )
+                                    Spacer(Modifier.height(HcSpacing.xs))
+                                    Text(
+                                        text = stringResource(R.string.vnpay_warranty_auto_desc),
+                                        fontSize = 12.sp,
+                                        color = HcWarrantyGreen,
+                                        lineHeight = 18.sp
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    Spacer(Modifier.height(32.dp))
+                        Spacer(Modifier.height(HcSpacing.xxl))
 
-                    Button(
-                        onClick = onNavigateToAppliances,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Devices, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Xem thiết bị & hồ sơ bảo hành")
-                    }
+                        Button(
+                            onClick = onNavigateToAppliances,
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(HcTouchTarget.buttonHeight)
+                        ) {
+                            Icon(Icons.Default.Devices, contentDescription = null)
+                            Spacer(Modifier.width(HcSpacing.sm))
+                            Text(stringResource(R.string.vnpay_action_view_appliances))
+                        }
 
-                    Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(HcSpacing.md))
 
-                    OutlinedButton(
-                        onClick = onNavigateToHome,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Home, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Về trang chủ")
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFFEBEE)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Thất bại",
-                            tint = Color(0xFFC62828),
-                            modifier = Modifier.size(48.dp)
+                        OutlinedButton(
+                            onClick = onNavigateToHome,
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(HcTouchTarget.buttonHeight)
+                        ) {
+                            Icon(Icons.Default.Home, contentDescription = null)
+                            Spacer(Modifier.width(HcSpacing.sm))
+                            Text(stringResource(R.string.vnpay_action_go_home))
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(CircleShape)
+                                .background(HcStatusDangerContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.vnpay_status_failed_desc),
+                                tint = HcStatusDanger,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
+
+                        Spacer(Modifier.height(HcSpacing.xl))
+
+                        Text(
+                            text = stringResource(R.string.vnpay_payment_failed_title),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
                         )
-                    }
 
-                    Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(HcSpacing.sm))
 
-                    Text(
-                        text = "Thanh toán chưa hoàn tất",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error
-                    )
+                        Text(
+                            text = stringResource(R.string.vnpay_payment_failed_desc, orderId),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
 
-                    Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(HcSpacing.xxl))
 
-                    Text(
-                        text = "Giao dịch thanh toán đã bị hủy hoặc gặp sự cố từ cổng VNPAY. Đơn hàng #$orderId vẫn đang ở trạng thái Chờ thanh toán.",
-                        fontSize = 14.sp,
-                        color = Color.Gray,
-                        textAlign = TextAlign.Center
-                    )
+                        Button(
+                            onClick = onRetryPayment,
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(HcTouchTarget.buttonHeight)
+                        ) {
+                            Text(stringResource(R.string.vnpay_action_retry_payment))
+                        }
 
-                    Spacer(Modifier.height(32.dp))
+                        Spacer(Modifier.height(HcSpacing.md))
 
-                    Button(
-                        onClick = onRetryPayment,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text("Thử thanh toán lại")
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = onNavigateToHome,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text("Về trang chủ")
+                        OutlinedButton(
+                            onClick = onNavigateToHome,
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(HcTouchTarget.buttonHeight)
+                        ) {
+                            Text(stringResource(R.string.vnpay_action_go_home))
+                        }
                     }
                 }
-            }
             }
         }
     }

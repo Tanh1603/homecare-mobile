@@ -74,8 +74,10 @@ class MainActivity : ComponentActivity() {
         val startDestination = if (existingToken.isNullOrBlank()) {
             AppRoutes.LOGIN
         } else if (!JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)) {
+            @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
             if (BuildConfig.APP_FLAVOR == "TECHNICIAN") AppRoutes.WEB_ONLY_GATE else AppRoutes.CUSTOMER_ROLE_GATE
         } else {
+            @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
             if (BuildConfig.APP_FLAVOR == "TECHNICIAN") AppRoutes.TECHNICIAN_HOME else AppRoutes.CUSTOMER_HOME
         }
 
@@ -103,12 +105,11 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(LocalNetworkAvailable provides isOnline) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             if (!isOnline) HcOfflineBanner()
-                            AppNavGraph(
+                            Modifier.weight(1f).AppNavGraph(
                                 navController = navController,
                                 authViewModel = authViewModel,
                                 tokenSessionManager = tokenSessionManager,
-                                startDestination = startDestination,
-                                modifier = Modifier.weight(1f)
+                                startDestination = startDestination
                             )
                         }
                     }

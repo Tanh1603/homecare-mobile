@@ -19,13 +19,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 
 @Composable
@@ -40,7 +40,7 @@ fun HcEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(HcSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -59,7 +59,7 @@ fun HcEmptyState(
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(HcSpacing.lg))
 
         Text(
             text = title,
@@ -69,7 +69,7 @@ fun HcEmptyState(
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(HcSpacing.sm))
 
         Text(
             text = description,
@@ -80,7 +80,7 @@ fun HcEmptyState(
         )
 
         if (actionLabel != null && onActionClick != null) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(HcSpacing.xl))
             Button(
                 onClick = onActionClick,
                 shape = RoundedCornerShape(HcRadius.md),

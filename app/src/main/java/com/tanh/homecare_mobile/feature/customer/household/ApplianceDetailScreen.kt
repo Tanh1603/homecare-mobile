@@ -31,12 +31,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +51,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
+import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,20 +73,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApplianceDetailScreen(
+fun Modifier.ApplianceDetailScreen(
     deviceId: String,
     viewModel: HouseholdViewModel,
     onBackClick: () -> Unit,
     onClaimWarrantyClick: (deviceId: String, warrantyId: String) -> Unit,
     onBookMaintenanceClick: (deviceId: String) -> Unit,
     onBuyCompatiblePartClick: (
-        product: com.tanh.homecare_mobile.feature.customer.commerce.ProductDto,
+        product: ProductDto,
         deviceId: String
-    ) -> Unit = { _, _ -> },
-    modifier: Modifier = Modifier
+    ) -> Unit = { _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -217,7 +220,7 @@ fun ApplianceDetailScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        modifier = modifier
+        modifier = this
     ) { paddingValues ->
         if (device == null) {
             HcDetailSkeleton(
@@ -367,7 +370,7 @@ private fun ApplianceInfoTab(
     lifecycle: DeviceLifecycleDto?,
     compatibleParts: List<CompatiblePartRecommendationDto>,
     onRebookClick: () -> Unit,
-    onBuyCompatiblePartClick: (com.tanh.homecare_mobile.feature.customer.commerce.ProductDto) -> Unit
+    onBuyCompatiblePartClick: (ProductDto) -> Unit
 ) {
     val autoWarranty = warranties.firstOrNull { it.isAutoActivated }
 
@@ -420,9 +423,9 @@ private fun ApplianceInfoTab(
                                 else -> "Chưa xác minh tương thích"
                             }
                             val badgeColor = when (rec.compatibilityStatus) {
-                                "VERIFIED_COMPATIBLE" -> Color(0xFF1B5E20)
-                                "INCOMPATIBLE" -> Color(0xFFB71C1C)
-                                else -> Color(0xFF9A3412)
+                                "VERIFIED_COMPATIBLE" -> HcStatusSuccess
+                                "INCOMPATIBLE" -> HcStatusDanger
+                                else -> HcStatusWarning
                             }
                             Column(
                                 modifier = Modifier
@@ -476,7 +479,7 @@ private fun ApplianceInfoTab(
             item {
                 Card(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
+                    colors = CardDefaults.cardColors(containerColor = HcWarrantyGreenBg),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -486,7 +489,7 @@ private fun ApplianceInfoTab(
                         Icon(
                             Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF2E7D32),
+                            tint = HcWarrantyGreen,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(Modifier.width(12.dp))
@@ -494,13 +497,13 @@ private fun ApplianceInfoTab(
                             Text(
                                 text = "Nguồn gốc: ORDER_AUTO_ACTIVATED",
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1B5E20),
+                                color = HcWarrantyGreen,
                                 fontSize = 14.sp
                             )
                             Text(
                                 text = "Thiết bị mua từ đơn hàng trên HomeCare và đã được kích hoạt bảo hành điện tử chính hãng.",
                                 fontSize = 12.sp,
-                                color = Color(0xFF2E7D32)
+                                color = HcWarrantyGreen
                             )
                         }
                     }
@@ -559,7 +562,7 @@ private fun ApplianceWarrantyTab(
                 Card(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (war.isActive) Color(0xFFF1F8E9) else MaterialTheme.colorScheme.surfaceVariant
+                        containerColor = if (war.isActive) HcWarrantyGreenBg else MaterialTheme.colorScheme.surfaceVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -573,13 +576,13 @@ private fun ApplianceWarrantyTab(
                                 text = war.providerName,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
-                                color = if (war.isActive) Color(0xFF1B5E20) else Color.DarkGray
+                                color = if (war.isActive) HcWarrantyGreen else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = if (war.isActive) "CÒN HẠN BẢO HÀNH" else "HẾT HẠN",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                color = if (war.isActive) Color(0xFF2E7D32) else Color.Gray
+                                color = if (war.isActive) HcWarrantyGreen else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -588,7 +591,7 @@ private fun ApplianceWarrantyTab(
                         Text(
                             text = "Thời hạn: Từ ${war.startsOn ?: "---"} đến ${war.endsOn ?: "---"}",
                             fontSize = 13.sp,
-                            color = Color.DarkGray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         if (!war.notes.isNullOrBlank()) {
@@ -596,7 +599,7 @@ private fun ApplianceWarrantyTab(
                             Text(
                                 text = "Ghi chú: ${war.notes}",
                                 fontSize = 12.sp,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -607,7 +610,7 @@ private fun ApplianceWarrantyTab(
                             onClick = { onClaimWarrantyClick(deviceId, war.id) },
                             enabled = war.isActive,
                             shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                            colors = ButtonDefaults.buttonColors(containerColor = HcWarrantyGreen),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1046,7 +1049,7 @@ private fun MaintenanceScheduleEditorBottomSheet(
 ) {
     val initialTitle = existing?.title ?: "Bảo dưỡng định kỳ"
     val initialCadence = (existing?.cadenceMonths ?: 6).toString()
-    val initialDueOn = existing?.dueOn ?: java.time.LocalDate.now().plusMonths(6).toString()
+    val initialDueOn = existing?.dueOn ?: defaultMaintenanceDueOn()
 
     var title by remember(existing) { mutableStateOf(initialTitle) }
     var cadenceText by remember(existing) { mutableStateOf(initialCadence) }
@@ -1109,4 +1112,11 @@ private fun MaintenanceScheduleEditorBottomSheet(
             Text(validationError!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
     }
+}
+
+private fun defaultMaintenanceDueOn(monthsAhead: Int = 6): String {
+    val calendar = java.util.Calendar.getInstance().apply {
+        add(java.util.Calendar.MONTH, monthsAhead)
+    }
+    return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(calendar.time)
 }

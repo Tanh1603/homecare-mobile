@@ -21,13 +21,14 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.BuildConfig.APP_FLAVOR
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.RoleDestination
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.core.notification.NotificationApiService
+import com.tanh.homecare_mobile.core.notification.NotificationRefreshBus
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.feature.auth.AuthNavEvent
 import com.tanh.homecare_mobile.feature.auth.AuthViewModel
@@ -41,7 +42,9 @@ import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
 import com.tanh.homecare_mobile.feature.technician.auth.TechForgotPasswordScreen
 import com.tanh.homecare_mobile.feature.technician.auth.TechLoginScreen
 import com.tanh.homecare_mobile.feature.technician.auth.TechRoleGateScreen
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 object AppRoutes {
@@ -73,17 +76,11 @@ object AppRoutes {
     const val TECHNICIAN_NOTIFICATIONS = "technician_notifications"
 }
 
-/**
- * Pop back stack an toàn trong Jetpack Compose Navigation:
- * - Chặn double-tap khi màn hình hiện tại không còn ở trạng thái RESUMED.
- * - Nếu còn previousBackStackEntry -> popBackStack() bình thường.
- * - Nếu stack rỗng (ví dụ mở trực tiếp từ Deep Link) và có [fallbackRoute] -> điều hướng sạch về [fallbackRoute] để tránh màn hình trắng / kẹt không quay lại được.
- */
-@Suppress("KotlinConstantConditions")
-private fun isTechnicianFlavor(): Boolean = BuildConfig.APP_FLAVOR == "TECHNICIAN"
+@Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
+private fun isTechnicianFlavor(): Boolean = APP_FLAVOR == "TECHNICIAN"
 
-@Suppress("KotlinConstantConditions")
-private fun isCustomerFlavor(): Boolean = BuildConfig.APP_FLAVOR == "CUSTOMER"
+@Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
+private fun isCustomerFlavor(): Boolean = APP_FLAVOR == "CUSTOMER"
 
 internal fun NavHostController.safePopBackStack(fallbackRoute: String? = null) {
     val currentState = currentBackStackEntry?.lifecycle?.currentState
@@ -101,18 +98,17 @@ internal fun NavHostController.safePopBackStack(fallbackRoute: String? = null) {
 }
 
 @Composable
-fun AppNavGraph(
+fun Modifier.AppNavGraph(
     navController: NavHostController,
     authViewModel: AuthViewModel,
     tokenSessionManager: TokenSessionManager,
-    startDestination: String = AppRoutes.LOGIN,
-    modifier: Modifier = Modifier
+    startDestination: String = AppRoutes.LOGIN
 ) {
     val accessToken by tokenSessionManager.accessTokenFlow.collectAsState(
         initial = tokenSessionManager.getAccessToken()
     )
     val subject = remember(accessToken) {
-        JwtRoleParser.sessionSubject(BuildConfig.APP_FLAVOR, accessToken)
+        JwtRoleParser.sessionSubject(APP_FLAVOR, accessToken)
     }
     val models = remember(subject) { subject?.let { RoleViewModels() } }
     val roleSession = rememberUpdatedState(models)
@@ -130,6 +126,19 @@ fun AppNavGraph(
     }
     val notificationSession = rememberUpdatedState(notificationRepository)
 
+    LaunchedEffect(notificationRepository) {
+        val repo = notificationRepository ?: return@LaunchedEffect
+
+        NotificationRefreshBus.events
+            .onStart { emit(Unit) }
+            .collectLatest {
+                coroutineScope {
+                    launch { repo.fetchUnreadCount() }
+                    launch { repo.fetchNotifications() }
+                }
+            }
+    }
+
     val coroutineScope = rememberCoroutineScope()
     val cartItems by cartManager.items.collectAsState()
 
@@ -139,14 +148,14 @@ fun AppNavGraph(
                 is AuthNavEvent.NavigateToHome -> {
                     val token = tokenSessionManager.getAccessToken()
                     val destination = when {
-                        JwtRoleParser.sessionSubject(BuildConfig.APP_FLAVOR, token) != null ->
+                        JwtRoleParser.sessionSubject(APP_FLAVOR, token) != null ->
                             if (isTechnicianFlavor()) AppRoutes.TECHNICIAN_HOME else AppRoutes.CUSTOMER_HOME
                         event.destination == RoleDestination.UNAUTHENTICATED -> AppRoutes.LOGIN
                         isTechnicianFlavor() -> AppRoutes.WEB_ONLY_GATE
                         else -> AppRoutes.CUSTOMER_ROLE_GATE
                     }
                     navController.navigate(destination) {
-                        popUpTo(navController.graph.id) { inclusive = true }
+                        this.popUpTo(navController.graph.id) { inclusive = true }
                     }
                 }
                 is AuthNavEvent.NavigateToVerifyEmail -> {
@@ -154,7 +163,7 @@ fun AppNavGraph(
                 }
                 is AuthNavEvent.NavigateToLogin -> {
                     navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(navController.graph.id) { inclusive = true }
+                        this.popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                 }
@@ -163,7 +172,7 @@ fun AppNavGraph(
     }
 
     NavHost(
-        modifier = modifier,
+        modifier = this,
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
@@ -226,7 +235,7 @@ fun AppNavGraph(
                 viewModel = authViewModel,
                 onNavigateToLogin = {
                     navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(navController.graph.id) { inclusive = true }
+                        this.popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                 }
@@ -257,7 +266,7 @@ fun AppNavGraph(
                             tokenSessionManager.clearSession()
                         }
                         navController.navigate(AppRoutes.LOGIN) {
-                            popUpTo(navController.graph.id) { inclusive = true }
+                            this.popUpTo(navController.graph.id) { inclusive = true }
                         }
                     }
                 )
@@ -269,7 +278,7 @@ fun AppNavGraph(
                             tokenSessionManager.clearSession()
                         }
                         navController.navigate(AppRoutes.LOGIN) {
-                            popUpTo(navController.graph.id) { inclusive = true }
+                            this.popUpTo(navController.graph.id) { inclusive = true }
                         }
                     }
                 )
@@ -286,7 +295,7 @@ fun AppNavGraph(
                         tokenSessionManager.clearSession()
                     }
                     navController.navigate(AppRoutes.LOGIN) {
-                        popUpTo(navController.graph.id) { inclusive = true }
+                        this.popUpTo(navController.graph.id) { inclusive = true }
                     }
                 }
             )

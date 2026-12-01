@@ -51,6 +51,8 @@ import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
+import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
+import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,23 +113,23 @@ fun OrderReturnRequestScreen(
         ) {
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFE3F2FD)),
+                colors = CardDefaults.cardColors(containerColor = HcReturnBlueBg),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, tint = Color(0xFF1565C0), modifier = Modifier.size(24.dp))
+                    Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, tint = HcReturnBlue, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
                             text = "Chính sách hoàn tiền vật tư (7 - 15 ngày)",
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0D47A1),
+                            color = HcReturnBlue,
                             fontSize = 14.sp
                         )
                         Text(
                             text = "Vật tư phụ tùng nhỏ được hỗ trợ yêu cầu hoàn tiền nếu phát hiện lỗi kỹ thuật.",
                             fontSize = 12.sp,
-                            color = Color(0xFF1565C0)
+                            color = HcReturnBlue
                         )
                     }
                 }

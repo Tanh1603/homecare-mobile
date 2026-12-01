@@ -35,7 +35,8 @@ data class NotificationItemDto(
     val body: String,
     val read: Boolean = false,
     val readAt: String? = null,
-    val createdAt: String
+    val createdAt: String,
+    val deeplink: String? = null
 )
 
 interface NotificationApiService {

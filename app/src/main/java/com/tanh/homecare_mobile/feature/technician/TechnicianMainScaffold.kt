@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Notifications
@@ -53,15 +52,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcBrandLogo
 import com.tanh.homecare_mobile.ui.theme.HcBrandRail
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcNotificationBadge
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcRailOfflineContent
+import com.tanh.homecare_mobile.ui.theme.HcRailOnlineContainer
+import com.tanh.homecare_mobile.ui.theme.HcRailOnlineContent
+import com.tanh.homecare_mobile.ui.theme.HcRailPillSurface
 import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
+import com.tanh.homecare_mobile.ui.theme.HcTypography
 
 sealed class TechNavigationItem(
     val title: String,
@@ -132,20 +142,22 @@ fun TechnicianMainScaffold(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "HomeCare Pro",
+                            text = stringResource(R.string.tech_brand_name),
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         // Interactive Online / Offline Shift Switch Pill
+                        val shiftStateText = stringResource(if (isShiftOnline) R.string.tech_shift_pill_online else R.string.tech_shift_pill_offline)
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
+                                .clip(RoundedCornerShape(HcRadius.xl))
                                 .background(
-                                    if (isShiftOnline) Color(0xFF064E3B) else Color(0xFF334155)
+                                    if (isShiftOnline) HcRailOnlineContainer else HcRailPillSurface
                                 )
-                                .clickable { onToggleShiftOnline() }
+                                .clickable(role = Role.Switch) { onToggleShiftOnline() }
+                                .semantics { stateDescription = shiftStateText }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -158,10 +170,9 @@ fun TechnicianMainScaffold(
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = if (isShiftOnline) "TRỰC CA" else "TẠM NGHỈ",
-                                    color = if (isShiftOnline) Color(0xFF6EE7B7) else Color(0xFFFDE68A),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 11.sp
+                                    text = shiftStateText,
+                                    color = if (isShiftOnline) HcRailOnlineContent else HcRailOfflineContent,
+                                    style = HcTypography.badgeLabel
                                 )
                             }
                         }
@@ -172,7 +183,7 @@ fun TechnicianMainScaffold(
                         BadgedBox(
                             badge = {
                                 if (unreadNotificationCount > 0) {
-                                    Badge(containerColor = Color(0xFFEA580C)) {
+                                    Badge(containerColor = HcNotificationBadge) {
                                         Text(unreadNotificationCount.toString(), color = Color.White)
                                     }
                                 }
@@ -180,7 +191,7 @@ fun TechnicianMainScaffold(
                         ) {
                             Icon(
                                 imageVector = if (unreadNotificationCount > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications,
-                                contentDescription = "Thông báo điều phối",
+                                contentDescription = stringResource(R.string.tech_notifications_desc),
                                 tint = Color.White
                             )
                         }

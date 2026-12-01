@@ -1,4 +1,4 @@
-package com.tanh.homecare_mobile.feature.customer.activity
+package com.tanh.homecare_mobile.core.format
 
 import java.text.SimpleDateFormat
 import java.util.Locale

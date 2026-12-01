@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -22,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Security
@@ -31,9 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +64,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
 import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotationPrice
 import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
@@ -376,9 +377,9 @@ fun BookingDetailScreen(
 
                                 if (booking.isWarrantyClaim) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Security, contentDescription = null, tint = HcStatusSuccess, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Bảo hành 0 ₫", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text(stringResource(R.string.booking_warranty_zero_badge), color = HcStatusSuccess, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -454,7 +455,7 @@ fun BookingDetailScreen(
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Default.Call, contentDescription = "Gọi thợ", tint = Color(0xFF2E7D32))
+                                    Icon(Icons.Default.Call, contentDescription = stringResource(R.string.booking_call_technician_desc), tint = HcStatusSuccess)
                                 }
                             }
                         }
@@ -474,12 +475,12 @@ fun BookingDetailScreen(
                     items(booking.workUpdates, key = { it.id }) { wu ->
                         Card(
                             shape = RoundedCornerShape(10.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F5F5)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = HcStatusSuccess, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(text = wu.displayKindVi, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -740,7 +741,7 @@ fun BookingDetailScreen(
                         if (existingReview != null) {
                             Card(
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                                colors = CardDefaults.cardColors(containerColor = HcStatusWarningContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

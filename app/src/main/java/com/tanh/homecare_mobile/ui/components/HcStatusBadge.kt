@@ -8,9 +8,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
 
@@ -28,7 +28,7 @@ fun HcStatusBadge(
                 color = statusColor.containerColor,
                 shape = RoundedCornerShape(HcRadius.sm)
             )
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
     ) {
         Text(
             text = statusColor.labelVi,

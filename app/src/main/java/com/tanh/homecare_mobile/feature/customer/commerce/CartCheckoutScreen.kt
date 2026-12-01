@@ -22,13 +22,13 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +38,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -58,6 +57,9 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenLight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -411,7 +413,7 @@ fun CartCheckoutScreen(
 
                     Card(
                         shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F8E9)),
+                        colors = CardDefaults.cardColors(containerColor = HcWarrantyGreenBg),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -421,7 +423,7 @@ fun CartCheckoutScreen(
                             Icon(
                                 Icons.Default.Payment,
                                 contentDescription = null,
-                                tint = Color(0xFF2E7D32)
+                                tint = HcWarrantyGreenLight
                             )
                             Spacer(Modifier.width(12.dp))
                             Column {
@@ -429,12 +431,12 @@ fun CartCheckoutScreen(
                                     text = "VNPAY QR / Thẻ ATM / Visa / Mastercard",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
-                                    color = Color(0xFF1B5E20)
+                                    color = HcWarrantyGreen
                                 )
                                 Text(
                                     text = "Thanh toán an toàn qua cổng VNPAY Sandbox",
                                     fontSize = 12.sp,
-                                    color = Color(0xFF388E3C)
+                                    color = HcWarrantyGreenLight
                                 )
                             }
                         }

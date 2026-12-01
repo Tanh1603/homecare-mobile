@@ -1,8 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,11 +42,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,11 +57,12 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
+import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BookingCreateAutoDispatchScreen(
+fun Modifier.BookingCreateAutoDispatchScreen(
     serviceId: String,
     deviceId: String? = null,
     warrantyId: String? = null,
@@ -74,8 +73,7 @@ fun BookingCreateAutoDispatchScreen(
     onBookingCreated: (bookingId: String) -> Unit,
     onQuoteRequestSent: (requestId: String) -> Unit,
     savedAddresses: List<UserAddressDto> = emptyList(),
-    onManageAddressesClick: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onManageAddressesClick: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -144,7 +142,7 @@ fun BookingCreateAutoDispatchScreen(
                 Icon(
                     Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = Color(0xFF2E7D32),
+                    tint = HcWarrantyGreen,
                     modifier = Modifier.size(48.dp)
                 )
             },
@@ -180,7 +178,7 @@ fun BookingCreateAutoDispatchScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        modifier = modifier
+        modifier = this
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -200,7 +198,7 @@ fun BookingCreateAutoDispatchScreen(
                 Text(selectedService.name, style = MaterialTheme.typography.titleMedium)
             }
             if (needsQuote) {
-                selectedService?.providerName?.takeIf { it.isNotBlank() }?.let {
+                selectedService.providerName?.takeIf { it.isNotBlank() }?.let {
                     Text("Gửi đến $it", style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -312,7 +310,7 @@ fun BookingCreateAutoDispatchScreen(
                     },
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isWarrantyClaim) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary
+                    color = if (isWarrantyClaim) HcWarrantyGreen else MaterialTheme.colorScheme.primary
                 )
             }
             if (!isWarrantyClaim && selectedService != null) {

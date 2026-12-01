@@ -16,15 +16,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.HcPreferredProviderPurple
 import com.tanh.homecare_mobile.ui.theme.HcPreferredProviderPurpleBg
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
 import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
 
@@ -39,24 +41,24 @@ fun HcDispatchBadge(
     mode: DispatchMode,
     modifier: Modifier = Modifier
 ) {
-    val (bgColor, contentColor, icon, text) = when (mode) {
+    val (bgColor, contentColor, icon, textRes) = when (mode) {
         DispatchMode.WARRANTY_CLAIM -> Quadruple(
             HcWarrantyGreenBg,
             HcWarrantyGreen,
             Icons.Default.Security,
-            "Bảo hành chính hãng 0 ₫"
+            R.string.dispatch_mode_warranty
         )
         DispatchMode.PREFERRED_PROVIDER -> Quadruple(
             HcPreferredProviderPurpleBg,
             HcPreferredProviderPurple,
             Icons.Default.Person,
-            "Thợ quen (+25đ Ưu tiên)"
+            R.string.dispatch_mode_preferred
         )
         DispatchMode.STANDARD_AI -> Quadruple(
             HcReturnBlueBg,
             HcReturnBlue,
             Icons.Default.Handyman,
-            "AI Auto-Dispatch thợ gần nhất"
+            R.string.dispatch_mode_standard_ai
         )
     }
 
@@ -67,7 +69,7 @@ fun HcDispatchBadge(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
         ) {
             Icon(
                 imageVector = icon,
@@ -75,9 +77,9 @@ fun HcDispatchBadge(
                 tint = contentColor,
                 modifier = Modifier.size(14.dp)
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(HcSpacing.xs))
             Text(
-                text = text,
+                text = stringResource(textRes),
                 color = contentColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold

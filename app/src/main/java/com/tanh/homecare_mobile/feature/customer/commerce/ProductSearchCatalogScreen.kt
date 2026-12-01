@@ -1,19 +1,15 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,7 +23,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -43,19 +38,22 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import kotlinx.coroutines.ensureActive
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.home.ProductGridCard
+import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import kotlinx.coroutines.ensureActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,7 +73,7 @@ fun ProductSearchCatalogScreen(
     var products by remember { mutableStateOf<List<ProductDto>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var searchFailed by remember { mutableStateOf(false) }
-    var retryCount by remember { mutableStateOf(0) }
+    var retryCount by remember { mutableIntStateOf(0) }
     val focusManager = LocalFocusManager.current
 
     fun submitSearch() {
@@ -136,7 +134,7 @@ fun ProductSearchCatalogScreen(
                             .fillMaxWidth().padding(end = 12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = HcBrandPrimary,
-                            unfocusedBorderColor = Color(0xFFCBD5E1),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface
                         )
@@ -178,9 +176,9 @@ fun ProductSearchCatalogScreen(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFFDCFCE7),
-                            selectedLabelColor = Color(0xFF15803D),
-                            selectedLeadingIconColor = Color(0xFF15803D)
+                            selectedContainerColor = HcStatusSuccessContainer,
+                            selectedLabelColor = HcStatusSuccess,
+                            selectedLeadingIconColor = HcStatusSuccess
                         )
                     )
                 }
