@@ -96,13 +96,7 @@ object JwtRoleParser {
         if (roles.contains("TECHNICIAN")) return RoleDestination.TECHNICIAN_APP
         if (roles.contains("CUSTOMER")) return RoleDestination.CUSTOMER_APP
 
-        // If only web roles (ADMIN, ORGANIZATION, PROVIDER, MERCHANT)
-        val webRoles = setOf("ADMIN", "ORGANIZATION", "PROVIDER", "MERCHANT")
-        if (roles.any { it in webRoles }) {
-            return RoleDestination.WEB_ONLY_GATE
-        }
-
-        // Fail closed rather than exposing Customer app routes to unknown/unrecognized roles
+        // Web-only and unrecognized non-empty roles route to the web gate (fail closed).
         return RoleDestination.WEB_ONLY_GATE
     }
 
