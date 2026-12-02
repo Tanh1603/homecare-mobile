@@ -102,7 +102,8 @@ object JwtRoleParser {
             return RoleDestination.WEB_ONLY_GATE
         }
 
-        return RoleDestination.CUSTOMER_APP
+        // Fail closed rather than exposing Customer app routes to unknown/unrecognized roles
+        return RoleDestination.WEB_ONLY_GATE
     }
 
     fun isAllowedForFlavor(flavor: String, token: String?): Boolean {
