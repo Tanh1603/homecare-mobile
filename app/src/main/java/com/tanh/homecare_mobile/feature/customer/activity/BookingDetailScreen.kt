@@ -678,7 +678,9 @@ fun BookingDetailScreen(
                 }
 
                 // Đổi lịch hẹn (REQUESTED, ASSIGNED, WAITING_FOR_PARTS)
-                if (!booking.pendingRescheduleStart.isNullOrBlank()) {
+                if (booking.status in listOf("REQUESTED", "ASSIGNED", "WAITING_FOR_PARTS") &&
+                    !booking.pendingRescheduleStart.isNullOrBlank()
+                ) {
                     item {
                         Card(
                             shape = RoundedCornerShape(12.dp),
