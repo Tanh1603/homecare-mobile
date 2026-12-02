@@ -11,6 +11,9 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationItemDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,7 +58,7 @@ class CustomerActivityViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         fakeCommerceRepo = FakeCommerceRepo(listOf(sampleOrder))
-        fakeBookingRepo = FakeBookingRepo(listOf(sampleBooking))
+        fakeBookingRepo = FakeBookingRepo(mutableListOf(sampleBooking))
         viewModel = CustomerActivityViewModel(fakeCommerceRepo, fakeBookingRepo)
     }
 
@@ -98,6 +101,46 @@ class CustomerActivityViewModelTest {
         assertEquals("ASSIGNED", state.selectedBooking?.status)
     }
 
+    @Test
+    fun loadsRevisedQuotationsAcceptsRejectsAndRequestsReschedule() = runTest {
+        advanceUntilIdle()
+
+        viewModel.loadBookingDetail("bk-01")
+        advanceUntilIdle()
+
+        val loaded = viewModel.uiState.value
+        assertEquals(1, loaded.revisedQuotations.size)
+        assertEquals("SENT", loaded.revisedQuotations.first().status)
+
+        viewModel.acceptRevisedQuotation("bk-01", "rq-1", 1)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isSubmittingRevisedQuote)
+        assertEquals("ACCEPTED", viewModel.uiState.value.revisedQuotations.first().status)
+        assertEquals(400000L, viewModel.uiState.value.selectedBooking?.quotedPrice)
+
+        fakeBookingRepo.seedSecondRevisedQuotation()
+        viewModel.loadBookingDetail("bk-01")
+        advanceUntilIdle()
+
+        viewModel.rejectRevisedQuotation("bk-01", "rq-2", "Chi phí cao hơn thỏa thuận")
+        advanceUntilIdle()
+
+        assertEquals("REJECTED", viewModel.uiState.value.revisedQuotations.first { it.id == "rq-2" }.status)
+        assertEquals("Chi phí cao hơn thỏa thuận", fakeBookingRepo.lastRejectReason)
+
+        viewModel.requestReschedule(
+            bookingId = "bk-01",
+            preferredStart = "2026-12-10T02:00:00Z",
+            preferredEnd = "2026-12-10T04:00:00Z",
+            reason = "Khách đổi giờ"
+        )
+        advanceUntilIdle()
+
+        assertEquals("2026-12-10T02:00:00Z", viewModel.uiState.value.selectedBooking?.pendingRescheduleStart)
+        assertEquals("CUSTOMER", viewModel.uiState.value.selectedBooking?.pendingRescheduleBy)
+    }
+
     private class FakeCommerceRepo(val orders: List<OrderResponse>) : CommerceRepository {
         override suspend fun getProducts(query: String?, category: String?, minPrice: Long?, maxPrice: Long?, inStock: Boolean?, page: Int, size: Int, sort: String?): Result<List<ProductDto>> = Result.success(emptyList())
         override suspend fun getFeaturedServices(): Result<List<ServiceOfferingItemDto>> = Result.success(emptyList())
@@ -109,14 +152,79 @@ class CustomerActivityViewModelTest {
         override suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String): Result<OrderReturnResponse> = Result.failure(NotImplementedError())
     }
 
-    private class FakeBookingRepo(val bookings: List<BookingDto>) : BookingRepository {
+    private class FakeBookingRepo(val bookings: MutableList<BookingDto>) : BookingRepository {
+        private val revised = mutableListOf(
+            QuotationDto(
+                id = "rq-1",
+                bookingId = "bk-01",
+                quoteKind = "REVISED",
+                providerId = "prv-1",
+                version = 1,
+                items = listOf(QuotationItemDto("it-1", 1, "MATERIAL", "Tụ điện", 1, 150000L, 150000L)),
+                itemsTotal = 150000L,
+                totalDueAfterCredit = 150000L,
+                revisionReason = "Thay tụ quạt",
+                status = "SENT"
+            )
+        )
+        var lastRejectReason: String? = null
+
+        fun seedSecondRevisedQuotation() {
+            revised.add(
+                QuotationDto(
+                    id = "rq-2",
+                    bookingId = "bk-01",
+                    quoteKind = "REVISED",
+                    providerId = "prv-1",
+                    version = 2,
+                    items = listOf(QuotationItemDto("it-2", 1, "LABOR", "Nạp thêm gas", 1, 200000L, 200000L)),
+                    itemsTotal = 200000L,
+                    totalDueAfterCredit = 200000L,
+                    revisionReason = "Bổ sung gas",
+                    status = "SENT"
+                )
+            )
+        }
+
         override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> = Result.success(emptyList())
         override suspend fun getProvider(providerId: String): Result<ProviderDto> = Result.failure(NotImplementedError())
         override suspend fun createBooking(request: CreateBookingRequest): Result<BookingDto> = Result.failure(NotImplementedError())
-        override suspend fun listBookings(status: String?): Result<List<BookingDto>> = Result.success(bookings)
+        override suspend fun listBookings(status: String?): Result<List<BookingDto>> = Result.success(bookings.toList())
         override suspend fun getBooking(bookingId: String): Result<BookingDto> {
             val found = bookings.find { it.id == bookingId }
             return if (found != null) Result.success(found) else Result.failure(Exception("Not found"))
+        }
+
+        override suspend fun listRevisedQuotations(bookingId: String): Result<List<QuotationDto>> =
+            Result.success(revised.toList())
+
+        override suspend fun acceptRevisedQuotation(bookingId: String, quoteId: String, version: Int): Result<QuotationDto> {
+            val idx = revised.indexOfFirst { it.id == quoteId }
+            val updated = revised[idx].copy(status = "ACCEPTED")
+            revised[idx] = updated
+            val bIdx = bookings.indexOfFirst { it.id == bookingId }
+            bookings[bIdx] = bookings[bIdx].copy(quotedPrice = bookings[bIdx].quotedPrice + updated.totalDueAfterCredit)
+            return Result.success(updated)
+        }
+
+        override suspend fun rejectRevisedQuotation(bookingId: String, quoteId: String, reason: String): Result<QuotationDto> {
+            lastRejectReason = reason
+            val idx = revised.indexOfFirst { it.id == quoteId }
+            val updated = revised[idx].copy(status = "REJECTED", rejectionReason = reason)
+            revised[idx] = updated
+            return Result.success(updated)
+        }
+
+        override suspend fun requestReschedule(bookingId: String, request: RescheduleBookingRequest): Result<BookingDto> {
+            val bIdx = bookings.indexOfFirst { it.id == bookingId }
+            val updated = bookings[bIdx].copy(
+                pendingRescheduleStart = request.preferredStart,
+                pendingRescheduleEnd = request.preferredEnd,
+                pendingRescheduleBy = "CUSTOMER",
+                pendingRescheduleReason = request.reason
+            )
+            bookings[bIdx] = updated
+            return Result.success(updated)
         }
     }
 }
