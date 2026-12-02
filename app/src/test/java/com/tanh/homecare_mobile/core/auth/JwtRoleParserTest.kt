@@ -103,4 +103,20 @@ class JwtRoleParserTest {
         assertTrue(JwtRoleParser.isAllowedForFlavor("TECHNICIAN", technicianJwt))
         assertFalse(JwtRoleParser.isAllowedForFlavor("TECHNICIAN", customerJwt))
     }
+
+    @Test
+    fun unrecognizedOrManagedOnlyRolesFailClosedFromCustomerApp() {
+        val unknownJwt = createSupabaseJwt(listOf("UNASSIGNED"))
+        assertEquals(RoleDestination.WEB_ONLY_GATE, JwtRoleParser.resolveDestination(unknownJwt))
+        assertFalse(JwtRoleParser.isAllowedForFlavor("CUSTOMER", unknownJwt))
+        assertFalse(JwtRoleParser.isAllowedForFlavor("TECHNICIAN", unknownJwt))
+    }
+
+    @Test
+    fun emptyRolesResolveToUnauthenticated() {
+        val header = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray())
+        val payload = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"b2f67a21-1234-5678-90ab-cdef12345678","user_roles":[]}""".toByteArray())
+        val emptyRolesJwt = "$header.$payload.sig"
+        assertEquals(RoleDestination.UNAUTHENTICATED, JwtRoleParser.resolveDestination(emptyRolesJwt))
+    }
 }

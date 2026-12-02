@@ -6,32 +6,43 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -41,8 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.R
@@ -66,6 +80,10 @@ fun TechWorkExecutionSheet(
     isLoading: Boolean,
     isSurvey: Boolean = false,
     hasPendingExtraCostApproval: Boolean = false,
+    evidenceUploads: List<EvidenceUploadItem> = emptyList(),
+    onPickEvidenceUris: ((List<Uri>) -> Unit)? = null,
+    onRetryEvidence: (localId: String) -> Unit = {},
+    onRemoveEvidence: (localId: String) -> Unit = {},
     onUploadEvidence: (fileName: String, contentType: String, bytes: ByteArray, onUploaded: (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onCreatePartsRequest: (partName: String, quantity: Int, partSource: String, unitPrice: Long?, compatibilityNote: String?, evidenceRef: String?) -> Unit = { _, _, _, _, _, _ -> },
     onRefuseCustomerPart: (partName: String, refusalReason: String, evidenceRef: String?) -> Unit = { _, _, _ -> },
@@ -85,17 +103,40 @@ fun TechWorkExecutionSheet(
     var suggestedMaterials by remember { mutableStateOf("") }
     val isSurveyResult = isSurvey && actionKind == "DIAGNOSED"
     val networkAvailable = LocalNetworkAvailable.current
-    val uploadedEvidenceIds = remember { mutableStateListOf<String>() }
-    val imagePickerLauncher = rememberLauncherForActivityResult(
+    val legacyUploadedIds = remember { mutableStateListOf<String>() }
+    val uploadedEvidenceIds = remember(evidenceUploads, legacyUploadedIds.size) {
+        if (evidenceUploads.isNotEmpty()) {
+            evidenceUploads.mapNotNull {
+                if (it.status == EvidenceUploadStatus.UPLOADED) it.mediaId else null
+            }
+        } else {
+            legacyUploadedIds.toList()
+        }
+    }
+    val hasActiveUploads = evidenceUploads.any { it.status == EvidenceUploadStatus.UPLOADING }
+    val failedUploads = evidenceUploads.filter { it.status == EvidenceUploadStatus.FAILED }
+
+    val multiImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty() && onPickEvidenceUris != null) {
+            onPickEvidenceUris(uris)
+        }
+    }
+    val legacyImagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            val contentType = context.contentResolver.getType(uri) ?: "image/jpeg"
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (bytes != null && bytes.isNotEmpty()) {
-                val fileName = "evidence_${System.currentTimeMillis()}.jpg"
-                onUploadEvidence(fileName, contentType, bytes) { evId ->
-                    uploadedEvidenceIds.add(evId)
+            if (onPickEvidenceUris != null) {
+                onPickEvidenceUris(listOf(uri))
+            } else {
+                val contentType = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val fileName = "evidence_${System.currentTimeMillis()}.jpg"
+                    onUploadEvidence(fileName, contentType, bytes) { evId ->
+                        legacyUploadedIds.add(evId)
+                    }
                 }
             }
         }
@@ -151,6 +192,7 @@ fun TechWorkExecutionSheet(
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasUnsavedChanges = note.isNotBlank() ||
         partName.isNotBlank() ||
+        evidenceUploads.isNotEmpty() ||
         uploadedEvidenceIds.isNotEmpty() ||
         partEvidenceRef.isNotBlank() ||
         customerPartRefusalReason.isNotBlank()
@@ -219,7 +261,11 @@ fun TechWorkExecutionSheet(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Chưa có ảnh nào được tải lên. Chỉ gửi bằng chứng sau khi chức năng tải ảnh khả dụng.",
+                    text = when {
+                        hasActiveUploads -> "Đang tải lên ảnh minh chứng..."
+                        uploadedEvidenceIds.isNotEmpty() -> "Đã xác nhận ${uploadedEvidenceIds.size} ảnh minh chứng."
+                        else -> "Chọn ảnh hiện trường rõ nét (JPG, PNG, WEBP · tối đa 5MB)."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -522,16 +568,128 @@ fun TechWorkExecutionSheet(
             }
 
             OutlinedButton(
-                onClick = { imagePickerLauncher.launch("image/*") },
+                onClick = {
+                    if (onPickEvidenceUris != null) {
+                        multiImagePickerLauncher.launch("image/*")
+                    } else {
+                        legacyImagePickerLauncher.launch("image/*")
+                    }
+                },
                 enabled = !isLoading && networkAvailable,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    if (uploadedEvidenceIds.isEmpty()) "Đính kèm ảnh minh chứng"
-                    else "Đã tải ${uploadedEvidenceIds.size} ảnh minh chứng (thêm)"
+                    when {
+                        hasActiveUploads -> "Đang tải ảnh minh chứng..."
+                        uploadedEvidenceIds.isEmpty() -> "Đính kèm ảnh minh chứng"
+                        else -> "Đã tải ${uploadedEvidenceIds.size} ảnh minh chứng (thêm)"
+                    }
                 )
+            }
+
+            if (evidenceUploads.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(HcSpacing.sm))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(evidenceUploads, key = { it.localId }) { upload ->
+                        Box(
+                            modifier = Modifier
+                                .size(84.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            AsyncImage(
+                                model = upload.localUriString,
+                                contentDescription = upload.fileName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (upload.status == EvidenceUploadStatus.UPLOADING) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.45f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator(
+                                            progress = { (upload.progress.coerceIn(0, 100)) / 100f },
+                                            modifier = Modifier.size(28.dp),
+                                            color = Color.White,
+                                            strokeWidth = 2.5.dp
+                                        )
+                                        Text(
+                                            text = "${upload.progress}%",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            } else if (upload.status == EvidenceUploadStatus.FAILED) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    IconButton(
+                                        onClick = { onRetryEvidence(upload.localId) }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            contentDescription = "Thử lại ${upload.fileName}",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = { onRemoveEvidence(upload.localId) },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.65f))
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Xóa ${upload.fileName}",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (failedUploads.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                failedUploads.forEach { failed ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${failed.fileName}: ${failed.errorMessage ?: "Tải ảnh thất bại"}",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { onRetryEvidence(failed.localId) },
+                            enabled = !isLoading && networkAvailable
+                        ) {
+                            Text("Thử lại")
+                        }
+                    }
+                }
             }
 
             if ((actionKind == "COMPLETED" || actionKind == "CUSTOMER_NO_SHOW") && (hasPendingExtraCostApproval || uploadedEvidenceIds.isEmpty() || note.isBlank())) {
@@ -559,13 +717,14 @@ fun TechWorkExecutionSheet(
             Spacer(modifier = Modifier.height(HcSpacing.lg))
 
             HcPrimaryButton(
-                text = when (actionKind) {
-                    "ARRIVED" -> "Xác nhận đã đến nơi"
-                    "DIAGNOSED" -> if (isSurvey) "Hoàn tất khảo sát" else if (totalExtraCost > 0) "Lưu chẩn đoán & báo giá (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else "Xác nhận đã chẩn đoán"
-                    "IN_PROGRESS", "STARTED" -> "Xác nhận bắt đầu sửa chữa"
-                    "WAITING_FOR_PARTS" -> "Xác nhận chờ linh kiện"
-                    "CUSTOMER_NO_SHOW" -> "Báo khách vắng mặt"
-                    "COMPLETED" -> "Gửi nghiệm thu cho khách hàng"
+                text = when {
+                    hasActiveUploads -> "Đang tải ảnh minh chứng..."
+                    actionKind == "ARRIVED" -> "Xác nhận đã đến nơi"
+                    actionKind == "DIAGNOSED" -> if (isSurvey) "Hoàn tất khảo sát" else if (totalExtraCost > 0) "Lưu chẩn đoán & báo giá (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else "Xác nhận đã chẩn đoán"
+                    actionKind == "IN_PROGRESS" || actionKind == "STARTED" -> "Xác nhận bắt đầu sửa chữa"
+                    actionKind == "WAITING_FOR_PARTS" -> "Xác nhận chờ linh kiện"
+                    actionKind == "CUSTOMER_NO_SHOW" -> "Báo khách vắng mặt"
+                    actionKind == "COMPLETED" -> "Gửi nghiệm thu cho khách hàng"
                     else -> "Lưu ghi chú kỹ thuật"
                 },
                 onClick = {
@@ -590,7 +749,7 @@ fun TechWorkExecutionSheet(
                     )
                 },
                 isLoading = isLoading,
-                enabled = networkAvailable && (!isSurveyResult || note.isNotBlank()) &&
+                enabled = networkAvailable && !isLoading && !hasActiveUploads && (!isSurveyResult || note.isNotBlank()) &&
                     !(actionKind == "COMPLETED" && (hasPendingExtraCostApproval || uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
                     !(actionKind == "CUSTOMER_NO_SHOW" && (uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
                     !(actionKind == "WAITING_FOR_PARTS" && note.isBlank()),

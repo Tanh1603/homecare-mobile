@@ -26,33 +26,52 @@ sealed class AuthResult<out T> {
     data class Error(val message: String) : AuthResult<Nothing>()
 }
 
-class AuthRepository(
-    private val tokenSessionManager: TokenSessionManager
+class AuthRepository internal constructor(
+    private val hasCurrentSession: () -> Boolean,
+    private val signInWithEmail: suspend (String, String) -> Pair<String?, String>,
+    private val signOutAuth: suspend () -> Unit,
+    private val saveTokensFn: suspend (String, String, List<String>) -> Unit,
+    private val clearSessionFn: suspend () -> Unit
 ) {
+
+    constructor(tokenSessionManager: TokenSessionManager) : this(
+        hasCurrentSession = { HomeCareSupabaseClient.auth.currentSessionOrNull() != null },
+        signInWithEmail = { email, password ->
+            HomeCareSupabaseClient.auth.signInWith(Email) {
+                this.email = email
+                this.password = password
+            }
+            val session = HomeCareSupabaseClient.auth.currentSessionOrNull()
+            session?.accessToken to (session?.refreshToken ?: "")
+        },
+        signOutAuth = { HomeCareSupabaseClient.auth.signOut() },
+        saveTokensFn = { access, refresh, roles ->
+            tokenSessionManager.saveTokens(
+                accessToken = access,
+                refreshToken = refresh,
+                roles = roles
+            )
+        },
+        clearSessionFn = { tokenSessionManager.clearSession() }
+    )
 
     suspend fun login(email: String, password: String): AuthResult<RoleDestination> {
         val trimmedEmail = email.trim().lowercase()
         return try {
-            if (HomeCareSupabaseClient.auth.currentSessionOrNull() != null) {
-                runCatching { HomeCareSupabaseClient.auth.signOut() }
+            if (hasCurrentSession()) {
+                runCatching { signOutAuth() }
             }
-            HomeCareSupabaseClient.auth.signInWith(Email) {
-                this.email = trimmedEmail
-                this.password = password
-            }
-
-            val session = HomeCareSupabaseClient.auth.currentSessionOrNull()
-            val accessToken = session?.accessToken
-            val refreshToken = session?.refreshToken ?: ""
+            val (accessToken, refreshToken) = signInWithEmail(trimmedEmail, password)
 
             if (!accessToken.isNullOrBlank()) {
-                val roles = JwtRoleParser.extractRoles(accessToken)
-                tokenSessionManager.saveTokens(
-                    accessToken = accessToken,
-                    refreshToken = refreshToken,
-                    roles = roles
-                )
                 val destination = JwtRoleParser.resolveDestination(accessToken)
+                if (destination == RoleDestination.UNAUTHENTICATED) {
+                    runCatching { signOutAuth() }
+                    clearSessionFn()
+                    return AuthResult.Error("Tài khoản chưa được cấp quyền truy cập ứng dụng.")
+                }
+                val roles = JwtRoleParser.extractRoles(accessToken)
+                saveTokensFn(accessToken, refreshToken, roles)
                 AuthResult.Success(destination)
             } else {
                 AuthResult.Error("Không thể lấy phiên đăng nhập từ máy chủ.")
@@ -109,11 +128,7 @@ class AuthRepository(
             val session = HomeCareSupabaseClient.auth.currentSessionOrNull()
             session?.accessToken?.let { token ->
                 val roles = JwtRoleParser.extractRoles(token)
-                tokenSessionManager.saveTokens(
-                    accessToken = token,
-                    refreshToken = session.refreshToken ?: "",
-                    roles = roles
-                )
+                saveTokensFn(token, session.refreshToken ?: "", roles)
             }
             AuthResult.Success(Unit)
         } catch (e: Exception) {
@@ -174,9 +189,9 @@ class AuthRepository(
 
     suspend fun logout(): AuthResult<Unit> {
         runCatching {
-            HomeCareSupabaseClient.auth.signOut()
+            signOutAuth()
         }
-        tokenSessionManager.clearSession()
+        clearSessionFn()
         return AuthResult.Success(Unit)
     }
 }

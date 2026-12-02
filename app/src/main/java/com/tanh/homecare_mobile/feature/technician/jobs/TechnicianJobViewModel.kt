@@ -2,19 +2,43 @@ package com.tanh.homecare_mobile.feature.technician.jobs
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanh.homecare_mobile.core.media.MediaContentSource
+import com.tanh.homecare_mobile.core.media.MediaPurpose
+import com.tanh.homecare_mobile.core.media.MediaUploadRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
+
+enum class EvidenceUploadStatus {
+    UPLOADING,
+    UPLOADED,
+    FAILED
+}
+
+data class EvidenceUploadItem(
+    val localId: String,
+    val localUriString: String,
+    val fileName: String,
+    val contentType: String,
+    val status: EvidenceUploadStatus,
+    val progress: Int = 0,
+    val mediaId: String? = null,
+    val errorMessage: String? = null
+)
 
 data class TechJobUiState(
     val isLoading: Boolean = false,
+    val isSubmittingAction: Boolean = false,
     val isShiftOnline: Boolean = true,
     val technicianDisplayTitle: String = "Kỹ thuật viên HomeCare",
     val assignedJobs: List<BookingDto> = emptyList(),
@@ -22,12 +46,14 @@ data class TechJobUiState(
     val completedJobs: List<BookingDto> = emptyList(),
     val activeJob: BookingDto? = null,
     val timeline: List<BookingHistoryDto> = emptyList(),
+    val evidenceUploads: List<EvidenceUploadItem> = emptyList(),
     val errorMessage: String? = null,
     val actionSuccessMessage: String? = null
 )
 
 class TechnicianJobViewModel(
-    private val repository: TechnicianRepository
+    private val repository: TechnicianRepository,
+    private val mediaUploadRepository: MediaUploadRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TechJobUiState())
@@ -35,6 +61,8 @@ class TechnicianJobViewModel(
 
     private var dashboardLoaded = false
     private var jobsRefresh: Job? = null
+    private val uploadJobs = mutableMapOf<String, Job>()
+    private val uploadSources = mutableMapOf<String, Pair<MediaPurpose, MediaContentSource>>()
 
     fun ensureDashboardLoaded() {
         if (dashboardLoaded) return
@@ -142,6 +170,170 @@ class TechnicianJobViewModel(
         }
     }
 
+    fun enqueueEvidenceUploads(
+        actionKind: String,
+        sources: List<Pair<String, MediaContentSource>>
+    ) {
+        val uploader = mediaUploadRepository
+        if (uploader == null) {
+            _uiState.update { it.copy(errorMessage = "Dịch vụ tải ảnh chưa sẵn sàng.") }
+            return
+        }
+        if (sources.isEmpty()) return
+
+        val purpose = if (actionKind.equals("CUSTOMER_NO_SHOW", ignoreCase = true)) {
+            MediaPurpose.BOOKING_NO_SHOW_EVIDENCE
+        } else {
+            MediaPurpose.BOOKING_WORK_EVIDENCE
+        }
+
+        val activeUris = _uiState.value.evidenceUploads
+            .filter { it.status == EvidenceUploadStatus.UPLOADING || it.status == EvidenceUploadStatus.UPLOADED }
+            .mapTo(mutableSetOf()) { it.localUriString }
+
+        val toStart = mutableListOf<Triple<String, EvidenceUploadItem, Pair<MediaPurpose, MediaContentSource>>>()
+        sources.forEach { (uriString, source) ->
+            if (!activeUris.add(uriString)) return@forEach
+            val localId = UUID.randomUUID().toString()
+            val item = EvidenceUploadItem(
+                localId = localId,
+                localUriString = uriString,
+                fileName = source.fileName,
+                contentType = source.contentType,
+                status = EvidenceUploadStatus.UPLOADING,
+                progress = 0
+            )
+            uploadSources[localId] = purpose to source
+            toStart += Triple(localId, item, purpose to source)
+        }
+
+        if (toStart.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                evidenceUploads = state.evidenceUploads + toStart.map { it.second },
+                errorMessage = null
+            )
+        }
+
+        toStart.forEach { (localId, _, req) ->
+            startUploadJob(localId, req.first, req.second)
+        }
+    }
+
+    fun retryEvidenceUpload(localId: String) {
+        val req = uploadSources[localId] ?: return
+        uploadJobs.remove(localId)?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                evidenceUploads = state.evidenceUploads.map { item ->
+                    if (item.localId == localId) {
+                        item.copy(
+                            status = EvidenceUploadStatus.UPLOADING,
+                            progress = 0,
+                            errorMessage = null
+                        )
+                    } else item
+                },
+                errorMessage = null
+            )
+        }
+        startUploadJob(localId, req.first, req.second)
+    }
+
+    fun removeOrCancelEvidenceUpload(localId: String) {
+        uploadJobs.remove(localId)?.cancel()
+        uploadSources.remove(localId)
+        val removed = _uiState.value.evidenceUploads.firstOrNull { it.localId == localId }
+        _uiState.update { state ->
+            state.copy(evidenceUploads = state.evidenceUploads.filterNot { it.localId == localId })
+        }
+        val mediaId = removed?.mediaId
+        if (!mediaId.isNullOrBlank()) {
+            viewModelScope.launch {
+                mediaUploadRepository?.cancelUploadBestEffort(mediaId)
+            }
+        }
+    }
+
+    fun clearUnattachedEvidenceUploads(cancelRemote: Boolean = true) {
+        uploadJobs.values.forEach { it.cancel() }
+        uploadJobs.clear()
+        uploadSources.clear()
+        val unattachedMediaIds = if (cancelRemote) {
+            _uiState.value.evidenceUploads.mapNotNull { it.mediaId?.takeIf { id -> id.isNotBlank() } }
+        } else {
+            emptyList()
+        }
+        _uiState.update { it.copy(evidenceUploads = emptyList()) }
+        if (unattachedMediaIds.isNotEmpty()) {
+            viewModelScope.launch {
+                unattachedMediaIds.forEach { mediaUploadRepository?.cancelUploadBestEffort(it) }
+            }
+        }
+    }
+
+    private fun startUploadJob(
+        localId: String,
+        purpose: MediaPurpose,
+        source: MediaContentSource
+    ) {
+        val uploader = mediaUploadRepository ?: return
+        val job = viewModelScope.launch {
+            try {
+                val result = uploader.uploadMedia(
+                    purpose = purpose,
+                    source = source,
+                    onProgress = { pct ->
+                        _uiState.update { state ->
+                            state.copy(
+                                evidenceUploads = state.evidenceUploads.map { item ->
+                                    if (item.localId == localId && item.status == EvidenceUploadStatus.UPLOADING) {
+                                        item.copy(progress = pct)
+                                    } else item
+                                }
+                            )
+                        }
+                    }
+                )
+                result.onSuccess { uploaded ->
+                    _uiState.update { state ->
+                        state.copy(
+                            evidenceUploads = state.evidenceUploads.map { item ->
+                                if (item.localId == localId) {
+                                    item.copy(
+                                        status = EvidenceUploadStatus.UPLOADED,
+                                        progress = 100,
+                                        mediaId = uploaded.mediaId,
+                                        errorMessage = null
+                                    )
+                                } else item
+                            }
+                        )
+                    }
+                }.onFailure { err ->
+                    _uiState.update { state ->
+                        state.copy(
+                            evidenceUploads = state.evidenceUploads.map { item ->
+                                if (item.localId == localId) {
+                                    item.copy(
+                                        status = EvidenceUploadStatus.FAILED,
+                                        progress = 0,
+                                        errorMessage = err.localizedMessage ?: "Tải ảnh minh chứng thất bại."
+                                    )
+                                } else item
+                            }
+                        )
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } finally {
+                uploadJobs.remove(localId)
+            }
+        }
+        uploadJobs[localId] = job
+    }
+
     fun uploadEvidence(
         bookingId: String,
         fileName: String,
@@ -175,37 +367,53 @@ class TechnicianJobViewModel(
         partOrderLineId: String? = null,
         onSuccess: () -> Unit = {}
     ) {
+        if (_uiState.value.isSubmittingAction) return
+        if (_uiState.value.evidenceUploads.any { it.status == EvidenceUploadStatus.UPLOADING }) {
+            _uiState.update {
+                it.copy(errorMessage = "Vui lòng chờ tải xong tất cả ảnh minh chứng trước khi gửi.")
+            }
+            return
+        }
+
+        val effectiveEvidenceIds = evidenceIds.ifEmpty {
+            _uiState.value.evidenceUploads.mapNotNull {
+                if (it.status == EvidenceUploadStatus.UPLOADED) it.mediaId else null
+            }
+        }
+
         val active = _uiState.value.activeJob
         val currentStatus = active?.status ?: "ASSIGNED"
 
         if (kind.equals("COMPLETED", ignoreCase = true)) {
             if (active?.hasPendingExtraCostApproval == true) {
-                _uiState.value = _uiState.value.copy(
-                    errorMessage = "Khách hàng chưa phê duyệt chi phí phát sinh — chưa thể hoàn tất."
-                )
+                _uiState.update {
+                    it.copy(
+                        errorMessage = "Khách hàng chưa phê duyệt chi phí phát sinh — chưa thể hoàn tất."
+                    )
+                }
                 return
             }
             val validation = TechnicianWorkflowValidator.validateCompleteWork(currentStatus, note)
             if (!validation.isValid) {
-                _uiState.value = _uiState.value.copy(errorMessage = validation.errorMessage)
+                _uiState.update { it.copy(errorMessage = validation.errorMessage) }
                 return
             }
         }
 
+        _uiState.update { it.copy(isLoading = true, isSubmittingAction = true, errorMessage = null) }
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             val result = when (kind.uppercase()) {
                 "COMPLETED" -> repository.submitCompletionForAcceptance(
                     bookingId = bookingId,
                     workSummary = note.orEmpty(),
-                    evidenceIds = evidenceIds
+                    evidenceIds = effectiveEvidenceIds
                 )
                 "WAITING_FOR_PARTS" -> repository.markWaitingForParts(
                     bookingId = bookingId,
                     reason = note.orEmpty().ifBlank { "Đang chờ linh kiện thay thế" }
                 )
                 "CUSTOMER_NO_SHOW" -> {
-                    val evId = evidenceIds.firstOrNull()
+                    val evId = effectiveEvidenceIds.firstOrNull()
                     if (evId.isNullOrBlank()) {
                         Result.failure(Exception("Bắt buộc đính kèm ảnh hiện trường khi báo khách vắng mặt."))
                     } else {
@@ -217,31 +425,38 @@ class TechnicianJobViewModel(
                     }
                 }
                 else -> repository.updateWorkProgress(
-                    bookingId, kind, note, extraCost, evidenceIds, partSource, partOrderLineId
+                    bookingId, kind, note, extraCost, effectiveEvidenceIds, partSource, partOrderLineId
                 )
             }
             result.onSuccess { updatedJob ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    activeJob = updatedJob,
-                    actionSuccessMessage = when (kind.uppercase()) {
-                        "ARRIVED" -> "Đã xác nhận đến nơi"
-                        "DIAGNOSED" -> "Đã lưu kết quả khảo sát / chẩn đoán"
-                        "IN_PROGRESS", "STARTED" -> "Đã bắt đầu sửa chữa"
-                        "WAITING_FOR_PARTS" -> "Đã chuyển trạng thái chờ linh kiện"
-                        "CUSTOMER_NO_SHOW" -> "Đã ghi nhận khách vắng mặt"
-                        "COMPLETED" -> "Đã gửi nghiệm thu cho khách hàng"
-                        else -> "Đã lưu ghi chú kỹ thuật"
-                    }
-                )
+                clearUnattachedEvidenceUploads(cancelRemote = false)
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isSubmittingAction = false,
+                        activeJob = updatedJob,
+                        actionSuccessMessage = when (kind.uppercase()) {
+                            "ARRIVED" -> "Đã xác nhận đến nơi"
+                            "DIAGNOSED" -> "Đã lưu kết quả khảo sát / chẩn đoán"
+                            "IN_PROGRESS", "STARTED" -> "Đã bắt đầu sửa chữa"
+                            "WAITING_FOR_PARTS" -> "Đã chuyển trạng thái chờ linh kiện"
+                            "CUSTOMER_NO_SHOW" -> "Đã ghi nhận khách vắng mặt"
+                            "COMPLETED" -> "Đã gửi nghiệm thu cho khách hàng"
+                            else -> "Đã lưu ghi chú kỹ thuật"
+                        }
+                    )
+                }
                 loadJobs()
                 loadTimeline(bookingId)
                 onSuccess()
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    errorMessage = err.localizedMessage ?: "Cập nhật tiến độ thất bại."
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isSubmittingAction = false,
+                        errorMessage = err.localizedMessage ?: "Cập nhật tiến độ thất bại."
+                    )
+                }
             }
         }
     }
