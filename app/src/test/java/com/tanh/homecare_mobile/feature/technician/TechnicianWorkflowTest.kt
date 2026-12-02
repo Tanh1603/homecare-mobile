@@ -43,6 +43,13 @@ class TechnicianWorkflowTest {
         assertNull(TechnicianWorkflowValidator.nextSurveyAction(
             arrived.copy(status = "COMPLETED", workUpdates = arrived.workUpdates + diagnosis.copy(note = "Kiểm tra tụ điện"))
         ))
+        val diagnosedWaiting = arrived.copy(
+            status = "IN_PROGRESS",
+            workUpdates = arrived.workUpdates + diagnosis.copy(note = "Hư tụ đề máy lạnh")
+        )
+        assertNull(TechnicianWorkflowValidator.nextSurveyAction(diagnosedWaiting))
+        assertTrue(TechnicianWorkflowValidator.isWaitingForOrganizationQuote(diagnosedWaiting))
+        assertFalse(TechnicianWorkflowValidator.isWaitingForOrganizationQuote(arrived))
         assertNull(TechnicianWorkflowValidator.nextSurveyAction(survey.copy(status = "CANCELLED")))
         assertEquals("ARRIVED", TechnicianWorkflowValidator.resolveNextActionKind(survey.copy(purpose = "REPAIR")))
     }
@@ -114,6 +121,42 @@ class TechnicianWorkflowTest {
 
         val invalidStatusResult = TechnicianWorkflowValidator.validateCompleteWork("CANCELLED", "Đã xong.")
         assertFalse(invalidStatusResult.isValid)
+
+        val assignedStatusResult = TechnicianWorkflowValidator.validateCompleteWork("ASSIGNED", "Đã xong.")
+        assertFalse(assignedStatusResult.isValid)
+
+        val diagnosticJob = BookingDto(
+            id = "bk-diag",
+            serviceId = "srv-1",
+            address = "123 Lê Lợi",
+            status = "IN_PROGRESS",
+            purpose = "DIAGNOSTIC"
+        )
+        val diagnosticCompleteResult = TechnicianWorkflowValidator.validateCompleteWork(diagnosticJob, "Đã khảo sát.")
+        assertFalse(diagnosticCompleteResult.isValid)
+    }
+
+    @Test
+    fun customerCancelAndRescheduleEnforceBackendStateAndArrivalGuards() {
+        val requested = BookingDto(id = "b1", serviceId = "s", address = "a", status = "REQUESTED")
+        val assigned = BookingDto(id = "b2", serviceId = "s", address = "a", status = "ASSIGNED")
+        val pendingLegacy = BookingDto(id = "b3", serviceId = "s", address = "a", status = "PENDING")
+        val arrived = assigned.copy(
+            workUpdates = listOf(WorkUpdateDto(id = "w1", bookingId = "b2", kind = "ARRIVED"))
+        )
+        val inProgress = BookingDto(id = "b4", serviceId = "s", address = "a", status = "IN_PROGRESS")
+
+        assertTrue(TechnicianWorkflowValidator.canCustomerCancel(requested))
+        assertTrue(TechnicianWorkflowValidator.canCustomerCancel(assigned))
+        assertFalse(TechnicianWorkflowValidator.canCustomerCancel(pendingLegacy))
+        assertFalse(TechnicianWorkflowValidator.canCustomerCancel(arrived))
+        assertFalse(TechnicianWorkflowValidator.canCustomerCancel(inProgress))
+
+        assertTrue(TechnicianWorkflowValidator.canCustomerReschedule(requested))
+        assertTrue(TechnicianWorkflowValidator.canCustomerReschedule(assigned))
+        assertFalse(TechnicianWorkflowValidator.canCustomerReschedule(pendingLegacy))
+        assertFalse(TechnicianWorkflowValidator.canCustomerReschedule(arrived))
+        assertFalse(TechnicianWorkflowValidator.canCustomerReschedule(inProgress))
     }
 
     @Test

@@ -252,7 +252,9 @@ fun TechJobDetailScreen(
                 if (job.purpose != "DIAGNOSTIC") FieldWorkflowStepperCard(
                     completedSteps = completedSteps,
                     onStepClick = { stepKind ->
-                        if (job.status !in lockedStatuses) {
+                        if (job.status !in lockedStatuses &&
+                            stepKind == TechnicianWorkflowValidator.resolveNextActionKind(job)
+                        ) {
                             onOpenExecutionSheet(stepKind)
                         }
                     }
@@ -279,7 +281,7 @@ fun TechJobDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = job.serviceName ?: "Dịch vụ bảo dưỡng & sửa chữa",
+                                text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.weight(1f)
@@ -299,7 +301,7 @@ fun TechJobDetailScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Khung giờ hẹn: ${job.preferredStart}",
+                                    text = "Khung giờ hẹn: ${com.tanh.homecare_mobile.core.format.formatLocalBookingTime(job.preferredStart) ?: job.preferredStart}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = HcBrandSecondary
@@ -421,7 +423,7 @@ fun TechJobDetailScreen(
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = "Danh mục thiết bị: ${job.deviceType}",
+                                    text = "Danh mục thiết bị: ${com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.deviceType)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = HcBrandSecondary

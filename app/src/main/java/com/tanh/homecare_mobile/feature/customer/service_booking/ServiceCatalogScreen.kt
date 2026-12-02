@@ -210,7 +210,10 @@ fun ServiceCatalogScreen(
                                         ) {
                                             Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Đặt thợ", fontSize = 12.sp)
+                                            Text(
+                                                text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
+                                                fontSize = 12.sp
+                                            )
                                         }
                                     }
                                 }

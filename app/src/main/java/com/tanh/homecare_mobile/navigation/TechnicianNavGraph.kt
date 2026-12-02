@@ -72,8 +72,13 @@ internal fun NavGraphBuilder.technicianNavGraph(
                         navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")
                     },
                     onStartJobDirectly = { bookingId ->
+                        val job = (techUiState.assignedJobs + techUiState.inProgressJobs).firstOrNull { it.id == bookingId }
                         activeExecutionBookingId = bookingId
-                        activeExecutionKind = "ARRIVED"
+                        activeExecutionKind = if (job?.purpose == "DIAGNOSTIC") {
+                            com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.nextSurveyAction(job) ?: "ARRIVED"
+                        } else {
+                            "ARRIVED"
+                        }
                     }
                 )
                 1 -> TechScheduleCalendarScreen(

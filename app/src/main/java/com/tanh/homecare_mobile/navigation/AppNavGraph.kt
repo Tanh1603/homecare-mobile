@@ -74,6 +74,12 @@ object AppRoutes {
     const val TECHNICIAN_JOB_DETAIL = "technician_job_detail"
     const val TECHNICIAN_TIMELINE = "technician_timeline"
     const val TECHNICIAN_NOTIFICATIONS = "technician_notifications"
+
+    fun customerHome(tab: String? = null): String =
+        if (tab.isNullOrBlank()) CUSTOMER_HOME else "$CUSTOMER_HOME?tab=$tab"
+
+    fun customerBookingDetail(bookingId: String): String =
+        "$CUSTOMER_BOOKING_DETAIL/$bookingId"
 }
 
 @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")

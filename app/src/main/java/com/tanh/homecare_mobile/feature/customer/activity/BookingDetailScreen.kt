@@ -436,7 +436,7 @@ fun BookingDetailScreen(
                             }
 
                             Spacer(Modifier.height(8.dp))
-                            Text(text = booking.serviceName ?: "Dịch vụ kỹ thuật", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(booking.serviceName, booking.purpose), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(14.dp))
@@ -497,17 +497,6 @@ fun BookingDetailScreen(
                                     fontSize = 12.sp,
                                     color = Color.Gray
                                 )
-                            }
-                            if (booking.assignedTechnicianName != null) {
-                                IconButton(
-                                    onClick = {
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:19008821")))
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Default.Call, contentDescription = stringResource(R.string.booking_call_technician_desc), tint = HcStatusSuccess)
-                                }
                             }
                         }
                     }
@@ -679,6 +668,7 @@ fun BookingDetailScreen(
 
                 // Đổi lịch hẹn (REQUESTED, ASSIGNED, WAITING_FOR_PARTS)
                 if (booking.status in listOf("REQUESTED", "ASSIGNED", "WAITING_FOR_PARTS") &&
+                    booking.workUpdates.none { it.kind.equals("ARRIVED", ignoreCase = true) } &&
                     !booking.pendingRescheduleStart.isNullOrBlank()
                 ) {
                     item {
@@ -716,8 +706,7 @@ fun BookingDetailScreen(
                     }
                 }
 
-                if (booking.status in listOf("REQUESTED", "ASSIGNED", "WAITING_FOR_PARTS") &&
-                    booking.rescheduleCount < 2 &&
+                if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerReschedule(booking) &&
                     booking.pendingRescheduleStart.isNullOrBlank()
                 ) {
                     item {
@@ -731,8 +720,8 @@ fun BookingDetailScreen(
                     }
                 }
 
-                // Nút Hủy lịch đặt nếu đang chờ / mới phân công
-                if (booking.status in listOf("REQUESTED", "PENDING", "ASSIGNED")) {
+                // Nút Hủy lịch đặt nếu đang chờ / mới phân công (chưa check-in arrived)
+                if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerCancel(booking)) {
                     item {
                         Spacer(Modifier.height(6.dp))
                         if (booking.status == "ASSIGNED") {
@@ -823,7 +812,7 @@ fun BookingDetailScreen(
                                     )
                                     activation?.endsAt?.let { ends ->
                                         Text(
-                                            text = "Hiệu lực đến: $ends",
+                                            text = "Hiệu lực đến: ${formatLocalBookingTime(ends) ?: ends}",
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -846,7 +835,7 @@ fun BookingDetailScreen(
                         ) {
                             Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Yêu cầu bảo hành (0 đ)", fontWeight = FontWeight.SemiBold)
+                            Text("Yêu cầu hỗ trợ bảo hành", fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
@@ -947,8 +936,14 @@ private fun EvidenceThumbnail(
     signedUrl: String,
     onRetry: () -> Unit
 ) {
-    var isImageLoading by remember(signedUrl) { mutableStateOf(true) }
-    var loadFailed by remember(signedUrl) { mutableStateOf(false) }
+    val resolvedUrl = remember(signedUrl) {
+        val baseUrl = runCatching {
+            com.tanh.homecare_mobile.core.network.HomeCareApiClient.getRetrofit().baseUrl().toString()
+        }.getOrDefault(com.tanh.homecare_mobile.BuildConfig.API_BASE_URL)
+        com.tanh.homecare_mobile.core.format.resolveMediaUrl(signedUrl, baseUrl)
+    }
+    var isImageLoading by remember(resolvedUrl) { mutableStateOf(true) }
+    var loadFailed by remember(resolvedUrl) { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .size(64.dp)
@@ -963,7 +958,7 @@ private fun EvidenceThumbnail(
     ) {
         if (!loadFailed) {
             coil3.compose.AsyncImage(
-                model = signedUrl,
+                model = resolvedUrl,
                 contentDescription = "Ảnh minh chứng công việc",
                 onLoading = { isImageLoading = true },
                 onSuccess = {

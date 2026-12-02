@@ -203,11 +203,28 @@ object TechnicianWorkflowValidator {
         job.workUpdates.any { it.kind == "DIAGNOSED" && !it.note.isNullOrBlank() }
 
     fun nextSurveyAction(job: BookingDto): String? {
-        if (job.purpose != "DIAGNOSTIC") return null
+        if (job.purpose != "DIAGNOSTIC" || hasSurveyResult(job)) return null
         return when (job.status) {
             "ASSIGNED", "IN_PROGRESS" -> if (job.workUpdates.any { it.kind == "ARRIVED" }) "DIAGNOSED" else "ARRIVED"
             else -> null
         }
+    }
+
+    fun isWaitingForOrganizationQuote(job: BookingDto): Boolean =
+        job.purpose == "DIAGNOSTIC" &&
+            hasSurveyResult(job) &&
+            job.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS")
+
+    fun canCustomerCancel(booking: BookingDto): Boolean {
+        val hasArrived = booking.workUpdates.any { it.kind.equals("ARRIVED", ignoreCase = true) }
+        return booking.status in setOf("REQUESTED", "ASSIGNED") && !hasArrived
+    }
+
+    fun canCustomerReschedule(booking: BookingDto): Boolean {
+        val hasArrived = booking.workUpdates.any { it.kind.equals("ARRIVED", ignoreCase = true) }
+        return booking.status in setOf("REQUESTED", "ASSIGNED", "WAITING_FOR_PARTS") &&
+            !hasArrived &&
+            booking.rescheduleCount < 2
     }
 
     val FIELD_STEPS = listOf("ARRIVED", "DIAGNOSED", "IN_PROGRESS", "COMPLETED")
@@ -253,8 +270,15 @@ object TechnicianWorkflowValidator {
         }
     }
 
+    fun validateCompleteWork(job: BookingDto, note: String?): ValidationResult {
+        if (job.purpose.equals("DIAGNOSTIC", ignoreCase = true)) {
+            return ValidationResult(false, "Lịch khảo sát không dùng bước nghiệm thu sửa chữa.")
+        }
+        return validateCompleteWork(job.status, note)
+    }
+
     fun validateCompleteWork(status: String, note: String?): ValidationResult {
-        if (!status.equals("IN_PROGRESS", ignoreCase = true) && !status.equals("ASSIGNED", ignoreCase = true)) {
+        if (!status.equals("IN_PROGRESS", ignoreCase = true)) {
             return ValidationResult(false, "Không thể hoàn thành đơn hàng từ trạng thái: $status")
         }
         if (note.isNullOrBlank()) {

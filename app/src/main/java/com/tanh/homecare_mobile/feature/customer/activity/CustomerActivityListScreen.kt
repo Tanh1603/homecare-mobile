@@ -419,8 +419,14 @@ private fun ServiceRequestCard(
 ) {
     val diagnostic = bookings.firstOrNull { it.id == request.diagnosticBookingId }
     val repair = bookings.firstOrNull { it.id == request.repairBookingId }
-    val title = repair?.serviceName ?: diagnostic?.serviceName
-        ?: if (request.priceType == "QUOTE_REQUIRED") stringResource(R.string.activity_quote_service) else stringResource(R.string.activity_technical_service)
+    val rawTitle = repair?.serviceName ?: diagnostic?.serviceName
+    val title = if (!rawTitle.isNullOrBlank()) {
+        com.tanh.homecare_mobile.core.format.formatBookingServiceName(rawTitle)
+    } else if (request.priceType == "QUOTE_REQUIRED") {
+        stringResource(R.string.activity_quote_service)
+    } else {
+        stringResource(R.string.activity_technical_service)
+    }
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(HcRadius.md)) {
         Column(
             modifier = Modifier.padding(HcSpacing.base),
@@ -487,10 +493,21 @@ private fun ServiceRequestCard(
                 Text("Giá cố định · ${formatQuotationPrice(price)}", style = MaterialTheme.typography.bodyMedium)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
-                if (request.priceType == "QUOTE_REQUIRED") {
-                    TextButton(onClick = onOpenQuotation) { Text(stringResource(R.string.activity_view_quote)) }
+                val diagnosticHasArrived = diagnostic?.workUpdates?.any { it.kind.equals("ARRIVED", ignoreCase = true) } == true
+                val canViewQuote = request.priceType == "QUOTE_REQUIRED" &&
+                    request.status in setOf("QUOTATION_SENT", "QUOTATION_REJECTED", "BOOKED")
+                val canCancelRequest = request.status !in setOf("BOOKED", "CANCELLED", "EXPIRED") &&
+                    diagnostic?.status !in setOf("IN_PROGRESS", "COMPLETED", "ACCEPTED") &&
+                    !diagnosticHasArrived
+                if (canViewQuote) {
+                    TextButton(onClick = onOpenQuotation) {
+                        Text(
+                            if (request.status == "BOOKED") "Xem lại báo giá"
+                            else stringResource(R.string.activity_view_quote)
+                        )
+                    }
                 }
-                if (request.status !in setOf("BOOKED", "CANCELLED", "EXPIRED")) {
+                if (canCancelRequest) {
                     TextButton(onClick = onCancelRequest) { Text(stringResource(R.string.activity_cancel)) }
                 }
             }
