@@ -110,7 +110,7 @@ class TechnicianJobViewModelMediaTest {
                     code = 200,
                     data = MediaAssetResponse(
                         mediaId = mediaId,
-                        purpose = "BOOKING_WORK_EVIDENCE",
+                        purpose = "PRIVATE_IMAGE",
                         status = "VERIFIED",
                         bucket = "booking-evidence",
                         objectKey = "evidence/$mediaId.jpg"
@@ -316,7 +316,7 @@ class TechnicianJobViewModelMediaTest {
         )
         advanceUntilIdle()
 
-        assertTrue(mediaApi.purposes.all { it == MediaPurpose.BOOKING_NO_SHOW_EVIDENCE.wireName })
+        assertTrue(mediaApi.purposes.all { it == MediaPurpose.PRIVATE_IMAGE.wireName })
         val first = vm.uiState.value.evidenceUploads.first()
 
         vm.removeOrCancelEvidenceUpload(first.localId)
