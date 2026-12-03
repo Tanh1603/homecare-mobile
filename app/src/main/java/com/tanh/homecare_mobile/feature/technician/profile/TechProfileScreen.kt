@@ -70,6 +70,7 @@ fun TechProfileScreen(
     var profile by remember { mutableStateOf<TechnicianProfileDto?>(null) }
 
     LaunchedEffect(repository) {
+        repository?.listServiceCategories()
         repository?.getTechnicianProfile("me")?.onSuccess { profile = it }
     }
 
@@ -232,7 +233,12 @@ fun TechProfileScreen(
                         specialties.forEach { spec ->
                             SuggestionChip(
                                 onClick = {},
-                                label = { Text(spec, style = MaterialTheme.typography.bodySmall) },
+                                label = {
+                                    Text(
+                                        com.tanh.homecare_mobile.core.format.formatSpecialtyLabel(spec),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
                                 colors = SuggestionChipDefaults.suggestionChipColors(
                                     containerColor = HcBrandSecondary.copy(alpha = 0.08f),
                                     labelColor = HcBrandSecondary

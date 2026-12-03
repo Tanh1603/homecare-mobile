@@ -1,14 +1,38 @@
 package com.tanh.homecare_mobile
 
+import com.tanh.homecare_mobile.core.format.clearDynamicServiceCategories
 import com.tanh.homecare_mobile.core.format.formatBookingServiceName
 import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.navigation.AppRoutes
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class Slice01FormattingAndRoutingTest {
+
+    @After
+    fun resetCategories() {
+        clearDynamicServiceCategories()
+    }
+
+    @Test
+    fun dynamicCategoryRegistryResolvesCustomCodesBeforeFallback() {
+        updateDynamicServiceCategories(
+            listOf(
+                ServiceCategoryDto(
+                    id = "cat-solar",
+                    code = "SOLAR_PANEL_CARE",
+                    name = "Bảo trì điện mặt trời"
+                )
+            )
+        )
+        assertEquals("Bảo trì điện mặt trời", formatBookingServiceName("SOLAR_PANEL_CARE"))
+        assertEquals("Bảo trì điện mặt trời", formatSpecialtyLabel("SOLAR_PANEL_CARE"))
+    }
 
     @Test
     fun formatBookingServiceNameMapsRawEnumCodesToVietnameseAndPreservesLocalizedNames() {

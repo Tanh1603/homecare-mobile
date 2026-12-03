@@ -1,5 +1,8 @@
 package com.tanh.homecare_mobile.feature.technician
 
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
+
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
@@ -276,6 +279,23 @@ class TechnicianRepository(
             } else {
                 Result.failure(Exception("Không thể cập nhật trạng thái trực tuyến (${response.code()})"))
             }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> {
+        return try {
+            val response = apiService.listServiceCategories()
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                updateDynamicServiceCategories(data)
+                Result.success(data)
+            } else {
+                Result.failure(Exception("Không tải được danh mục dịch vụ"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

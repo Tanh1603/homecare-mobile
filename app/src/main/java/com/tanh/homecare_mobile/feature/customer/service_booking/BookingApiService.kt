@@ -205,6 +205,9 @@ interface BookingApiService {
         @Query("size") size: Int = 20
     ): Response<ApiEnvelope<PageResponse<DisputeDto>>>
 
+    @GET("service-categories")
+    suspend fun listServiceCategories(): Response<ApiEnvelope<List<ServiceCategoryDto>>>
+
     @GET("bookings/{bookingId}/payments")
     suspend fun getBookingPayments(
         @Path("bookingId") bookingId: String

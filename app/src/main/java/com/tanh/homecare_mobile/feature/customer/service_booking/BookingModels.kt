@@ -4,12 +4,29 @@ import com.tanh.homecare_mobile.feature.customer.commerce.AddressSnapshotDto
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class ServiceCategoryDto(
+    val id: String,
+    val code: String,
+    val name: String,
+    val description: String? = null,
+    val thumbnailMediaId: String? = null,
+    val thumbnailUrl: String? = null,
+    val iconName: String? = null,
+    val displayOrder: Int = 0,
+    val active: Boolean = true,
+    val requiresQualification: Boolean = false,
+    val minWorkmanshipDays: Int = 0,
+    val maxWorkmanshipDays: Int = 90,
+    val defaultWorkmanshipDays: Int = 30
+)
+
+@Serializable
 data class ServiceOfferingDto(
     val id: String,
     val providerId: String,
     val providerName: String? = null,
     val name: String,
-    val category: String, // AIR_CONDITIONER, REFRIGERATOR, WASHING_MACHINE, WATER_PURIFIER, ELECTRICAL, PLUMBING
+    val category: String,
     val description: String? = null,
     val basePrice: Long? = null,
     val estimatedDurationMinutes: Int = 60,
@@ -26,15 +43,7 @@ data class ServiceOfferingDto(
         }
 
     val categoryVi: String
-        get() = when (category) {
-            "AIR_CONDITIONER" -> "Máy lạnh"
-            "REFRIGERATOR" -> "Tủ lạnh"
-            "WASHING_MACHINE" -> "Máy giặt"
-            "WATER_PURIFIER" -> "Lọc nước"
-            "ELECTRICAL" -> "Điện gia dụng"
-            "PLUMBING" -> "Đường ống nước"
-            else -> "Dịch vụ chung"
-        }
+        get() = com.tanh.homecare_mobile.core.format.formatBookingServiceName(category)
 }
 
 @Serializable

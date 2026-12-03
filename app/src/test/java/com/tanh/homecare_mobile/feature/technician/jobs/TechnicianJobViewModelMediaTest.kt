@@ -10,6 +10,7 @@ import com.tanh.homecare_mobile.core.media.MediaUploadRepository
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
 import com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput
 import com.tanh.homecare_mobile.feature.technician.PartsRequestDto
@@ -138,6 +139,9 @@ class TechnicianJobViewModelMediaTest {
             status = "IN_PROGRESS",
             version = 2L
         )
+
+        override suspend fun listServiceCategories() =
+            RetrofitResponse.success(ApiEnvelope<List<ServiceCategoryDto>>(data = emptyList()))
 
         override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
             RetrofitResponse.success(ApiEnvelope(data = PageResponse(items = listOf(job))))

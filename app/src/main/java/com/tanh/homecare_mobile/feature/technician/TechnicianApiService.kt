@@ -4,6 +4,7 @@ import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
 import okhttp3.MultipartBody
@@ -98,6 +99,9 @@ interface TechnicianApiService {
     suspend fun cancelMyScheduleRequest(
         @Path("requestId") requestId: String
     ): Response<ApiEnvelope<ScheduleChangeRequestDto>>
+
+    @GET("service-categories")
+    suspend fun listServiceCategories(): Response<ApiEnvelope<List<ServiceCategoryDto>>>
 
     @GET("technicians")
     suspend fun listTechnicians(

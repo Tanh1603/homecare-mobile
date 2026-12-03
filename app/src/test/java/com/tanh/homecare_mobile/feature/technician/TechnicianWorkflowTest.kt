@@ -5,6 +5,7 @@ import com.tanh.homecare_mobile.core.network.CorrelationAndIdempotencyIntercepto
 import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobUiState
 import kotlinx.coroutines.test.runTest
@@ -174,6 +175,9 @@ class TechnicianWorkflowTest {
         val recordedRequests = mutableListOf<TechWorkUpdateRequest>()
         val sentVersions = mutableListOf<String?>()
         val fakeApi = object : TechnicianApiService {
+            override suspend fun listServiceCategories() =
+                RetrofitResponse.success(ApiEnvelope<List<ServiceCategoryDto>>(data = emptyList()))
+
             override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
                 RetrofitResponse.success(ApiEnvelope(data = PageResponse<BookingDto>()))
 
