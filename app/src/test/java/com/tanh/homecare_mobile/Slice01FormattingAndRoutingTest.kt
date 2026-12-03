@@ -37,6 +37,24 @@ class Slice01FormattingAndRoutingTest {
         assertEquals("Dịch vụ kỹ thuật tại nhà", formatBookingServiceName("SOLAR_PANEL_CARE"))
         assertEquals("SOLAR_PANEL_CARE", formatSpecialtyLabel("SOLAR_PANEL_CARE"))
         assertEquals("Sửa chữa ống nước", formatBookingServiceName("PLUMBING"))
+
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString<ServiceCategoryDto>(
+            """
+            {
+              "id": "cat-solar",
+              "code": "SOLAR_PANEL_CARE",
+              "name": "Bảo trì điện mặt trời",
+              "riskLevel": "MEDIUM",
+              "requiresQualification": true,
+              "requirements": [
+                {"id": "r1", "credentialTypeId": "ct1", "credentialTypeCode": "ELEC", "credentialTypeName": "An toàn điện"}
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals("MEDIUM", decoded.riskLevel)
+        assertEquals(true, decoded.requiresQualification)
     }
 
     @Test

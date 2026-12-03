@@ -15,6 +15,7 @@ data class ServiceCategoryDto(
     val displayOrder: Int = 0,
     val active: Boolean = true,
     val requiresQualification: Boolean = false,
+    val riskLevel: String = "LOW",
     val minWorkmanshipDays: Int = 0,
     val maxWorkmanshipDays: Int = 90,
     val defaultWorkmanshipDays: Int = 30
