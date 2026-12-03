@@ -1,6 +1,6 @@
 # Android CI
 
-GitHub Actions runs `.github/workflows/ci.yml` on every pull request, push and manual dispatch. The Ubuntu runner installs Java 21 (matching the Gradle daemon toolchain), Android platform 37 and uses the committed Gradle Wrapper. Java source compatibility remains defined by the app itself.
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request, push and manual dispatch. The Ubuntu runner installs Java 21 (matching the Gradle daemon toolchain), Android platform 36 and uses the committed Gradle Wrapper. Java source compatibility remains defined by the app itself.
 
 Both Customer and Technician variants must pass their unit tests, Android lint and debug assembly before APK upload. Download `android-debug-apks-<commit>` under **Actions → Android CI → run → Artifacts**; APKs are retained for 14 days. Test/lint reports upload even after failure and are retained for 7 days.
 

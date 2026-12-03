@@ -29,7 +29,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android platform
-        run: sdkmanager 'platforms;android-37'
+        run: sdkmanager 'platforms;android-36'
       - uses: gradle/actions/setup-gradle@v5
       - name: Unit tests for Customer and Technician
         run: bash ./gradlew :app:testCustomerDebugUnitTest :app:testTechnicianDebugUnitTest --no-daemon --max-workers=2 --no-parallel
