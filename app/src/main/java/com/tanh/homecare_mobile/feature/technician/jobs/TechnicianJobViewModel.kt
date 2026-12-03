@@ -184,11 +184,7 @@ class TechnicianJobViewModel(
         }
         if (sources.isEmpty()) return
 
-        val purpose = if (actionKind.equals("CUSTOMER_NO_SHOW", ignoreCase = true)) {
-            MediaPurpose.BOOKING_NO_SHOW_EVIDENCE
-        } else {
-            MediaPurpose.BOOKING_WORK_EVIDENCE
-        }
+        val purpose = MediaPurpose.PRIVATE_IMAGE
 
         val activeUris = _uiState.value.evidenceUploads
             .filter { it.status == EvidenceUploadStatus.UPLOADING || it.status == EvidenceUploadStatus.UPLOADED }

@@ -81,7 +81,7 @@ private class FakeMediaUploadApiService(
                 code = 200,
                 data = MediaAssetResponse(
                     mediaId = mediaId,
-                    purpose = "BOOKING_WORK_EVIDENCE",
+                    purpose = "PRIVATE_IMAGE",
                     status = "VERIFIED",
                     bucket = "booking-evidence",
                     objectKey = "booking/2026/media-uuid-1.jpg",
@@ -131,7 +131,7 @@ class MediaUploadRepositoryTest {
 
         val repo = MediaUploadRepository(api, directClient, "http://10.0.2.2:8080/api/v1/")
         val progress = mutableListOf<Int>()
-        val result = repo.uploadMedia(MediaPurpose.BOOKING_WORK_EVIDENCE, source) { pct ->
+        val result = repo.uploadMedia(MediaPurpose.PRIVATE_IMAGE, source) { pct ->
             progress += pct
         }
 
@@ -165,7 +165,7 @@ class MediaUploadRepositoryTest {
 
         val repo = MediaUploadRepository(api, directClient, "http://10.0.2.2:8080/api/v1/")
         val result = repo.uploadMedia(
-            MediaPurpose.BOOKING_NO_SHOW_EVIDENCE,
+            MediaPurpose.PRIVATE_IMAGE,
             ByteSource("noshow.png", "image/png", byteArrayOf(1, 2, 3))
         )
 
@@ -179,19 +179,19 @@ class MediaUploadRepositoryTest {
         val repo = MediaUploadRepository(api, clientWithInterceptor { error("Should not send HTTP") })
 
         val badMime = repo.uploadMedia(
-            MediaPurpose.BOOKING_WORK_EVIDENCE,
+            MediaPurpose.PRIVATE_IMAGE,
             ByteSource("doc.pdf", "application/pdf", byteArrayOf(1, 2, 3))
         )
         assertTrue(badMime.isFailure)
 
         val emptyFile = repo.uploadMedia(
-            MediaPurpose.BOOKING_WORK_EVIDENCE,
+            MediaPurpose.PRIVATE_IMAGE,
             ByteSource("empty.jpg", "image/jpeg", ByteArray(0), sizeBytes = 0L)
         )
         assertTrue(emptyFile.isFailure)
 
         val tooBig = repo.uploadMedia(
-            MediaPurpose.BOOKING_WORK_EVIDENCE,
+            MediaPurpose.PRIVATE_IMAGE,
             ByteSource("huge.jpg", "image/jpeg", byteArrayOf(1), sizeBytes = 6L * 1024L * 1024L)
         )
         assertTrue(tooBig.isFailure)
@@ -213,7 +213,7 @@ class MediaUploadRepositoryTest {
 
         val repo1 = MediaUploadRepository(apiPutFail, failingPutClient)
         val res1 = repo1.uploadMedia(
-            MediaPurpose.BOOKING_WORK_EVIDENCE,
+            MediaPurpose.PRIVATE_IMAGE,
             ByteSource("a.jpg", "image/jpeg", byteArrayOf(1, 2))
         )
         assertTrue(res1.isFailure)
@@ -232,7 +232,7 @@ class MediaUploadRepositoryTest {
         }
         val repo2 = MediaUploadRepository(apiConfirmFail, okPutClient)
         val res2 = repo2.uploadMedia(
-            MediaPurpose.BOOKING_WORK_EVIDENCE,
+            MediaPurpose.PRIVATE_IMAGE,
             ByteSource("a.jpg", "image/jpeg", byteArrayOf(1, 2))
         )
         assertTrue(res2.isFailure)
@@ -261,7 +261,7 @@ class MediaUploadRepositoryTest {
 
         val job = async(Dispatchers.Default) {
             repo.uploadMedia(
-                MediaPurpose.BOOKING_WORK_EVIDENCE,
+                MediaPurpose.PRIVATE_IMAGE,
                 ByteSource("slow.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
             )
         }
