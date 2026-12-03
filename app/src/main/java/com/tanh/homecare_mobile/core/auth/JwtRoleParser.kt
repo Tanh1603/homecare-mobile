@@ -1,8 +1,9 @@
 package com.tanh.homecare_mobile.core.auth
 
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.util.Base64
 
 enum class RoleDestination {
     CUSTOMER_APP,
@@ -38,54 +39,42 @@ object JwtRoleParser {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    internal fun sessionSubject(flavor: String, token: String?): String? {
-        if (!isAllowedForFlavor(flavor, token)) return null
+    @OptIn(ExperimentalEncodingApi::class)
+    private val jwtUrlDecoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun decodePayload(token: String?): JwtPayload? {
+        if (token.isNullOrBlank()) return null
+        val parts = token.split(".")
+        if (parts.size < 2) return null
         return runCatching {
-            val payload = Base64.getUrlDecoder().decode(requireNotNull(token).split(".")[1])
-            json.decodeFromString<JwtPayload>(payload.toString(Charsets.UTF_8)).sub
-                ?.takeIf { it.isNotBlank() }
+            val payloadBytes = jwtUrlDecoder.decode(parts[1])
+            json.decodeFromString<JwtPayload>(payloadBytes.decodeToString())
         }.getOrNull()
     }
 
+    internal fun sessionSubject(flavor: String, token: String?): String? {
+        if (!isAllowedForFlavor(flavor, token)) return null
+        return decodePayload(token)?.sub?.takeIf { it.isNotBlank() }
+    }
+
     fun extractRoles(token: String?): List<String> {
-        if (token.isNullOrBlank()) return emptyList()
-        val parts = token.split(".")
-        if (parts.size < 2) return emptyList()
-
-        return try {
-            val payloadBytes = Base64.getUrlDecoder().decode(parts[1])
-            val payloadString = String(payloadBytes, Charsets.UTF_8)
-            val parsed = json.decodeFromString<JwtPayload>(payloadString)
-
-            val roles = LinkedHashSet<String>()
-            parsed.user_roles?.let { roles.addAll(it) }
-            parsed.roles?.let { roles.addAll(it) }
-            parsed.app_metadata?.user_roles?.let { roles.addAll(it) }
-            parsed.app_metadata?.roles?.let { roles.addAll(it) }
-            parsed.realm_access?.roles?.let { roles.addAll(it) }
-            roles.toList()
-        } catch (e: Exception) {
-            emptyList()
-        }
+        val parsed = decodePayload(token) ?: return emptyList()
+        val roles = LinkedHashSet<String>()
+        parsed.user_roles?.let { roles.addAll(it) }
+        parsed.roles?.let { roles.addAll(it) }
+        parsed.app_metadata?.user_roles?.let { roles.addAll(it) }
+        parsed.app_metadata?.roles?.let { roles.addAll(it) }
+        parsed.realm_access?.roles?.let { roles.addAll(it) }
+        return roles.toList()
     }
 
     fun extractPermissions(token: String?): List<String> {
-        if (token.isNullOrBlank()) return emptyList()
-        val parts = token.split(".")
-        if (parts.size < 2) return emptyList()
-
-        return try {
-            val payloadBytes = Base64.getUrlDecoder().decode(parts[1])
-            val payloadString = String(payloadBytes, Charsets.UTF_8)
-            val parsed = json.decodeFromString<JwtPayload>(payloadString)
-
-            val permissions = LinkedHashSet<String>()
-            parsed.permissions?.let { permissions.addAll(it) }
-            parsed.app_metadata?.permissions?.let { permissions.addAll(it) }
-            permissions.toList()
-        } catch (e: Exception) {
-            emptyList()
-        }
+        val parsed = decodePayload(token) ?: return emptyList()
+        val permissions = LinkedHashSet<String>()
+        parsed.permissions?.let { permissions.addAll(it) }
+        parsed.app_metadata?.permissions?.let { permissions.addAll(it) }
+        return permissions.toList()
     }
 
     fun resolveDestination(token: String?): RoleDestination {

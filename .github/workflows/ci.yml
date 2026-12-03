@@ -1,0 +1,58 @@
+name: Android CI
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test, lint and build both Android roles
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36
+      - name: Install Android platform
+        run: sdkmanager 'platforms;android-36'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Unit tests for Customer and Technician
+        run: bash ./gradlew :app:testCustomerDebugUnitTest :app:testTechnicianDebugUnitTest --no-daemon --max-workers=2 --no-parallel
+      - name: Android lint
+        run: bash ./gradlew :app:lintCustomerDebug :app:lintTechnicianDebug --no-daemon --max-workers=2 --no-parallel
+      - name: Build debug APKs
+        run: bash ./gradlew :app:assembleCustomerDebug :app:assembleTechnicianDebug --no-daemon --max-workers=2 --no-parallel
+      - name: Upload both debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apks-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/customer/debug/*.apk
+            app/build/outputs/apk/technician/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: warn
+          retention-days: 7

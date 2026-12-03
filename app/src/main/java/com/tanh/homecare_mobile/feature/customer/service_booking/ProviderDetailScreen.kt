@@ -193,7 +193,10 @@ fun ProviderDetailScreen(
                                 ) {
                                     Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Đặt thợ", fontSize = 12.sp)
+                                    Text(
+                                        text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                         }

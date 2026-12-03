@@ -54,7 +54,9 @@ import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.feature.customer.review.ServiceReviewEligibilityDto
 import com.tanh.homecare_mobile.ui.theme.HcStarGold
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,7 +108,7 @@ fun ReviewSubmitScreen(
     }
 
     val editWindowExpired = existingReview?.editableUntil?.let { raw ->
-        runCatching { Instant.now().isAfter(Instant.parse(raw)) }.getOrDefault(false)
+        parseIsoUtcMillis(raw)?.let { System.currentTimeMillis() > it } ?: false
     } ?: false
     val editLimitReached = (existingReview?.editCount ?: 0) >= 1
     val canEditExisting = existingReview != null && !editLimitReached && !editWindowExpired
@@ -400,4 +402,24 @@ fun ReviewSubmitScreen(
             }
         }
     }
+}
+
+private fun parseIsoUtcMillis(raw: String): Long? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'"
+    )
+    for (pattern in patterns) {
+        val parsed = runCatching {
+            SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(trimmed)?.time
+        }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    return null
 }
