@@ -46,9 +46,7 @@ internal fun updateDynamicServiceCategories(categories: List<ServiceCategoryDto>
             }
         }
     }
-    if (updated.isNotEmpty()) {
-        dynamicCategoryLabels = updated
-    }
+    dynamicCategoryLabels = updated
 }
 
 internal fun clearDynamicServiceCategories() {

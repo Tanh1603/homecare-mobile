@@ -32,6 +32,11 @@ class Slice01FormattingAndRoutingTest {
         )
         assertEquals("Bảo trì điện mặt trời", formatBookingServiceName("SOLAR_PANEL_CARE"))
         assertEquals("Bảo trì điện mặt trời", formatSpecialtyLabel("SOLAR_PANEL_CARE"))
+
+        updateDynamicServiceCategories(emptyList())
+        assertEquals("Dịch vụ kỹ thuật tại nhà", formatBookingServiceName("SOLAR_PANEL_CARE"))
+        assertEquals("SOLAR_PANEL_CARE", formatSpecialtyLabel("SOLAR_PANEL_CARE"))
+        assertEquals("Sửa chữa ống nước", formatBookingServiceName("PLUMBING"))
     }
 
     @Test
