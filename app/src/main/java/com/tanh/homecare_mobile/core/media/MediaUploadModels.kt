@@ -5,6 +5,7 @@ import java.io.InputStream
 
 enum class MediaPurpose(val wireName: String) {
     PRIVATE_DOCUMENT("PRIVATE_DOCUMENT"),
+    PRIVATE_EVIDENCE("PRIVATE_EVIDENCE"),
     PRIVATE_IMAGE("PRIVATE_IMAGE"),
     PUBLIC_IMAGE("PUBLIC_IMAGE"),
     PUBLIC_AVATAR("PUBLIC_AVATAR")
