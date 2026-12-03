@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
 import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.tracking.HcTrackingTimelineCard
+import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
 
 import android.content.Intent
 import android.net.Uri
@@ -403,6 +405,20 @@ fun BookingDetailScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Tiến trình tracking liên mạch
+                item {
+                    val trackingSummary = resolveServiceTrackingSummary(
+                        priceType = if (booking.purpose == "DIAGNOSTIC" || uiState.revisedQuotations.isNotEmpty()) "QUOTE_REQUIRED" else "FIXED",
+                        requiresOnsiteSurvey = booking.purpose == "DIAGNOSTIC",
+                        requestStatus = null,
+                        diagnosticStatus = if (booking.purpose == "DIAGNOSTIC") booking.status else null,
+                        bookingStatus = booking.status,
+                        hasDiagnosticBooking = booking.purpose == "DIAGNOSTIC",
+                        pendingRescheduleBy = booking.pendingRescheduleBy
+                    )
+                    HcTrackingTimelineCard(summary = trackingSummary)
+                }
+
                 // Trạng thái đơn đặt
                 item {
                     Card(
@@ -439,7 +455,7 @@ fun BookingDetailScreen(
                             Text(text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(booking.serviceName, booking.purpose), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(text = booking.displayAddress, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -488,14 +504,18 @@ fun BookingDetailScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = booking.assignedTechnicianName ?: "Hệ thống AI đang gán thợ...",
+                                    text = booking.assignedTechnicianName ?: "Đang chờ đơn vị điều phối kỹ thuật viên",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp
                                 )
                                 Text(
-                                    text = if (booking.assignedTechnicianName != null) "Đã xác thực chứng chỉ hành nghề" else "Bán kính quét: 10km",
+                                    text = if (booking.assignedTechnicianName != null) {
+                                        "Kỹ thuật viên đã được phân công"
+                                    } else {
+                                        "Đơn vị tiếp nhận sẽ phân công kỹ thuật viên phù hợp"
+                                    },
                                     fontSize = 12.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -509,7 +529,7 @@ fun BookingDetailScreen(
 
                 if (booking.workUpdates.isEmpty()) {
                     item {
-                        Text("Chưa có cập nhật mới từ thợ kỹ thuật.", fontSize = 13.sp, color = Color.Gray)
+                        Text("Chưa có cập nhật mới từ thợ kỹ thuật.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     items(booking.workUpdates, key = { it.id }) { wu ->
@@ -525,7 +545,7 @@ fun BookingDetailScreen(
                                     Column {
                                         Text(text = wu.displayKindVi, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         if (!wu.note.isNullOrBlank()) {
-                                            Text(text = wu.note, fontSize = 12.sp, color = Color.DarkGray)
+                                            Text(text = wu.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -831,7 +851,7 @@ fun BookingDetailScreen(
                         Button(
                             onClick = { showWarrantyClaimSheet = true },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -842,7 +862,7 @@ fun BookingDetailScreen(
                             onClick = { showDisputeSheet = true },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Text("Mở tranh chấp sau nghiệm thu (trong 30 ngày)", fontWeight = FontWeight.SemiBold)
                         }
@@ -906,7 +926,7 @@ fun BookingDetailScreen(
                                         Text(
                                             text = existingReview!!.comment,
                                             fontSize = 12.sp,
-                                            color = Color.DarkGray
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -940,7 +960,7 @@ private fun EvidenceThumbnail(
         val baseUrl = runCatching {
             com.tanh.homecare_mobile.core.network.HomeCareApiClient.getRetrofit().baseUrl().toString()
         }.getOrDefault(com.tanh.homecare_mobile.BuildConfig.API_BASE_URL)
-        com.tanh.homecare_mobile.core.format.resolveMediaUrl(signedUrl, baseUrl)
+        com.tanh.homecare_mobile.core.media.resolveMediaUrl(signedUrl, baseUrl)
     }
     var isImageLoading by remember(resolvedUrl) { mutableStateOf(true) }
     var loadFailed by remember(resolvedUrl) { mutableStateOf(false) }

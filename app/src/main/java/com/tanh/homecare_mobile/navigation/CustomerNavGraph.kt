@@ -509,11 +509,7 @@ internal fun NavGraphBuilder.customerNavGraph(
             repository = notificationSession.value,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onNotificationClick = { item ->
-                val target = com.tanh.homecare_mobile.core.format.resolveCustomerNotificationRoute(
-                    deeplink = item.deeplink,
-                    type = item.type,
-                    body = item.body
-                )
+                val target = com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute(item.deeplink)
                 if (target.startsWith("${AppRoutes.CUSTOMER_HOME}?tab=")) {
                     val tabName = target.substringAfter("tab=")
                     runCatching {

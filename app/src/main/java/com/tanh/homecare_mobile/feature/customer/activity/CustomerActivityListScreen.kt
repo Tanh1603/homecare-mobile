@@ -31,9 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.tracking.HcTrackingProgressBar
+import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,7 +81,8 @@ fun CustomerActivityListScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var categoryFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Tất cả, 1=Dịch vụ, 2=Đơn hàng
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshIfStale()
         onPauseOrDispose {}
@@ -94,6 +95,24 @@ fun CustomerActivityListScreen(
     val standaloneBookings = remember(uiState.bookings, linkedBookingIds) {
         uiState.bookings.filter { it.id !in linkedBookingIds }
     }
+    val historicalRequests = remember(uiState.serviceRequests, bookingsById) {
+        uiState.serviceRequests.filter { request ->
+            isHistoricalJourney(request.status, request.repairBookingId?.let(bookingsById::get)?.status)
+        }
+    }
+    val historicalBookings = remember(standaloneBookings) {
+        standaloneBookings.filter { it.status in historicalBookingStatuses }
+    }
+    val historicalOrderStatuses = remember { setOf("COMPLETED", "DELIVERED", "CANCELLED", "REFUNDED") }
+    val visibleRequests = if (showHistory) historicalRequests else uiState.serviceRequests - historicalRequests.toSet()
+    val visibleBookings = if (showHistory) historicalBookings else standaloneBookings - historicalBookings.toSet()
+    val visibleOrders = if (showHistory) {
+        uiState.orders.filter { it.status in historicalOrderStatuses }
+    } else {
+        uiState.orders.filter { it.status !in historicalOrderStatuses }
+    }
+    val showServices = categoryFilter == 0 || categoryFilter == 1
+    val showOrders = categoryFilter == 0 || categoryFilter == 2
 
     Scaffold(
         topBar = {
@@ -109,16 +128,39 @@ fun CustomerActivityListScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            PrimaryTabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text(stringResource(R.string.activity_bookings), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+            ) {
+                FilterChip(
+                    selected = !showHistory,
+                    onClick = { showHistory = false },
+                    label = { Text("Đang xử lý") }
                 )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text(stringResource(R.string.activity_orders), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                FilterChip(
+                    selected = showHistory,
+                    onClick = { showHistory = true },
+                    label = { Text("Lịch sử") }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = HcSpacing.base),
+                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+            ) {
+                FilterChip(
+                    selected = categoryFilter == 0,
+                    onClick = { categoryFilter = 0 },
+                    label = { Text("Tất cả") }
+                )
+                FilterChip(
+                    selected = categoryFilter == 1,
+                    onClick = { categoryFilter = 1 },
+                    label = { Text(stringResource(R.string.activity_bookings)) }
+                )
+                FilterChip(
+                    selected = categoryFilter == 2,
+                    onClick = { categoryFilter = 2 },
+                    label = { Text(stringResource(R.string.activity_orders)) }
                 )
             }
 
@@ -133,10 +175,7 @@ fun CustomerActivityListScreen(
                     )
                 }
             } else {
-                val hasLoadedData = when (selectedTab) {
-                    0 -> uiState.bookings.isNotEmpty() || uiState.serviceRequests.isNotEmpty()
-                    else -> uiState.orders.isNotEmpty()
-                }
+                val hasLoadedData = uiState.bookings.isNotEmpty() || uiState.serviceRequests.isNotEmpty() || uiState.orders.isNotEmpty()
                 PullToRefreshBox(
                     isRefreshing = uiState.isLoading && hasLoadedData,
                     onRefresh = { viewModel.loadAll() },
@@ -145,262 +184,202 @@ fun CustomerActivityListScreen(
                     if (uiState.isLoading && !hasLoadedData) {
                         HcListSkeleton(itemCount = 4, itemHeight = 110.dp)
                     } else {
-                        when (selectedTab) {
-                            0 -> BookingsTabContent(
-                                bookings = standaloneBookings,
-                                requests = uiState.serviceRequests,
-                                bookingsById = bookingsById,
-                                onNavigateToBookingDetail = onNavigateToBookingDetail,
-                                onOpenQuotation = onNavigateToQuotationReview,
-                                onCancelRequest = { viewModel.cancelServiceRequest(it) }
-                            )
-                            else -> OrdersTabContent(
-                                orders = uiState.orders,
-                                onNavigateToOrderReturn = onNavigateToOrderReturn,
-                                onNavigateToPayOrder = onNavigateToPayOrder,
-                                onCancelOrder = { viewModel.cancelOrder(it) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BookingsTabContent(
-    bookings: List<BookingDto>,
-    requests: List<ServiceRequestDto>,
-    bookingsById: Map<String, BookingDto>,
-    onOpenQuotation: (String) -> Unit,
-    onCancelRequest: (String) -> Unit,
-    onNavigateToBookingDetail: (bookingId: String) -> Unit
-) {
-    var showHistory by rememberSaveable { mutableStateOf(false) }
-    val historicalRequests = requests.filter { request ->
-        isHistoricalJourney(request.status, request.repairBookingId?.let(bookingsById::get)?.status)
-    }
-    val historicalBookings = bookings.filter { it.status in historicalBookingStatuses }
-    val visibleRequests = if (showHistory) historicalRequests else requests - historicalRequests.toSet()
-    val visibleBookings = if (showHistory) historicalBookings else bookings - historicalBookings.toSet()
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
-        verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
-    ) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
-                FilterChip(
-                    selected = !showHistory,
-                    onClick = { showHistory = false },
-                    label = { Text("Đang xử lý · ${requests.size + bookings.size - historicalRequests.size - historicalBookings.size}") }
-                )
-                FilterChip(
-                    selected = showHistory,
-                    onClick = { showHistory = true },
-                    label = { Text("Lịch sử · ${historicalRequests.size + historicalBookings.size}") }
-                )
-            }
-        }
-        if (visibleBookings.isEmpty() && visibleRequests.isEmpty()) {
-            item {
-                HcEmptyState(
-                    icon = Icons.Default.Build,
-                    title = if (showHistory) "Chưa có lịch sử dịch vụ" else "Không có dịch vụ đang xử lý",
-                    description = ""
-                )
-            }
-        }
-            items(visibleRequests, key = { "request-${it.id}" }) { request ->
-                ServiceRequestCard(
-                    request = request,
-                    bookings = listOfNotNull(request.diagnosticBookingId, request.repairBookingId)
-                        .distinct().mapNotNull(bookingsById::get),
-                    onOpenBooking = onNavigateToBookingDetail,
-                    onOpenQuotation = { onOpenQuotation(request.id) },
-                    onCancelRequest = { onCancelRequest(request.id) }
-                )
-            }
-            items(visibleBookings, key = { "booking-${it.id}" }) { bk ->
-                Card(
-                    shape = RoundedCornerShape(HcRadius.md),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { onNavigateToBookingDetail(bk.id) }
-                ) {
-                    Column(modifier = Modifier.padding(HcSpacing.base)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = bk.serviceName ?: stringResource(R.string.activity_technical_service),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            HcStatusBadge(status = bk.status, domain = StatusDomain.BOOKING)
-                        }
-
-                        Spacer(Modifier.height(HcSpacing.sm))
-
-                        Text(
-                            text = bk.displayAddress,
-                            fontSize = 12.sp,
-                            color = HcLightTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Spacer(Modifier.height(HcSpacing.md))
-                        HorizontalDivider()
-                        Spacer(Modifier.height(HcSpacing.md))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (bk.isWarrantyClaim) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Security, contentDescription = null, tint = HcStatusSuccess, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Bảo hành chính hãng 0 ₫", color = HcStatusSuccess, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                }
-                            } else {
-                                Text("Chi phí: ${bk.formattedPrice}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-                            }
-
-                            Text("Chi tiết →", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-    }
-}
-
-@Composable
-private fun OrdersTabContent(
-    orders: List<OrderResponse>,
-    onNavigateToOrderReturn: (orderId: String, lineId: String) -> Unit,
-    onNavigateToPayOrder: (orderId: String) -> Unit,
-    onCancelOrder: (orderId: String) -> Unit
-) {
-    var orderIdToCancel by remember { mutableStateOf<String?>(null) }
-    if (orderIdToCancel != null) {
-        AlertDialog(
-            onDismissRequest = { orderIdToCancel = null },
-            title = { Text("Xác nhận hủy đơn hàng") },
-            text = { Text("Đơn hàng chưa thanh toán sẽ bị hủy và giải phóng tồn kho. Bạn có chắc chắn không?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val id = orderIdToCancel!!
-                    orderIdToCancel = null
-                    onCancelOrder(id)
-                }) {
-                    Text("Hủy đơn hàng", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { orderIdToCancel = null }) {
-                    Text("Đóng")
-                }
-            }
-        )
-    }
-    if (orders.isEmpty()) {
-        HcEmptyState(
-            icon = Icons.Default.ShoppingBag,
-            title = "Chưa có đơn mua hàng nào",
-            description = "Lịch sử các đơn mua linh kiện, phụ tùng và máy móc trên HomeCare sẽ được lưu trữ và theo dõi tại đây."
-        )
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
-        ) {
-            items(orders, key = { it.id }) { ord ->
-                Card(
-                    shape = RoundedCornerShape(HcRadius.md),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(HcSpacing.base)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stringResource(R.string.activity_orders), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            HcStatusBadge(status = ord.status, domain = StatusDomain.ORDER)
-                        }
-
-                        Spacer(Modifier.height(HcSpacing.sm))
-
-                        ord.lines.forEach { line ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${line.quantity}x ${line.productName}",
-                                    fontSize = 13.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(Modifier.width(HcSpacing.sm))
-                                Text(text = line.formattedLineTotal, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-
-                                if (ord.status == "DELIVERED" && ord.isPaid) {
-                                    Spacer(Modifier.width(HcSpacing.sm))
-                                    OutlinedButton(
-                                        onClick = { onNavigateToOrderReturn(ord.id, line.id) },
-                                        shape = RoundedCornerShape(HcRadius.sm)
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Hoàn tiền", fontSize = 11.sp)
+                        var orderIdToCancel by remember { mutableStateOf<String?>(null) }
+                        if (orderIdToCancel != null) {
+                            AlertDialog(
+                                onDismissRequest = { orderIdToCancel = null },
+                                title = { Text("Xác nhận hủy đơn hàng") },
+                                text = { Text("Đơn hàng chưa thanh toán sẽ bị hủy và giải phóng tồn kho. Bạn có chắc chắn không?") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        val id = orderIdToCancel!!
+                                        orderIdToCancel = null
+                                        viewModel.cancelOrder(id)
+                                    }) {
+                                        Text("Hủy đơn hàng", color = MaterialTheme.colorScheme.error)
                                     }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { orderIdToCancel = null }) { Text("Đóng") }
+                                }
+                            )
+                        }
+                        val noItems = (!showServices || (visibleRequests.isEmpty() && visibleBookings.isEmpty())) &&
+                            (!showOrders || visibleOrders.isEmpty())
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
+                            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+                        ) {
+                            if (noItems) {
+                                item {
+                                    HcEmptyState(
+                                        icon = Icons.Default.Build,
+                                        title = if (showHistory) "Chưa có lịch sử hoạt động" else "Không có hoạt động đang xử lý",
+                                        description = ""
+                                    )
                                 }
                             }
-                        }
-
-                        Spacer(Modifier.height(HcSpacing.md))
-                        HorizontalDivider()
-                        Spacer(Modifier.height(HcSpacing.md))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Tổng tiền: ${ord.formattedTotalAmount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-
-                            if (ord.isPendingPayment) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
-                                    if (ord.isCancellableUnpaid) {
-                                        OutlinedButton(
-                                            onClick = { orderIdToCancel = ord.id },
-                                            shape = RoundedCornerShape(HcRadius.sm)
-                                        ) {
-                                            Text("Hủy đơn", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                            if (showServices) {
+                                items(visibleRequests, key = { "request-${it.id}" }) { request ->
+                                    ServiceRequestCard(
+                                        request = request,
+                                        bookings = listOfNotNull(request.diagnosticBookingId, request.repairBookingId)
+                                            .distinct().mapNotNull(bookingsById::get),
+                                        onOpenBooking = onNavigateToBookingDetail,
+                                        onOpenQuotation = { onNavigateToQuotationReview(request.id) },
+                                        onCancelRequest = { viewModel.cancelServiceRequest(request.id) }
+                                    )
+                                }
+                                items(visibleBookings, key = { "booking-${it.id}" }) { bk ->
+                                    val summary = resolveServiceTrackingSummary(
+                                        priceType = "FIXED",
+                                        requiresOnsiteSurvey = false,
+                                        requestStatus = null,
+                                        diagnosticStatus = null,
+                                        bookingStatus = bk.status,
+                                        hasDiagnosticBooking = false,
+                                        pendingRescheduleBy = bk.pendingRescheduleBy
+                                    )
+                                    Card(
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable { onNavigateToBookingDetail(bk.id) }
+                                    ) {
+                                        Column(modifier = Modifier.padding(HcSpacing.base), verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(bk.serviceName, bk.purpose),
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                HcStatusBadge(status = bk.status, domain = StatusDomain.BOOKING)
+                                            }
+                                            HcTrackingProgressBar(summary = summary)
+                                            Text(
+                                                text = bk.displayAddress,
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    if (bk.isWarrantyClaim) "Bảo hành 0 ₫" else "Chi phí: ${bk.formattedPrice}",
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontSize = 13.sp
+                                                )
+                                                Text("Theo dõi →", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                            }
                                         }
                                     }
-                                    Button(
-                                        onClick = { onNavigateToPayOrder(ord.id) },
-                                        shape = RoundedCornerShape(HcRadius.sm)
-                                    ) {
-                                        Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Thanh toán VNPAY", fontSize = 12.sp)
-                                    }
                                 }
                             }
+                            if (showOrders && visibleOrders.isNotEmpty()) {
+                                items(visibleOrders, key = { "order-${it.id}" }) { ord ->
+                                    OrderSummaryCard(
+                                        order = ord,
+                                        onPay = { onNavigateToPayOrder(ord.id) },
+                                        onCancel = { orderIdToCancel = ord.id },
+                                        onReturnLine = { lineId -> onNavigateToOrderReturn(ord.id, lineId) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderSummaryCard(
+    order: OrderResponse,
+    onPay: () -> Unit,
+    onCancel: () -> Unit,
+    onReturnLine: (lineId: String) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(HcRadius.md),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(HcSpacing.base)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.activity_orders), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                HcStatusBadge(status = order.status, domain = StatusDomain.ORDER)
+            }
+
+            Spacer(Modifier.height(HcSpacing.sm))
+
+            order.lines.forEach { line ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${line.quantity}x ${line.productName}",
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(HcSpacing.sm))
+                    Text(text = line.formattedLineTotal, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+
+                    if (order.status == "DELIVERED" && order.isPaid) {
+                        Spacer(Modifier.width(HcSpacing.sm))
+                        OutlinedButton(
+                            onClick = { onReturnLine(line.id) },
+                            shape = RoundedCornerShape(HcRadius.sm)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Hoàn tiền", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(HcSpacing.md))
+            HorizontalDivider()
+            Spacer(Modifier.height(HcSpacing.md))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Tổng tiền: ${order.formattedTotalAmount}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+
+                if (order.isPendingPayment) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
+                        if (order.isCancellableUnpaid) {
+                            OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(HcRadius.sm)) {
+                                Text("Hủy đơn", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        Button(onClick = onPay, shape = RoundedCornerShape(HcRadius.sm)) {
+                            Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Thanh toán VNPAY", fontSize = 12.sp)
                         }
                     }
                 }
@@ -427,17 +406,32 @@ private fun ServiceRequestCard(
     } else {
         stringResource(R.string.activity_technical_service)
     }
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(HcRadius.md)) {
+    val summary = resolveServiceTrackingSummary(
+        priceType = request.priceType,
+        requiresOnsiteSurvey = request.requiresOnsiteSurvey,
+        requestStatus = request.status,
+        diagnosticStatus = diagnostic?.status,
+        bookingStatus = repair?.status,
+        hasDiagnosticBooking = diagnostic != null || request.diagnosticBookingId != null,
+        pendingRescheduleBy = repair?.pendingRescheduleBy ?: diagnostic?.pendingRescheduleBy
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(HcRadius.md),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
         Column(
             modifier = Modifier.padding(HcSpacing.base),
             verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
         ) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
                 text = "Yêu cầu #${request.id.take(8).uppercase()}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            HcTrackingProgressBar(summary = summary)
             if (request.status == "BOOKED" && repair != null) {
                 HcStatusBadge(status = repair.status, domain = StatusDomain.BOOKING)
             } else Text(

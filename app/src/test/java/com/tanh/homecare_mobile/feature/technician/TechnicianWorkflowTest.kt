@@ -144,6 +144,8 @@ class TechnicianWorkflowTest {
         val arrived = assigned.copy(
             workUpdates = listOf(WorkUpdateDto(id = "w1", bookingId = "b2", kind = "ARRIVED"))
         )
+        val waitingForParts = BookingDto(id = "b5", serviceId = "s", address = "a", status = "WAITING_FOR_PARTS",
+            workUpdates = listOf(WorkUpdateDto(id = "w2", bookingId = "b5", kind = "ARRIVED")))
         val inProgress = BookingDto(id = "b4", serviceId = "s", address = "a", status = "IN_PROGRESS")
 
         assertTrue(TechnicianWorkflowValidator.canCustomerCancel(requested))
@@ -154,6 +156,7 @@ class TechnicianWorkflowTest {
 
         assertTrue(TechnicianWorkflowValidator.canCustomerReschedule(requested))
         assertTrue(TechnicianWorkflowValidator.canCustomerReschedule(assigned))
+        assertTrue(TechnicianWorkflowValidator.canCustomerReschedule(waitingForParts))
         assertFalse(TechnicianWorkflowValidator.canCustomerReschedule(pendingLegacy))
         assertFalse(TechnicianWorkflowValidator.canCustomerReschedule(arrived))
         assertFalse(TechnicianWorkflowValidator.canCustomerReschedule(inProgress))

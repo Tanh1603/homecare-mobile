@@ -223,7 +223,7 @@ object TechnicianWorkflowValidator {
     fun canCustomerReschedule(booking: BookingDto): Boolean {
         val hasArrived = booking.workUpdates.any { it.kind.equals("ARRIVED", ignoreCase = true) }
         return booking.status in setOf("REQUESTED", "ASSIGNED", "WAITING_FOR_PARTS") &&
-            !hasArrived &&
+            (booking.status != "ASSIGNED" || !hasArrived) &&
             booking.rescheduleCount < 2
     }
 

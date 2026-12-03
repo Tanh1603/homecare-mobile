@@ -2,8 +2,8 @@ package com.tanh.homecare_mobile
 
 import com.tanh.homecare_mobile.core.format.formatBookingServiceName
 import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
-import com.tanh.homecare_mobile.core.format.resolveCustomerNotificationRoute
-import com.tanh.homecare_mobile.core.format.resolveMediaUrl
+import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
+import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.navigation.AppRoutes
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -33,44 +33,28 @@ class Slice01FormattingAndRoutingTest {
     @Test
     fun resolveCustomerNotificationRouteHandlesAllSupportedDeeplinksAndFallbacks() {
         assertEquals(
-            AppRoutes.customerBookingDetail("bk-123"),
-            resolveCustomerNotificationRoute(
-                deeplink = "homecare://requests/bk-123",
-                type = "BOOKING",
-                body = ""
-            )
+            "${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/sr-123",
+            resolveCustomerNotificationRoute("homecare://requests/sr-123")
         )
         assertEquals(
             AppRoutes.customerBookingDetail("bk-456"),
-            resolveCustomerNotificationRoute(
-                deeplink = "/bookings/bk-456",
-                type = "BOOKING",
-                body = ""
-            )
+            resolveCustomerNotificationRoute("/bookings/bk-456")
+        )
+        assertEquals(
+            AppRoutes.customerHome(tab = "ACTIVITY"),
+            resolveCustomerNotificationRoute("homecare://bookings/bk-456/extra")
         )
         assertEquals(
             AppRoutes.customerHome(tab = "DEVICES"),
-            resolveCustomerNotificationRoute(
-                deeplink = "homecare://devices/dev-789",
-                type = "WARRANTY",
-                body = ""
-            )
+            resolveCustomerNotificationRoute("homecare://devices/dev-789")
         )
         assertEquals(
             AppRoutes.customerHome(tab = "ACTIVITY"),
-            resolveCustomerNotificationRoute(
-                deeplink = null,
-                type = "ORDER_PAYMENT_SUCCEEDED",
-                body = "Đơn hàng ord-1 đã thanh toán"
-            )
+            resolveCustomerNotificationRoute(null)
         )
         assertEquals(
             AppRoutes.customerHome(tab = "ACTIVITY"),
-            resolveCustomerNotificationRoute(
-                deeplink = "homecare://unknown/something",
-                type = "SYSTEM",
-                body = "Thông báo hệ thống"
-            )
+            resolveCustomerNotificationRoute("homecare://unknown/something")
         )
     }
 

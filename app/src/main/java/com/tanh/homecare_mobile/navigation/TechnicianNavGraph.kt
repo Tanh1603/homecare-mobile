@@ -73,11 +73,16 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     },
                     onStartJobDirectly = { bookingId ->
                         val job = (techUiState.assignedJobs + techUiState.inProgressJobs).firstOrNull { it.id == bookingId }
-                        activeExecutionBookingId = bookingId
-                        activeExecutionKind = if (job?.purpose == "DIAGNOSTIC") {
-                            com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.nextSurveyAction(job) ?: "ARRIVED"
+                        val nextAction = job?.let {
+                            if (it.purpose == "DIAGNOSTIC") {
+                                com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.nextSurveyAction(it)
+                            } else "ARRIVED"
+                        }
+                        if (nextAction == null) {
+                            navController.navigate("${AppRoutes.TECHNICIAN_JOB_DETAIL}/$bookingId")
                         } else {
-                            "ARRIVED"
+                            activeExecutionBookingId = bookingId
+                            activeExecutionKind = nextAction
                         }
                     }
                 )
