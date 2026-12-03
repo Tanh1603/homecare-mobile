@@ -75,7 +75,10 @@ class TechnicianJobViewModel(
         viewModelScope.launch {
             repository.getTechnicianProfile("me").onSuccess { profile ->
                 val suffix = profile.providerName.trim().ifBlank {
-                    profile.specialties.filter { it.isNotBlank() }.joinToString(", ")
+                    profile.specialties
+                        .filter { it.isNotBlank() }
+                        .map { com.tanh.homecare_mobile.core.format.formatSpecialtyLabel(it) }
+                        .joinToString(", ")
                 }
                 val title = listOf(profile.fullName.trim(), suffix)
                     .filter { it.isNotBlank() }
@@ -393,7 +396,11 @@ class TechnicianJobViewModel(
                 }
                 return
             }
-            val validation = TechnicianWorkflowValidator.validateCompleteWork(currentStatus, note)
+            val validation = if (active != null) {
+                TechnicianWorkflowValidator.validateCompleteWork(active, note)
+            } else {
+                TechnicianWorkflowValidator.validateCompleteWork(currentStatus, note)
+            }
             if (!validation.isValid) {
                 _uiState.update { it.copy(errorMessage = validation.errorMessage) }
                 return

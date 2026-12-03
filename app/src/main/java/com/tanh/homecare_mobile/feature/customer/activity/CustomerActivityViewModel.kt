@@ -8,6 +8,7 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPaymentS
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingWarrantySnapshotsDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.SubmitWarrantyClaimRequest
@@ -27,6 +28,8 @@ data class ActivityUiState(
     val selectedBooking: BookingDto? = null,
     val warrantySnapshots: BookingWarrantySnapshotsDto? = null,
     val payment: BookingPaymentSummaryDto? = null,
+    val revisedQuotations: List<QuotationDto> = emptyList(),
+    val isSubmittingRevisedQuote: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -81,14 +84,25 @@ class CustomerActivityViewModel(
 
             res.fold(
                 onSuccess = { b ->
-                    _uiState.update { it.copy(selectedBooking = b, warrantySnapshots = null, payment = null) }
+                    _uiState.update {
+                        it.copy(
+                            selectedBooking = b,
+                            warrantySnapshots = null,
+                            payment = null,
+                            revisedQuotations = emptyList()
+                        )
+                    }
                     val snapshots = async { bookingRepository.getBookingWarrantySnapshots(bookingId).getOrNull() }
                     val payment = async { bookingRepository.getBookingPayments(bookingId).getOrNull() }
+                    val revised = async { bookingRepository.listRevisedQuotations(bookingId).getOrDefault(emptyList()) }
                     val fetchedSnapshots = snapshots.await()
                     val fetchedPayment = payment.await()
+                    val fetchedRevised = revised.await()
                     _uiState.update {
                         if (it.selectedBooking?.id == bookingId) it.copy(
-                            warrantySnapshots = fetchedSnapshots, payment = fetchedPayment
+                            warrantySnapshots = fetchedSnapshots,
+                            payment = fetchedPayment,
+                            revisedQuotations = fetchedRevised
                         ) else it
                     }
                 },
@@ -224,6 +238,38 @@ class CustomerActivityViewModel(
                 },
                 onFailure = { err ->
                     _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun acceptRevisedQuotation(bookingId: String, quoteId: String, version: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingRevisedQuote = true, errorMessage = null) }
+            bookingRepository.acceptRevisedQuotation(bookingId, quoteId, version).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isSubmittingRevisedQuote = false) }
+                    loadBookingDetail(bookingId)
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isSubmittingRevisedQuote = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun rejectRevisedQuotation(bookingId: String, quoteId: String, reason: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingRevisedQuote = true, errorMessage = null) }
+            bookingRepository.rejectRevisedQuotation(bookingId, quoteId, reason).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isSubmittingRevisedQuote = false) }
+                    loadBookingDetail(bookingId)
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isSubmittingRevisedQuote = false, errorMessage = err.message) }
                 }
             )
         }

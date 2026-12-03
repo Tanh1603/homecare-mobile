@@ -14,7 +14,7 @@ if (file("google-services.json").exists()) {
 android {
     namespace = "com.tanh.homecare_mobile"
     compileSdk {
-        version = release(37)
+        version = release(36)
     }
 
     val envFile = rootProject.file(".env")
@@ -34,7 +34,7 @@ android {
     defaultConfig {
         applicationId = "com.tanh.homecare_mobile"
         minSdk = 24
-        targetSdk = 37
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
     implementation(libs.androidx.navigation.compose)

@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,6 +63,7 @@ import com.tanh.homecare_mobile.ui.theme.HcRailStatusAmber
 import com.tanh.homecare_mobile.ui.theme.HcRailTextMuted
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import com.tanh.homecare_mobile.ui.theme.HcTypography
 
 @Composable
@@ -215,17 +217,23 @@ internal fun jobPurposeLabel(purpose: String?): String = stringResource(jobPurpo
 internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
     val completedSteps = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
     val nextAction = TechnicianWorkflowValidator.resolveNextActionKind(job)
+    val surveyAction = TechnicianWorkflowValidator.nextSurveyAction(job)
+    val isWaitingSurveyQuote = TechnicianWorkflowValidator.isWaitingForOrganizationQuote(job)
     val nextLabel = if (job.purpose == "DIAGNOSTIC") {
-        when (TechnicianWorkflowValidator.nextSurveyAction(job)) {
+        when (surveyAction) {
             "ARRIVED" -> stringResource(R.string.tech_survey_step_arrived)
             "DIAGNOSED" -> stringResource(R.string.tech_survey_step_diagnosed)
-            else -> stringResource(
-                if (TechnicianWorkflowValidator.hasSurveyResult(job)) {
-                    R.string.tech_survey_step_recorded
-                } else {
-                    R.string.tech_survey_step_default
-                }
-            )
+            else -> if (isWaitingSurveyQuote) {
+                "Chờ tổ chức gửi báo giá · Chạm thẻ để xem chi tiết"
+            } else {
+                stringResource(
+                    if (TechnicianWorkflowValidator.hasSurveyResult(job)) {
+                        R.string.tech_survey_step_recorded
+                    } else {
+                        R.string.tech_survey_step_default
+                    }
+                )
+            }
         }
     } else {
         stringResource(
@@ -284,7 +292,7 @@ internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
             Spacer(modifier = Modifier.height(HcSpacing.sm))
 
             Text(
-                text = job.serviceName ?: stringResource(R.string.tech_default_service_active),
+                text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -320,11 +328,27 @@ internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
 
             Spacer(modifier = Modifier.height(HcSpacing.md))
 
-            HcPrimaryButton(
-                text = nextLabel,
-                onClick = onClick,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (job.purpose == "DIAGNOSTIC" && surveyAction == null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(HcRadius.md),
+                    color = HcStatusWarningContainer
+                ) {
+                    Text(
+                        text = nextLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            } else {
+                HcPrimaryButton(
+                    text = nextLabel,
+                    onClick = onClick,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -397,7 +421,7 @@ internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -
             Spacer(modifier = Modifier.height(HcSpacing.sm))
 
             Text(
-                text = job.serviceName ?: stringResource(R.string.tech_default_service_assigned),
+                text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -413,7 +437,10 @@ internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -
                     )
                     Spacer(modifier = Modifier.width(HcSpacing.xs))
                     Text(
-                        text = stringResource(R.string.tech_appointment_customer_prefix, job.preferredStart),
+                        text = stringResource(
+                            R.string.tech_appointment_customer_prefix,
+                            com.tanh.homecare_mobile.core.format.formatLocalBookingTime(job.preferredStart) ?: job.preferredStart
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = HcBrandSecondary

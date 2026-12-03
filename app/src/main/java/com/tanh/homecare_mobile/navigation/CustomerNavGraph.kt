@@ -51,7 +51,7 @@ internal fun NavGraphBuilder.customerNavGraph(
     cartItemCount: Int,
     notificationSession: State<NotificationRepository?>
 ) {
-    roleDestination(navController, session, AppRoutes.CUSTOMER_HOME) {
+    roleDestination(navController, session, AppRoutes.CUSTOMER_HOME) { backStackEntry ->
         val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
         val navScope = rememberCoroutineScope()
@@ -63,6 +63,21 @@ internal fun NavGraphBuilder.customerNavGraph(
             onPauseOrDispose {}
         }
         var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
+        val pendingTab by backStackEntry.savedStateHandle
+            .getStateFlow<String?>("pendingTab", null)
+            .collectAsState()
+        LaunchedEffect(pendingTab) {
+            when (pendingTab?.uppercase()) {
+                "HOME" -> currentTab = CustomerTab.HOME
+                "DEVICES" -> currentTab = CustomerTab.DEVICES
+                "SERVICES" -> currentTab = CustomerTab.SERVICES
+                "ACTIVITY" -> currentTab = CustomerTab.ACTIVITY
+                "PROFILE" -> currentTab = CustomerTab.PROFILE
+            }
+            if (pendingTab != null) {
+                backStackEntry.savedStateHandle["pendingTab"] = null
+            }
+        }
 
         BackHandler(enabled = currentTab != CustomerTab.HOME) {
             currentTab = CustomerTab.HOME
@@ -492,7 +507,19 @@ internal fun NavGraphBuilder.customerNavGraph(
     roleDestination(navController, session, AppRoutes.CUSTOMER_NOTIFICATIONS) {
         NotificationInboxScreen(
             repository = notificationSession.value,
-            onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) }
+            onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
+            onNotificationClick = { item ->
+                val target = com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute(item.deeplink)
+                if (target.startsWith("${AppRoutes.CUSTOMER_HOME}?tab=")) {
+                    val tabName = target.substringAfter("tab=")
+                    runCatching {
+                        navController.getBackStackEntry(AppRoutes.CUSTOMER_HOME).savedStateHandle["pendingTab"] = tabName
+                    }
+                    navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
+                } else {
+                    navController.navigate(target)
+                }
+            }
         )
     }
 }

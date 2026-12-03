@@ -43,9 +43,9 @@ enum class CustomerTab(
     val unselectedIcon: ImageVector
 ) {
     HOME("Trang chủ", Icons.Filled.Storefront, Icons.Outlined.Storefront),
-    DEVICES("Thiết bị", Icons.Filled.Devices, Icons.Outlined.Devices),
     SERVICES("Dịch vụ", Icons.Filled.Handyman, Icons.Outlined.Handyman),
     ACTIVITY("Hoạt động", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
+    DEVICES("Thiết bị", Icons.Filled.Devices, Icons.Outlined.Devices),
     PROFILE("Tài khoản", Icons.Filled.Person, Icons.Outlined.Person)
 }
 

@@ -48,4 +48,9 @@
     <string name="quotation_cancel_request_error">Chưa thể hủy yêu cầu. Vui lòng thử lại.</string>
     <string name="quotation_survey_incomplete">Đơn vị cần ghi nhận kết quả khảo sát trước khi bạn có thể chấp nhận báo giá.</string>
     <string name="quotation_payment_unverified">Phí khảo sát trong báo giá này chưa được xác nhận. Vui lòng liên hệ đơn vị để nhận báo giá mới.</string>
+    <string name="booking_reschedule_action">Đề xuất đổi lịch hẹn</string>
+    <string name="booking_reschedule_waiting_partner">Đang chờ đối tác xác nhận đề xuất đổi lịch của bạn.</string>
+    <string name="booking_revised_quote_section">Báo giá phát sinh</string>
+    <string name="booking_revised_quote_reject_title">Từ chối báo giá phát sinh</string>
+    <string name="booking_revised_quote_reject_reason">Lý do từ chối *</string>
 </resources>

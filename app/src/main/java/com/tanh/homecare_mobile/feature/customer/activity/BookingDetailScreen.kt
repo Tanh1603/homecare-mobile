@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
 import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.tracking.HcTrackingTimelineCard
+import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
 
 import android.content.Intent
 import android.net.Uri
@@ -70,6 +72,9 @@ import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingTimeWindow
+import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.RepairAppointmentSheet
 import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotationPrice
 import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
@@ -110,6 +115,9 @@ fun BookingDetailScreen(
     var showWarrantyClaimSheet by remember { mutableStateOf(false) }
     var claimCategory by remember { mutableStateOf("WORKMANSHIP") }
     var claimDescription by remember { mutableStateOf("") }
+    var showRescheduleSheet by remember { mutableStateOf(false) }
+    var rejectingRevisedQuote by remember { mutableStateOf<QuotationDto?>(null) }
+    var revisedQuoteRejectReason by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -322,6 +330,48 @@ fun BookingDetailScreen(
         }
     }
 
+    if (showRescheduleSheet && booking != null) {
+        val initialWindow = if (!booking.preferredStart.isNullOrBlank() && !booking.preferredEnd.isNullOrBlank()) {
+            BookingTimeWindow(booking.preferredStart, booking.preferredEnd)
+        } else null
+        RepairAppointmentSheet(
+            minimumRepairTime = null,
+            initialWindow = initialWindow,
+            onDismiss = { showRescheduleSheet = false },
+            onSelect = { window ->
+                showRescheduleSheet = false
+                viewModel.requestReschedule(booking.id, window.start, window.end)
+            }
+        )
+    }
+
+    val targetRejectRevised = rejectingRevisedQuote
+    if (targetRejectRevised != null && booking != null) {
+        HcFormBottomSheet(
+            title = stringResource(R.string.booking_revised_quote_reject_title),
+            hasUnsavedChanges = revisedQuoteRejectReason.isNotBlank(),
+            confirmEnabled = revisedQuoteRejectReason.isNotBlank() && !uiState.isSubmittingRevisedQuote,
+            confirmLabel = stringResource(R.string.quotation_confirm_reject),
+            onDismiss = {
+                rejectingRevisedQuote = null
+                revisedQuoteRejectReason = ""
+            },
+            onConfirm = {
+                viewModel.rejectRevisedQuotation(booking.id, targetRejectRevised.id, revisedQuoteRejectReason.trim())
+                rejectingRevisedQuote = null
+                revisedQuoteRejectReason = ""
+            }
+        ) {
+            OutlinedTextField(
+                value = revisedQuoteRejectReason,
+                onValueChange = { revisedQuoteRejectReason = it },
+                label = { Text(stringResource(R.string.booking_revised_quote_reject_reason)) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
+            )
+        }
+    }
+
     LaunchedEffect(bookingId, booking?.status) {
         if (booking?.purpose != "DIAGNOSTIC" && (booking?.status == "ACCEPTED" || booking?.status == "COMPLETED")) {
             reviewRepo.getServiceReviewByBooking(bookingId).onSuccess { found ->
@@ -355,6 +405,20 @@ fun BookingDetailScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Tiến trình tracking liên mạch
+                item {
+                    val trackingSummary = resolveServiceTrackingSummary(
+                        priceType = if (booking.purpose == "DIAGNOSTIC" || uiState.revisedQuotations.isNotEmpty()) "QUOTE_REQUIRED" else "FIXED",
+                        requiresOnsiteSurvey = booking.purpose == "DIAGNOSTIC",
+                        requestStatus = null,
+                        diagnosticStatus = if (booking.purpose == "DIAGNOSTIC") booking.status else null,
+                        bookingStatus = booking.status,
+                        hasDiagnosticBooking = booking.purpose == "DIAGNOSTIC",
+                        pendingRescheduleBy = booking.pendingRescheduleBy
+                    )
+                    HcTrackingTimelineCard(summary = trackingSummary)
+                }
+
                 // Trạng thái đơn đặt
                 item {
                     Card(
@@ -388,10 +452,10 @@ fun BookingDetailScreen(
                             }
 
                             Spacer(Modifier.height(8.dp))
-                            Text(text = booking.serviceName ?: "Dịch vụ kỹ thuật", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(booking.serviceName, booking.purpose), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(text = booking.displayAddress, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -440,26 +504,19 @@ fun BookingDetailScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = booking.assignedTechnicianName ?: "Hệ thống AI đang gán thợ...",
+                                    text = booking.assignedTechnicianName ?: "Đang chờ đơn vị điều phối kỹ thuật viên",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp
                                 )
                                 Text(
-                                    text = if (booking.assignedTechnicianName != null) "Đã xác thực chứng chỉ hành nghề" else "Bán kính quét: 10km",
+                                    text = if (booking.assignedTechnicianName != null) {
+                                        "Kỹ thuật viên đã được phân công"
+                                    } else {
+                                        "Đơn vị tiếp nhận sẽ phân công kỹ thuật viên phù hợp"
+                                    },
                                     fontSize = 12.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                            if (booking.assignedTechnicianName != null) {
-                                IconButton(
-                                    onClick = {
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:19008821")))
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Default.Call, contentDescription = stringResource(R.string.booking_call_technician_desc), tint = HcStatusSuccess)
-                                }
                             }
                         }
                     }
@@ -472,7 +529,7 @@ fun BookingDetailScreen(
 
                 if (booking.workUpdates.isEmpty()) {
                     item {
-                        Text("Chưa có cập nhật mới từ thợ kỹ thuật.", fontSize = 13.sp, color = Color.Gray)
+                        Text("Chưa có cập nhật mới từ thợ kỹ thuật.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     items(booking.workUpdates, key = { it.id }) { wu ->
@@ -488,7 +545,7 @@ fun BookingDetailScreen(
                                     Column {
                                         Text(text = wu.displayKindVi, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         if (!wu.note.isNullOrBlank()) {
-                                            Text(text = wu.note, fontSize = 12.sp, color = Color.DarkGray)
+                                            Text(text = wu.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -536,43 +593,157 @@ fun BookingDetailScreen(
                     }
                 }
 
-                // Nút Hủy lịch đặt nếu đang chờ / mới phân công
-                if (booking.status in listOf("REQUESTED", "PENDING", "ASSIGNED")) {
+                if (uiState.revisedQuotations.isNotEmpty()) {
                     item {
-                        Spacer(Modifier.height(6.dp))
-                        if (!booking.pendingRescheduleStart.isNullOrBlank()) {
-                            Card(
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.booking_revised_quote_section),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                    }
+                    items(uiState.revisedQuotations, key = { "rq-${it.id}" }) { quote ->
+                        val statusLabelRes = when (quote.status) {
+                            "SENT" -> R.string.quotation_pending
+                            "ACCEPTED" -> R.string.quotation_accepted
+                            "REJECTED" -> R.string.quotation_rejected
+                            "EXPIRED" -> R.string.quotation_expired
+                            else -> R.string.quotation_unavailable
+                        }
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        text = stringResource(R.string.activity_reschedule, formatLocalBookingTime(booking.pendingRescheduleStart).orEmpty()),
+                                        text = "${stringResource(R.string.quotation_revised)} v${quote.version}",
                                         fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        text = stringResource(statusLabelRes),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                quote.revisionReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                                    Text(reason, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                quote.items.forEach { line ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.quotation_line_quantity, line.description, line.quantity),
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = formatQuotationPrice(line.lineTotal),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.quotation_total),
+                                        fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp
                                     )
-                                    if (booking.pendingRescheduleBy == "CUSTOMER") {
-                                        Text(
-                                            text = "Đang chờ đối tác xác nhận đề xuất đổi lịch của bạn.",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                                        )
-                                    } else {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            Button(
-                                                onClick = { viewModel.confirmReschedule(booking.id, true) },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text("Đồng ý") }
-                                            OutlinedButton(
-                                                onClick = { viewModel.confirmReschedule(booking.id, false, "Không phù hợp") },
-                                                modifier = Modifier.weight(1f)
-                                            ) { Text("Từ chối") }
-                                        }
+                                    Text(
+                                        text = formatQuotationPrice(quote.totalDueAfterCredit),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (quote.status == "SENT") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = { viewModel.acceptRevisedQuotation(booking.id, quote.id, quote.version) },
+                                            enabled = !uiState.isSubmittingRevisedQuote,
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("Đồng ý") }
+                                        OutlinedButton(
+                                            onClick = { rejectingRevisedQuote = quote },
+                                            enabled = !uiState.isSubmittingRevisedQuote,
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("Từ chối") }
                                     }
                                 }
                             }
                         }
+                    }
+                }
+
+                // Đổi lịch hẹn (REQUESTED, ASSIGNED, WAITING_FOR_PARTS)
+                if (booking.status in listOf("REQUESTED", "ASSIGNED", "WAITING_FOR_PARTS") &&
+                    booking.workUpdates.none { it.kind.equals("ARRIVED", ignoreCase = true) } &&
+                    !booking.pendingRescheduleStart.isNullOrBlank()
+                ) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(R.string.activity_reschedule, formatLocalBookingTime(booking.pendingRescheduleStart).orEmpty()),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                                if (booking.pendingRescheduleBy == "CUSTOMER") {
+                                    Text(
+                                        text = stringResource(R.string.booking_reschedule_waiting_partner),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = { viewModel.confirmReschedule(booking.id, true) },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("Đồng ý") }
+                                        OutlinedButton(
+                                            onClick = { viewModel.confirmReschedule(booking.id, false, "Không phù hợp") },
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text("Từ chối") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerReschedule(booking) &&
+                    booking.pendingRescheduleStart.isNullOrBlank()
+                ) {
+                    item {
+                        OutlinedButton(
+                            onClick = { showRescheduleSheet = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) {
+                            Text(stringResource(R.string.booking_reschedule_action), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                // Nút Hủy lịch đặt nếu đang chờ / mới phân công (chưa check-in arrived)
+                if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerCancel(booking)) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
                         if (booking.status == "ASSIGNED") {
                             OutlinedButton(
                                 onClick = { showNoShowSheet = true },
@@ -661,7 +832,7 @@ fun BookingDetailScreen(
                                     )
                                     activation?.endsAt?.let { ends ->
                                         Text(
-                                            text = "Hiệu lực đến: $ends",
+                                            text = "Hiệu lực đến: ${formatLocalBookingTime(ends) ?: ends}",
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -680,18 +851,18 @@ fun BookingDetailScreen(
                         Button(
                             onClick = { showWarrantyClaimSheet = true },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Yêu cầu bảo hành (0 đ)", fontWeight = FontWeight.SemiBold)
+                            Text("Yêu cầu hỗ trợ bảo hành", fontWeight = FontWeight.SemiBold)
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
                             onClick = { showDisputeSheet = true },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
                             Text("Mở tranh chấp sau nghiệm thu (trong 30 ngày)", fontWeight = FontWeight.SemiBold)
                         }
@@ -755,7 +926,7 @@ fun BookingDetailScreen(
                                         Text(
                                             text = existingReview!!.comment,
                                             fontSize = 12.sp,
-                                            color = Color.DarkGray
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -785,8 +956,14 @@ private fun EvidenceThumbnail(
     signedUrl: String,
     onRetry: () -> Unit
 ) {
-    var isImageLoading by remember(signedUrl) { mutableStateOf(true) }
-    var loadFailed by remember(signedUrl) { mutableStateOf(false) }
+    val resolvedUrl = remember(signedUrl) {
+        val baseUrl = runCatching {
+            com.tanh.homecare_mobile.core.network.HomeCareApiClient.getRetrofit().baseUrl().toString()
+        }.getOrDefault(com.tanh.homecare_mobile.BuildConfig.API_BASE_URL)
+        com.tanh.homecare_mobile.core.media.resolveMediaUrl(signedUrl, baseUrl)
+    }
+    var isImageLoading by remember(resolvedUrl) { mutableStateOf(true) }
+    var loadFailed by remember(resolvedUrl) { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .size(64.dp)
@@ -801,7 +978,7 @@ private fun EvidenceThumbnail(
     ) {
         if (!loadFailed) {
             coil3.compose.AsyncImage(
-                model = signedUrl,
+                model = resolvedUrl,
                 contentDescription = "Ảnh minh chứng công việc",
                 onLoading = { isImageLoading = true },
                 onSuccess = {

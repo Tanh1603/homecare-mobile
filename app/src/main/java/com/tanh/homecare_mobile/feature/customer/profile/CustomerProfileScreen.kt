@@ -233,7 +233,7 @@ fun Modifier.CustomerProfileScreen(
                 ProfileMenuItem(
                     icon = Icons.Default.LockReset,
                     title = "Đổi mật khẩu",
-                    subtitle = "Cập nhật mật khẩu tài khoản Supabase",
+                    subtitle = "Cập nhật mật khẩu tài khoản HomeCare",
                     onClick = onNavigateToForgotPassword
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
@@ -267,7 +267,7 @@ fun Modifier.CustomerProfileScreen(
                     Text(
                         "• Bảo hành chính hãng 0 ₫ cho các thiết bị đủ điều kiện.\n" +
                             "• Đổi/trả linh kiện trong thời hạn quy định theo từng sản phẩm.\n" +
-                            "• Thông tin cá nhân và thiết bị gia đình được bảo mật qua Supabase Auth."
+                            "• Thông tin cá nhân và thiết bị gia đình được bảo mật an toàn trên hệ thống HomeCare."
                     )
                 },
                 confirmButton = {

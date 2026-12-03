@@ -1,0 +1,78 @@
+package com.tanh.homecare_mobile
+
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
+import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
+import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.navigation.AppRoutes
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class Slice01FormattingAndRoutingTest {
+
+    @Test
+    fun formatBookingServiceNameMapsRawEnumCodesToVietnameseAndPreservesLocalizedNames() {
+        assertEquals("Vệ sinh & bảo dưỡng máy lạnh", formatBookingServiceName("AC_CLEANING_MAINTENANCE"))
+        assertEquals("Sửa chữa điện", formatBookingServiceName("ELECTRICAL_REPAIR"))
+        assertEquals("Sửa chữa ống nước", formatBookingServiceName("PLUMBING"))
+        assertEquals("Sửa chữa thiết bị gia dụng", formatBookingServiceName("APPLIANCE_REPAIR"))
+        assertEquals("Bảo dưỡng bình nóng lạnh", formatBookingServiceName("WATER_HEATER"))
+        assertEquals("Sửa chữa tủ lạnh", formatBookingServiceName("REFRIGERATOR"))
+        assertEquals("Sửa chữa máy giặt", formatBookingServiceName("WASHING_MACHINE"))
+        assertEquals("Khảo sát kỹ thuật tại nhà", formatBookingServiceName(null, purpose = "DIAGNOSTIC"))
+        assertEquals("Vệ sinh máy lạnh tiêu chuẩn", formatBookingServiceName("Vệ sinh máy lạnh tiêu chuẩn"))
+    }
+
+    @Test
+    fun formatSpecialtyLabelMapsTechnicianSpecialtyEnums() {
+        assertEquals("Vệ sinh & bảo dưỡng máy lạnh", formatSpecialtyLabel("AC_CLEANING_MAINTENANCE"))
+        assertEquals("Sửa chữa điện", formatSpecialtyLabel("ELECTRICAL"))
+        assertEquals("Điện lạnh dân dụng", formatSpecialtyLabel("Điện lạnh dân dụng"))
+    }
+
+    @Test
+    fun resolveCustomerNotificationRouteHandlesAllSupportedDeeplinksAndFallbacks() {
+        assertEquals(
+            "${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/sr-123",
+            resolveCustomerNotificationRoute("homecare://requests/sr-123")
+        )
+        assertEquals(
+            AppRoutes.customerBookingDetail("bk-456"),
+            resolveCustomerNotificationRoute("/bookings/bk-456")
+        )
+        assertEquals(
+            AppRoutes.customerHome(tab = "ACTIVITY"),
+            resolveCustomerNotificationRoute("homecare://bookings/bk-456/extra")
+        )
+        assertEquals(
+            AppRoutes.customerHome(tab = "DEVICES"),
+            resolveCustomerNotificationRoute("homecare://devices/dev-789")
+        )
+        assertEquals(
+            AppRoutes.customerHome(tab = "ACTIVITY"),
+            resolveCustomerNotificationRoute(null)
+        )
+        assertEquals(
+            AppRoutes.customerHome(tab = "ACTIVITY"),
+            resolveCustomerNotificationRoute("homecare://unknown/something")
+        )
+    }
+
+    @Test
+    fun resolveMediaUrlPrependsGatewayBaseOnlyForRelativePaths() {
+        assertEquals(
+            "https://gateway.example.com/api/v1/bookings/work-evidence/local/bookings/1/a.jpg",
+            resolveMediaUrl(
+                rawUrl = "/api/v1/bookings/work-evidence/local/bookings/1/a.jpg",
+                apiBaseUrl = "https://gateway.example.com/api/"
+            )
+        )
+        assertEquals(
+            "https://cdn.example.com/signed.jpg",
+            resolveMediaUrl(
+                rawUrl = "https://cdn.example.com/signed.jpg",
+                apiBaseUrl = "https://gateway.example.com/api/"
+            )
+        )
+    }
+}
