@@ -10,6 +10,8 @@ import retrofit2.Response
 interface BookingRepository {
     suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> = Result.success(emptyList())
     suspend fun listServices(category: String? = null): Result<List<ServiceOfferingDto>>
+    suspend fun listServicesForProvider(providerId: String): Result<List<ServiceOfferingDto>> =
+        listServices(null).map { list -> list.filter { it.providerId == providerId } }
     suspend fun getService(serviceId: String): Result<ServiceOfferingDto> =
         Result.failure(NotImplementedError())
     suspend fun listProviders(page: Int = 1, size: Int = 20): Result<List<ProviderDto>> =
@@ -141,6 +143,19 @@ class DefaultBookingRepository(
                 Result.success(res.body()!!.data!!.items)
             } else {
                 Result.failure(Exception("Failed to list services"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun listServicesForProvider(providerId: String): Result<List<ServiceOfferingDto>> {
+        return try {
+            val res = apiService.listServices(providerId = providerId)
+            if (res.isSuccessful && res.body()?.data != null) {
+                Result.success(res.body()!!.data!!.items)
+            } else {
+                Result.failure(Exception("Failed to list provider services"))
             }
         } catch (e: Exception) {
             Result.failure(e)

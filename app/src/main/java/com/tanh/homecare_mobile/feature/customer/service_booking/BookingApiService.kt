@@ -21,6 +21,8 @@ interface BookingApiService {
     @GET("services")
     suspend fun listServices(
         @Query("category") category: String? = null,
+        @Query("providerId") providerId: String? = null,
+        @Query("q") q: String? = null,
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 50
     ): Response<ApiEnvelope<PageResponse<ServiceOfferingDto>>>

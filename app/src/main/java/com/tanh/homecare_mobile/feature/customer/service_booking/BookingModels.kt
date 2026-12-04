@@ -48,6 +48,19 @@ data class ServiceOfferingDto(
 }
 
 @Serializable
+data class VerifiedCategoryBadgeDto(
+    val code: String,
+    val name: String
+)
+
+@Serializable
+data class CoverageAreaDto(
+    val locationCode: String,
+    val level: String,
+    val active: Boolean = true
+)
+
+@Serializable
 data class ProviderDto(
     val id: String,
     val name: String,
@@ -55,7 +68,17 @@ data class ProviderDto(
     val city: String? = "TP. Hồ Chí Minh",
     val phone: String? = null,
     val ratingAvg: Double = 5.0,
-    val status: String = "ACTIVE"
+    val reviewCount: Int = 0,
+    val status: String = "ACTIVE",
+    val logoUrl: String? = null,
+    val coverUrl: String? = null,
+    val shortIntro: String? = null,
+    val detailedDescription: String? = null,
+    val publicPhone: String? = null,
+    val publicEmail: String? = null,
+    val identityVerified: Boolean = false,
+    val verifiedCategories: List<VerifiedCategoryBadgeDto> = emptyList(),
+    val coverageAreas: List<CoverageAreaDto> = emptyList()
 )
 
 @Serializable
