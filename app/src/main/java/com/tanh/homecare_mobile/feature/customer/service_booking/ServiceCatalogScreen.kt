@@ -61,6 +61,7 @@ fun ServiceCatalogScreen(
     onBackClick: () -> Unit,
     onServiceSelected: (serviceId: String, providerId: String?) -> Unit,
     onProviderClick: (providerId: String) -> Unit,
+    onServiceDetailClick: ((serviceId: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val catalogState by viewModel.catalogState.collectAsState()
@@ -164,6 +165,13 @@ fun ServiceCatalogScreen(
                     ) {
                         items(catalogState.services, key = { it.id }) { srv ->
                             Card(
+                                onClick = {
+                                    if (onServiceDetailClick != null) {
+                                        onServiceDetailClick(srv.id)
+                                    } else {
+                                        onServiceSelected(srv.id, srv.providerId)
+                                    }
+                                },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),

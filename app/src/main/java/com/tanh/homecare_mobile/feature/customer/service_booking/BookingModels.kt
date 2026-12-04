@@ -22,6 +22,13 @@ data class ServiceCategoryDto(
 )
 
 @Serializable
+data class OfferingMediaItemDto(
+    val mediaId: String,
+    val url: String? = null,
+    val displayOrder: Int = 0
+)
+
+@Serializable
 data class ServiceOfferingDto(
     val id: String,
     val providerId: String,
@@ -34,7 +41,17 @@ data class ServiceOfferingDto(
     val active: Boolean = true,
     val priceType: String? = null,
     val inspectionFee: Long? = null,
-    val inspectionFeePolicy: String? = null
+    val inspectionFeePolicy: String? = null,
+    val workmanshipDurationDays: Int = 7,
+    val coverageAreas: List<CoverageAreaDto> = emptyList(),
+    val publicationStatus: String = "PUBLISHED",
+    val shortDescription: String? = null,
+    val includedWork: String? = null,
+    val excludedWork: String? = null,
+    val preparationNotes: String? = null,
+    val thumbnailMediaId: String? = null,
+    val thumbnailUrl: String? = null,
+    val galleryMedia: List<OfferingMediaItemDto> = emptyList()
 ) {
     val formattedPrice: String
         get() = when {
