@@ -5,6 +5,7 @@ import com.tanh.homecare_mobile.core.network.CorrelationAndIdempotencyIntercepto
 import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobUiState
 import kotlinx.coroutines.test.runTest
@@ -174,6 +175,9 @@ class TechnicianWorkflowTest {
         val recordedRequests = mutableListOf<TechWorkUpdateRequest>()
         val sentVersions = mutableListOf<String?>()
         val fakeApi = object : TechnicianApiService {
+            override suspend fun listServiceCategories() =
+                RetrofitResponse.success(ApiEnvelope<List<ServiceCategoryDto>>(data = emptyList()))
+
             override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
                 RetrofitResponse.success(ApiEnvelope(data = PageResponse<BookingDto>()))
 
@@ -278,6 +282,30 @@ class TechnicianWorkflowTest {
 
             override suspend fun getTechnicianProfile(technicianId: String) =
                 RetrofitResponse.success(ApiEnvelope(data = TechnicianProfileDto(id = technicianId, fullName = "Test")))
+
+            override suspend fun getMyCredentials() =
+                RetrofitResponse.success(ApiEnvelope(data = emptyList<TechCredentialDto>()))
+
+            override suspend fun getMyEligibility() =
+                RetrofitResponse.success(ApiEnvelope(data = emptyList<TechCategoryEligibilityDto>()))
+
+            override suspend fun submitMyCredential(credentialTypeId: String, request: UpsertTechCredentialRequest) =
+                RetrofitResponse.success(
+                    ApiEnvelope(
+                        data = TechCredentialDto(
+                            id = "cred-1",
+                            credentialTypeId = credentialTypeId,
+                            credentialTypeCode = "ELECTRIC_LICENSE",
+                            credentialTypeName = "Chứng chỉ điện"
+                        )
+                    )
+                )
+
+            override suspend fun deleteMyCredential(credentialId: String) =
+                RetrofitResponse.success(Unit)
+
+            override suspend fun getMyCredentialEvidenceReadUrl(mediaId: String?, objectKey: String?) =
+                RetrofitResponse.success(ApiEnvelope(data = EvidenceReadUrlDto(signedUrl = "https://cdn.example/signed.pdf")))
         }
 
         val repo = TechnicianRepository(fakeApi)
@@ -332,5 +360,133 @@ class TechnicianWorkflowTest {
 
         assertEquals("\"v3\"", capturedRequest?.header("If-Match"))
         assertEquals("\"v4\"", EtagStore.get("/api/v1/bookings/bk-42"))
+    }
+
+    @Test
+    fun validatesExpiryDatesFormatsVietnameseDatesAndMapsCredentialStatuses() {
+        val requiredEmpty = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("", requiresExpiry = true)
+        assertTrue(requiredEmpty.isFailure)
+
+        val optionalEmpty = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("", requiresExpiry = false)
+        assertTrue(optionalEmpty.isSuccess)
+        assertNull(optionalEmpty.getOrNull())
+
+        val invalidCalendarDate = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("2027-02-30", requiresExpiry = true)
+        assertTrue(invalidCalendarDate.isFailure)
+
+        val validDate = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("2028-12-31", requiresExpiry = true)
+        assertEquals("2028-12-31T23:59:59Z", validDate.getOrNull())
+
+        assertEquals("31/12/2028", com.tanh.homecare_mobile.feature.technician.profile.formatCredentialDateVi("2028-12-31T05:00:00Z"))
+        assertEquals("Đã duyệt", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("VERIFIED").label)
+        assertEquals("Chờ duyệt", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("PENDING").label)
+        assertEquals("Đã hết hạn", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("EXPIRED").label)
+        assertEquals("Chưa nộp", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("NOT_SUBMITTED").label)
+    }
+
+    @Test
+    fun technicianCredentialRepositoryFetchesSubmitsDeletesAndReadsSignedUrl() = runTest {
+        val submittedRequests = mutableListOf<Pair<String, UpsertTechCredentialRequest>>()
+        val deletedIds = mutableListOf<String>()
+        val apiType = TechnicianApiService::class.java
+        val api = java.lang.reflect.Proxy.newProxyInstance(apiType.classLoader, arrayOf(apiType)) { _, method, args ->
+            when (method.name) {
+                "getMyCredentials" -> RetrofitResponse.success(
+                    ApiEnvelope(
+                        data = listOf(
+                            TechCredentialDto(
+                                id = "cred-1",
+                                credentialTypeId = "ctype-1",
+                                credentialTypeCode = "HIGH_VOLTAGE_CERT",
+                                credentialTypeName = "An toàn điện cao áp",
+                                status = "PENDING",
+                                effectiveStatus = "PENDING",
+                                deletable = true,
+                                documents = listOf(TechCredentialDocumentDto(id = "d-1", mediaId = "media-1", fileName = "cert.pdf"))
+                            )
+                        )
+                    )
+                )
+                "getMyEligibility" -> RetrofitResponse.success(
+                    ApiEnvelope(
+                        data = listOf(
+                            TechCategoryEligibilityDto(
+                                categoryId = "cat-1",
+                                categoryCode = "ELECTRICAL_REPAIR",
+                                categoryName = "Sửa chữa điện dân dụng",
+                                requiresQualification = true,
+                                eligible = false,
+                                requirements = listOf(
+                                    TechRequirementEligibilityDto(
+                                        requirementId = "req-1",
+                                        credentialTypeId = "ctype-1",
+                                        credentialTypeCode = "HIGH_VOLTAGE_CERT",
+                                        credentialTypeName = "An toàn điện cao áp",
+                                        targetScope = "TECHNICIAN",
+                                        required = true,
+                                        requiresExpiry = true,
+                                        effectiveStatus = "PENDING",
+                                        satisfied = false
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+                "submitMyCredential" -> {
+                    val ctypeId = args[0] as String
+                    val req = args[1] as UpsertTechCredentialRequest
+                    submittedRequests += ctypeId to req
+                    RetrofitResponse.success(
+                        ApiEnvelope(
+                            data = TechCredentialDto(
+                                id = "cred-1",
+                                credentialTypeId = ctypeId,
+                                credentialTypeCode = "HIGH_VOLTAGE_CERT",
+                                credentialTypeName = "An toàn điện cao áp",
+                                expiresAt = req.expiresAt,
+                                status = "PENDING",
+                                effectiveStatus = "PENDING",
+                                deletable = true
+                            )
+                        )
+                    )
+                }
+                "deleteMyCredential" -> {
+                    deletedIds += args[0] as String
+                    RetrofitResponse.success(Unit)
+                }
+                "getMyCredentialEvidenceReadUrl" -> RetrofitResponse.success(
+                    ApiEnvelope(data = EvidenceReadUrlDto(signedUrl = "https://storage.example/signed-doc.pdf"))
+                )
+                else -> throw AssertionError("Unexpected call: ${method.name}")
+            }
+        } as TechnicianApiService
+
+        val repo = TechnicianRepository(api)
+        val creds = repo.getMyCredentials().getOrThrow()
+        assertEquals(1, creds.size)
+        assertTrue(creds[0].deletable)
+
+        val elig = repo.getMyEligibility().getOrThrow()
+        assertEquals("TECHNICIAN", elig[0].requirements[0].targetScope)
+
+        val submitted = repo.submitMyCredential(
+            "ctype-1",
+            UpsertTechCredentialRequest(
+                expiresAt = "2028-12-31T23:59:59Z",
+                certificateNumber = "EVN-001",
+                issuedBy = "EVN",
+                documents = listOf(TechCredentialDocumentInput(mediaId = "media-1", fileName = "cert.pdf"))
+            )
+        ).getOrThrow()
+        assertEquals("2028-12-31T23:59:59Z", submitted.expiresAt)
+        assertEquals(1, submittedRequests.size)
+
+        val signedUrl = repo.getMyCredentialEvidenceReadUrl(mediaId = "media-1", objectKey = null).getOrThrow()
+        assertEquals("https://storage.example/signed-doc.pdf", signedUrl)
+
+        repo.deleteMyCredential("cred-1").getOrThrow()
+        assertEquals(listOf("cred-1"), deletedIds)
     }
 }

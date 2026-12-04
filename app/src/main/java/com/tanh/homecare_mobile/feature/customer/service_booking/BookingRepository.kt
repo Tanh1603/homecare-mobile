@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.core.network.PageResponse
@@ -7,6 +8,7 @@ import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
 import retrofit2.Response
 
 interface BookingRepository {
+    suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> = Result.success(emptyList())
     suspend fun listServices(category: String? = null): Result<List<ServiceOfferingDto>>
     suspend fun getService(serviceId: String): Result<ServiceOfferingDto> =
         Result.failure(NotImplementedError())
@@ -116,6 +118,21 @@ interface BookingRepository {
 class DefaultBookingRepository(
     private val apiService: BookingApiService
 ) : BookingRepository {
+
+    override suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> {
+        return try {
+            val res = apiService.listServiceCategories()
+            val body = res.body()?.data
+            if (res.isSuccessful && body != null) {
+                updateDynamicServiceCategories(body)
+                Result.success(body)
+            } else {
+                Result.failure(Exception("Không thể tải danh mục dịch vụ"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> {
         return try {

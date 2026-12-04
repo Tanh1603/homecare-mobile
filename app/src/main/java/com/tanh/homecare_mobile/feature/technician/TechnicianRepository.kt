@@ -1,5 +1,8 @@
 package com.tanh.homecare_mobile.feature.technician
 
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
+
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
@@ -281,6 +284,23 @@ class TechnicianRepository(
         }
     }
 
+    suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> {
+        return try {
+            val response = apiService.listServiceCategories()
+            val data = response.body()?.data
+            if (response.isSuccessful && data != null) {
+                updateDynamicServiceCategories(data)
+                Result.success(data)
+            } else {
+                Result.failure(Exception("Không tải được danh mục dịch vụ"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun getTechnicianProfile(technicianId: String = "me"): Result<TechnicianProfileDto> {
         return try {
             if (technicianId == "me" || technicianId == "tech-me") {
@@ -332,6 +352,60 @@ class TechnicianRepository(
             activeAllocations = 0,
             status = "ACTIVE"
         )
+    }
+
+    suspend fun getMyCredentials(): Result<List<TechCredentialDto>> = runCatching {
+        val res = apiService.getMyCredentials()
+        val data = res.body()?.data
+        if (res.isSuccessful && data != null) {
+            data
+        } else {
+            throw Exception("Không thể tải danh sách chứng chỉ (${res.code()})")
+        }
+    }
+
+    suspend fun getMyEligibility(): Result<List<TechCategoryEligibilityDto>> = runCatching {
+        val res = apiService.getMyEligibility()
+        val data = res.body()?.data
+        if (res.isSuccessful && data != null) {
+            data
+        } else {
+            throw Exception("Không thể tải trạng thái chứng chỉ chuyên môn (${res.code()})")
+        }
+    }
+
+    suspend fun submitMyCredential(
+        credentialTypeId: String,
+        request: UpsertTechCredentialRequest
+    ): Result<TechCredentialDto> = runCatching {
+        val res = apiService.submitMyCredential(credentialTypeId, request)
+        val data = res.body()?.data
+        if (res.isSuccessful && data != null) {
+            data
+        } else {
+            val detail = res.errorBody()?.string()?.takeIf { it.isNotBlank() }
+            throw Exception(detail ?: "Không thể gửi chứng chỉ (${res.code()})")
+        }
+    }
+
+    suspend fun deleteMyCredential(credentialId: String): Result<Unit> = runCatching {
+        val res = apiService.deleteMyCredential(credentialId)
+        if (!res.isSuccessful) {
+            throw Exception("Không thể xóa bản nháp chứng chỉ (${res.code()})")
+        }
+    }
+
+    suspend fun getMyCredentialEvidenceReadUrl(
+        mediaId: String? = null,
+        objectKey: String? = null
+    ): Result<String> = runCatching {
+        val res = apiService.getMyCredentialEvidenceReadUrl(mediaId = mediaId, objectKey = objectKey)
+        val signedUrl = res.body()?.data?.signedUrl?.trim().orEmpty()
+        if (res.isSuccessful && signedUrl.isNotBlank()) {
+            signedUrl
+        } else {
+            throw Exception("Không thể lấy liên kết tài liệu (${res.code()})")
+        }
     }
 
     suspend fun createPartsRequest(

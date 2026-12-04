@@ -1,14 +1,61 @@
 package com.tanh.homecare_mobile
 
+import com.tanh.homecare_mobile.core.format.clearDynamicServiceCategories
 import com.tanh.homecare_mobile.core.format.formatBookingServiceName
 import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.navigation.AppRoutes
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class Slice01FormattingAndRoutingTest {
+
+    @After
+    fun resetCategories() {
+        clearDynamicServiceCategories()
+    }
+
+    @Test
+    fun dynamicCategoryRegistryResolvesCustomCodesBeforeFallback() {
+        updateDynamicServiceCategories(
+            listOf(
+                ServiceCategoryDto(
+                    id = "cat-solar",
+                    code = "SOLAR_PANEL_CARE",
+                    name = "Bảo trì điện mặt trời"
+                )
+            )
+        )
+        assertEquals("Bảo trì điện mặt trời", formatBookingServiceName("SOLAR_PANEL_CARE"))
+        assertEquals("Bảo trì điện mặt trời", formatSpecialtyLabel("SOLAR_PANEL_CARE"))
+
+        updateDynamicServiceCategories(emptyList())
+        assertEquals("Dịch vụ kỹ thuật tại nhà", formatBookingServiceName("SOLAR_PANEL_CARE"))
+        assertEquals("SOLAR_PANEL_CARE", formatSpecialtyLabel("SOLAR_PANEL_CARE"))
+        assertEquals("Sửa chữa ống nước", formatBookingServiceName("PLUMBING"))
+
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val decoded = json.decodeFromString<ServiceCategoryDto>(
+            """
+            {
+              "id": "cat-solar",
+              "code": "SOLAR_PANEL_CARE",
+              "name": "Bảo trì điện mặt trời",
+              "riskLevel": "MEDIUM",
+              "requiresQualification": true,
+              "requirements": [
+                {"id": "r1", "credentialTypeId": "ct1", "credentialTypeCode": "ELEC", "credentialTypeName": "An toàn điện"}
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals("MEDIUM", decoded.riskLevel)
+        assertEquals(true, decoded.requiresQualification)
+    }
 
     @Test
     fun formatBookingServiceNameMapsRawEnumCodesToVietnameseAndPreservesLocalizedNames() {

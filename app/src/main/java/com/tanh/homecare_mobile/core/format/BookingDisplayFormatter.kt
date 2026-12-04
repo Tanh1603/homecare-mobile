@@ -1,5 +1,14 @@
 package com.tanh.homecare_mobile.core.format
 
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
+
+@Volatile
+private var dynamicCategoryLabels: Map<String, String> = emptyMap()
+
+/**
+ * Fallback labels only for legacy/historical category codes before the DB catalog
+ * finishes loading or when formatting inactive historical records.
+ */
 private val SERVICE_CATEGORY_LABELS = mapOf(
     "AC_CLEANING_MAINTENANCE" to "Vệ sinh & bảo dưỡng máy lạnh",
     "AC_REPAIR_INSTALL" to "Sửa chữa & lắp đặt máy lạnh",
@@ -10,7 +19,10 @@ private val SERVICE_CATEGORY_LABELS = mapOf(
     "WATER_HEATER" to "Bảo dưỡng bình nóng lạnh",
     "WATER_HEATER_GAS" to "Bảo dưỡng bình nóng lạnh & gas",
     "REFRIGERATOR" to "Sửa chữa tủ lạnh",
-    "WASHING_MACHINE" to "Sửa chữa máy giặt"
+    "WASHING_MACHINE" to "Sửa chữa máy giặt",
+    "WATER_PURIFIER" to "Lọc nước",
+    "AIR_CONDITIONER" to "Máy lạnh",
+    "AC" to "Máy lạnh"
 )
 
 private val PURPOSE_LABELS = mapOf(
@@ -24,14 +36,37 @@ private val PURPOSE_LABELS = mapOf(
 private val RAW_WITH_PURPOSE_REGEX = Regex("""^([A-Z][A-Z0-9_]*)\s*\(([A-Z_]+)\)$""")
 private val RAW_CODE_REGEX = Regex("""^[A-Z][A-Z0-9_]{2,}$""")
 
+internal fun updateDynamicServiceCategories(categories: List<ServiceCategoryDto>) {
+    val updated = buildMap(categories.size) {
+        categories.forEach { cat ->
+            val code = cat.code.trim().uppercase()
+            val name = cat.name.trim()
+            if (code.isNotEmpty() && name.isNotEmpty()) {
+                put(code, name)
+            }
+        }
+    }
+    dynamicCategoryLabels = updated
+}
+
+internal fun clearDynamicServiceCategories() {
+    dynamicCategoryLabels = emptyMap()
+}
+
+private fun resolveCategoryLabel(code: String): String? {
+    val upper = code.trim().uppercase()
+    if (upper.isEmpty()) return null
+    return dynamicCategoryLabels[upper] ?: SERVICE_CATEGORY_LABELS[upper]
+}
+
 internal fun formatBookingServiceName(rawName: String?, purpose: String? = null): String {
     val trimmed = rawName?.trim().orEmpty()
     if (trimmed.isNotBlank()) {
-        SERVICE_CATEGORY_LABELS[trimmed]?.let { return it }
+        resolveCategoryLabel(trimmed)?.let { return it }
         RAW_WITH_PURPOSE_REGEX.matchEntire(trimmed)?.let { match ->
             val category = match.groupValues[1]
             val parsedPurpose = match.groupValues[2]
-            SERVICE_CATEGORY_LABELS[category]?.let { return it }
+            resolveCategoryLabel(category)?.let { return it }
             PURPOSE_LABELS[parsedPurpose]?.let { return it }
         }
         if (!RAW_CODE_REGEX.matches(trimmed)) {
@@ -45,5 +80,5 @@ internal fun formatBookingServiceName(rawName: String?, purpose: String? = null)
 internal fun formatSpecialtyLabel(code: String?): String {
     val trimmed = code?.trim().orEmpty()
     if (trimmed.isBlank()) return ""
-    return SERVICE_CATEGORY_LABELS[trimmed] ?: trimmed
+    return resolveCategoryLabel(trimmed) ?: trimmed
 }

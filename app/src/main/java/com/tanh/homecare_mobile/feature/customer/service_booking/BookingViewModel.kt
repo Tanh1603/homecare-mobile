@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -25,6 +26,9 @@ sealed interface BookingCreateUiState {
 
 data class ServiceCatalogUiState(
     val isLoading: Boolean = false,
+    val categoriesLoading: Boolean = false,
+    val categories: List<ServiceCategoryDto> = emptyList(),
+    val categoriesError: String? = null,
     val services: List<ServiceOfferingDto> = emptyList(),
     val selectedCategory: String? = null,
     val errorMessage: String? = null
@@ -42,7 +46,34 @@ class BookingViewModel(
     private var pendingQuote: Pair<CreateServiceRequestInput, String>? = null
 
     init {
+        loadCategories()
         loadServices()
+    }
+
+    fun loadCategories() {
+        _catalogState.update { it.copy(categoriesLoading = true, categoriesError = null) }
+        viewModelScope.launch {
+            repository.listServiceCategories().fold(
+                onSuccess = { list ->
+                    updateDynamicServiceCategories(list)
+                    _catalogState.update {
+                        it.copy(
+                            categoriesLoading = false,
+                            categories = list,
+                            categoriesError = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _catalogState.update {
+                        it.copy(
+                            categoriesLoading = false,
+                            categoriesError = err.message ?: "Không thể tải danh mục dịch vụ"
+                        )
+                    }
+                }
+            )
+        }
     }
 
     fun loadServices(category: String? = null) {

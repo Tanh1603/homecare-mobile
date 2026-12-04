@@ -70,6 +70,7 @@ fun TechProfileScreen(
     var profile by remember { mutableStateOf<TechnicianProfileDto?>(null) }
 
     LaunchedEffect(repository) {
+        repository?.listServiceCategories()
         repository?.getTechnicianProfile("me")?.onSuccess { profile = it }
     }
 
@@ -211,7 +212,7 @@ fun TechProfileScreen(
         ) {
             Column(modifier = Modifier.padding(HcSpacing.md)) {
                 Text(
-                    text = "Chuyên môn & Chứng chỉ kỹ thuật",
+                    text = "Chuyên môn kỹ thuật",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -232,7 +233,12 @@ fun TechProfileScreen(
                         specialties.forEach { spec ->
                             SuggestionChip(
                                 onClick = {},
-                                label = { Text(spec, style = MaterialTheme.typography.bodySmall) },
+                                label = {
+                                    Text(
+                                        com.tanh.homecare_mobile.core.format.formatSpecialtyLabel(spec),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
                                 colors = SuggestionChipDefaults.suggestionChipColors(
                                     containerColor = HcBrandSecondary.copy(alpha = 0.08f),
                                     labelColor = HcBrandSecondary
@@ -243,6 +249,12 @@ fun TechProfileScreen(
                 }
             }
         }
+
+        // Technician Credentials Card (MVP-03.03)
+        TechCredentialsSection(
+            repository = repository,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // Actions & Logout
         Card(

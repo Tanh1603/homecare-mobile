@@ -50,6 +50,29 @@ class BookingViewModelTest {
         assertFalse(state.isLoading)
         assertEquals(1, state.services.size)
         assertEquals("Vệ sinh & Nạp gas điều hòa", state.services[0].name)
+        assertEquals(listOf("SOLAR_PANEL_CARE"), state.categories.map { it.code })
+    }
+
+    @Test
+    fun exposesCategoriesErrorAndSupportsReload() = runTest {
+        fakeRepo.categoriesResult = Result.failure(IllegalStateException("Mất kết nối"))
+        val vm = BookingViewModel(fakeRepo)
+        advanceUntilIdle()
+        assertEquals("Mất kết nối", vm.catalogState.value.categoriesError)
+
+        fakeRepo.categoriesResult = Result.success(
+            listOf(
+                ServiceCategoryDto(
+                    id = "cat-1",
+                    code = "AC_CLEANING_MAINTENANCE",
+                    name = "Vệ sinh & Bảo dưỡng máy lạnh"
+                )
+            )
+        )
+        vm.loadCategories()
+        advanceUntilIdle()
+        assertEquals(null, vm.catalogState.value.categoriesError)
+        assertEquals(listOf("AC_CLEANING_MAINTENANCE"), vm.catalogState.value.categories.map { it.code })
     }
 
     @Test
@@ -256,6 +279,18 @@ class BookingViewModelTest {
         var lastAcceptedRequest: AcceptQuotationRequest? = null
         var lastIdempotencyKey: String? = null
         var lastFallbackRequest: SelectFallbackProviderRequest? = null
+        var categoriesResult: Result<List<ServiceCategoryDto>> = Result.success(
+            listOf(
+                ServiceCategoryDto(
+                    id = "cat-solar",
+                    code = "SOLAR_PANEL_CARE",
+                    name = "Bảo trì điện mặt trời"
+                )
+            )
+        )
+
+        override suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> =
+            categoriesResult
 
         override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> {
             val list = if (category != null) services.filter { it.category == category } else services

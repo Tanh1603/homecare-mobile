@@ -15,7 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
@@ -58,17 +64,7 @@ fun ServiceCatalogScreen(
     modifier: Modifier = Modifier
 ) {
     val catalogState by viewModel.catalogState.collectAsState()
-    var selectedCategory by remember { mutableStateOf<String?>(null) }
-
-    val categories = listOf(
-        null to "Tất cả",
-        "AIR_CONDITIONER" to "Máy lạnh",
-        "REFRIGERATOR" to "Tủ lạnh",
-        "WASHING_MACHINE" to "Máy giặt",
-        "WATER_PURIFIER" to "Lọc nước",
-        "ELECTRICAL" to "Điện gia dụng",
-        "PLUMBING" to "Ống nước"
-    )
+    val selectedCategory = catalogState.selectedCategory
 
     Scaffold(
         topBar = {
@@ -95,15 +91,58 @@ fun ServiceCatalogScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(categories) { (key, label) ->
+                item(key = "ALL") {
                     FilterChip(
-                        selected = selectedCategory == key,
-                        onClick = {
-                            selectedCategory = key
-                            viewModel.loadServices(key)
-                        },
-                        label = { Text(label, fontSize = 12.sp) }
+                        selected = selectedCategory == null,
+                        onClick = { viewModel.loadServices(null) },
+                        label = { Text("Tất cả", fontSize = 12.sp) }
                     )
+                }
+                items(catalogState.categories, key = { it.code }) { category ->
+                    val thumbUrl = category.thumbnailUrl
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let {
+                            resolveMediaUrl(
+                                it,
+                                com.tanh.homecare_mobile.BuildConfig.API_BASE_URL
+                            )
+                        }
+                    FilterChip(
+                        selected = selectedCategory == category.code,
+                        onClick = { viewModel.loadServices(category.code) },
+                        leadingIcon = thumbUrl?.let { url ->
+                            {
+                                AsyncImage(
+                                    model = url,
+                                    contentDescription = category.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                )
+                            }
+                        },
+                        label = { Text(category.name, fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            if (catalogState.categoriesError != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Không tải được danh mục dịch vụ",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    TextButton(onClick = { viewModel.loadCategories() }) {
+                        Text("Thử lại", fontSize = 12.sp)
+                    }
                 }
             }
 
