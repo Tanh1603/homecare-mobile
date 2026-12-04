@@ -141,4 +141,27 @@ interface TechnicianApiService {
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: RecordPartsUsageRequest
     ): Response<ApiEnvelope<PartsUsageDto>>
+
+    @GET("technicians/me/credentials")
+    suspend fun getMyCredentials(): Response<ApiEnvelope<List<TechCredentialDto>>>
+
+    @GET("technicians/me/eligibility")
+    suspend fun getMyEligibility(): Response<ApiEnvelope<List<TechCategoryEligibilityDto>>>
+
+    @POST("technicians/me/credentials/{credentialTypeId}")
+    suspend fun submitMyCredential(
+        @Path("credentialTypeId") credentialTypeId: String,
+        @Body request: UpsertTechCredentialRequest
+    ): Response<ApiEnvelope<TechCredentialDto>>
+
+    @DELETE("technicians/me/credentials/{credentialId}")
+    suspend fun deleteMyCredential(
+        @Path("credentialId") credentialId: String
+    ): Response<Unit>
+
+    @GET("technicians/me/credentials/evidence/read-url")
+    suspend fun getMyCredentialEvidenceReadUrl(
+        @Query("mediaId") mediaId: String? = null,
+        @Query("objectKey") objectKey: String? = null
+    ): Response<ApiEnvelope<EvidenceReadUrlDto>>
 }

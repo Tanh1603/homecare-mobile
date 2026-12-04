@@ -287,3 +287,92 @@ object TechnicianWorkflowValidator {
         return ValidationResult(true)
     }
 }
+
+@Serializable
+data class TechCredentialDocumentDto(
+    val id: String = "",
+    val mediaId: String? = null,
+    val objectKey: String? = null,
+    val bucket: String? = null,
+    val fileName: String? = null,
+    val contentType: String? = null,
+    val fileSize: Long? = null
+)
+
+@Serializable
+data class TechCredentialDto(
+    val id: String,
+    val ownerType: String = "TECHNICIAN",
+    val ownerId: String = "",
+    val credentialTypeId: String,
+    val credentialTypeCode: String = "",
+    val credentialTypeName: String = "",
+    val certificateNumber: String? = null,
+    val issuedBy: String? = null,
+    val issuedAt: String? = null,
+    val expiresAt: String? = null,
+    val status: String = "PENDING",
+    val effectiveStatus: String = "PENDING",
+    val rejectionReason: String? = null,
+    val verifiedBy: String? = null,
+    val verifiedAt: String? = null,
+    val requiredByCategoryCodes: List<String> = emptyList(),
+    val documents: List<TechCredentialDocumentDto> = emptyList(),
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val deletable: Boolean = false
+)
+
+@Serializable
+data class TechRequirementEligibilityDto(
+    val requirementId: String = "",
+    val credentialTypeId: String,
+    val credentialTypeCode: String = "",
+    val credentialTypeName: String = "",
+    val targetScope: String = "TECHNICIAN",
+    val required: Boolean = true,
+    val requiresExpiry: Boolean = false,
+    val effectiveStatus: String = "NOT_SUBMITTED",
+    val satisfied: Boolean = false,
+    val statusReason: String? = null,
+    val credentialId: String? = null,
+    val credentialStatus: String? = null,
+    val expiresAt: String? = null,
+    val rejectionReason: String? = null,
+    val documents: List<TechCredentialDocumentDto> = emptyList()
+)
+
+@Serializable
+data class TechCategoryEligibilityDto(
+    val categoryId: String,
+    val categoryCode: String,
+    val categoryName: String = "",
+    val riskLevel: String = "LOW",
+    val active: Boolean = true,
+    val requiresQualification: Boolean = false,
+    val eligible: Boolean = true,
+    val blockingReason: String? = null,
+    val policyVersion: Int = 1,
+    val requirements: List<TechRequirementEligibilityDto> = emptyList()
+)
+
+@Serializable
+data class TechCredentialDocumentInput(
+    val mediaId: String,
+    val fileName: String? = null,
+    val contentType: String? = null,
+    val fileSize: Long? = null
+)
+
+@Serializable
+data class UpsertTechCredentialRequest(
+    val expiresAt: String? = null,
+    val certificateNumber: String? = null,
+    val issuedBy: String? = null,
+    val documents: List<TechCredentialDocumentInput>
+)
+
+@Serializable
+data class EvidenceReadUrlDto(
+    val signedUrl: String = ""
+)

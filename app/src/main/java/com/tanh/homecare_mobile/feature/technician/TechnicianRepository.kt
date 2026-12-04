@@ -354,6 +354,60 @@ class TechnicianRepository(
         )
     }
 
+    suspend fun getMyCredentials(): Result<List<TechCredentialDto>> = runCatching {
+        val res = apiService.getMyCredentials()
+        val data = res.body()?.data
+        if (res.isSuccessful && data != null) {
+            data
+        } else {
+            throw Exception("Không thể tải danh sách chứng chỉ (${res.code()})")
+        }
+    }
+
+    suspend fun getMyEligibility(): Result<List<TechCategoryEligibilityDto>> = runCatching {
+        val res = apiService.getMyEligibility()
+        val data = res.body()?.data
+        if (res.isSuccessful && data != null) {
+            data
+        } else {
+            throw Exception("Không thể tải trạng thái chứng chỉ chuyên môn (${res.code()})")
+        }
+    }
+
+    suspend fun submitMyCredential(
+        credentialTypeId: String,
+        request: UpsertTechCredentialRequest
+    ): Result<TechCredentialDto> = runCatching {
+        val res = apiService.submitMyCredential(credentialTypeId, request)
+        val data = res.body()?.data
+        if (res.isSuccessful && data != null) {
+            data
+        } else {
+            val detail = res.errorBody()?.string()?.takeIf { it.isNotBlank() }
+            throw Exception(detail ?: "Không thể gửi chứng chỉ (${res.code()})")
+        }
+    }
+
+    suspend fun deleteMyCredential(credentialId: String): Result<Unit> = runCatching {
+        val res = apiService.deleteMyCredential(credentialId)
+        if (!res.isSuccessful) {
+            throw Exception("Không thể xóa bản nháp chứng chỉ (${res.code()})")
+        }
+    }
+
+    suspend fun getMyCredentialEvidenceReadUrl(
+        mediaId: String? = null,
+        objectKey: String? = null
+    ): Result<String> = runCatching {
+        val res = apiService.getMyCredentialEvidenceReadUrl(mediaId = mediaId, objectKey = objectKey)
+        val signedUrl = res.body()?.data?.signedUrl?.trim().orEmpty()
+        if (res.isSuccessful && signedUrl.isNotBlank()) {
+            signedUrl
+        } else {
+            throw Exception("Không thể lấy liên kết tài liệu (${res.code()})")
+        }
+    }
+
     suspend fun createPartsRequest(
         bookingId: String,
         request: CreatePartsRequestInput

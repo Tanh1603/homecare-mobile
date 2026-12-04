@@ -229,6 +229,32 @@ class TechnicianJobViewModelMediaTest {
 
         override suspend fun recordPartsUsage(bookingId: String, idempotencyKey: String, request: RecordPartsUsageRequest) =
             RetrofitResponse.success(ApiEnvelope(data = PartsUsageDto(id = "pu-1", bookingId = bookingId, partName = request.partName, quantity = request.quantity, partSource = request.partSource)))
+
+        override suspend fun getMyCredentials() =
+            RetrofitResponse.success(ApiEnvelope(data = emptyList<com.tanh.homecare_mobile.feature.technician.TechCredentialDto>()))
+
+        override suspend fun getMyEligibility() =
+            RetrofitResponse.success(ApiEnvelope(data = emptyList<com.tanh.homecare_mobile.feature.technician.TechCategoryEligibilityDto>()))
+
+        override suspend fun submitMyCredential(
+            credentialTypeId: String,
+            request: com.tanh.homecare_mobile.feature.technician.UpsertTechCredentialRequest
+        ) = RetrofitResponse.success(
+            ApiEnvelope(
+                data = com.tanh.homecare_mobile.feature.technician.TechCredentialDto(
+                    id = "cred-1",
+                    credentialTypeId = credentialTypeId,
+                    credentialTypeCode = "TECH_CERT",
+                    credentialTypeName = "Chứng chỉ KTV"
+                )
+            )
+        )
+
+        override suspend fun deleteMyCredential(credentialId: String) =
+            RetrofitResponse.success(Unit)
+
+        override suspend fun getMyCredentialEvidenceReadUrl(mediaId: String?, objectKey: String?) =
+            RetrofitResponse.success(ApiEnvelope(data = com.tanh.homecare_mobile.feature.technician.EvidenceReadUrlDto("https://cdn.example/read")))
     }
 
     @Before

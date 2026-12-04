@@ -250,6 +250,12 @@ fun TechProfileScreen(
             }
         }
 
+        // Technician Credentials Card (MVP-03.03)
+        TechCredentialsSection(
+            repository = repository,
+            modifier = Modifier.fillMaxWidth()
+        )
+
         // Actions & Logout
         Card(
             modifier = Modifier.fillMaxWidth(),
