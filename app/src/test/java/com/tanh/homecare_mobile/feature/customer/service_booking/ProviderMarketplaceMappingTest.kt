@@ -77,4 +77,31 @@ class ProviderMarketplaceMappingTest {
         assertEquals("Công suất máy tối đa", dto.attributeDetails.first().label)
         assertEquals("18.000 BTU", dto.attributeDetails.first().displayValue)
     }
+
+    @Test
+    fun serviceOfferingDtoDecodesCompatibilitySpec() {
+        val raw = """
+            {
+              "id": "33333333-3333-3333-3333-333333333333",
+              "providerId": "11111111-1111-1111-1111-111111111111",
+              "name": "Bảo dưỡng Daikin",
+              "category": "AC_CLEANING_MAINTENANCE",
+              "basePrice": 300000,
+              "compatibilityMode": "RESTRICTED",
+              "deviceCompatibility": {
+                "supportedDeviceTypes": ["AIR_CONDITIONER"],
+                "supportedBrands": ["Daikin", "Panasonic"],
+                "attributeRules": [
+                  {"specKey": "cooling_capacity_btu", "linkedFieldCode": "capacity_btu", "comparator": "LTE_LINKED"}
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val dto = json.decodeFromString(ServiceOfferingDto.serializer(), raw)
+        assertEquals("RESTRICTED", dto.compatibilityMode)
+        assertEquals(listOf("AIR_CONDITIONER"), dto.deviceCompatibility?.supportedDeviceTypes)
+        assertEquals(listOf("Daikin", "Panasonic"), dto.deviceCompatibility?.supportedBrands)
+        assertEquals("capacity_btu", dto.deviceCompatibility?.attributeRules?.first()?.linkedFieldCode)
+    }
 }

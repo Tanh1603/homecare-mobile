@@ -433,6 +433,57 @@ fun ServiceDetailScreen(
                         }
                     }
                 }
+
+                val compat = srv.deviceCompatibility
+                if (srv.compatibilityMode != "NOT_APPLICABLE" && compat != null &&
+                    (compat.supportedDeviceTypes.isNotEmpty() || compat.supportedBrands.isNotEmpty())
+                ) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Thiết bị phù hợp", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                if (compat.supportedDeviceTypes.isNotEmpty()) {
+                                    Text(
+                                        text = "Loại thiết bị: " + compat.supportedDeviceTypes.joinToString(", ") { typeCode ->
+                                            when (typeCode.uppercase()) {
+                                                "AIR_CONDITIONER" -> "Máy lạnh / Điều hòa"
+                                                "WASHING_MACHINE" -> "Máy giặt"
+                                                "REFRIGERATOR" -> "Tủ lạnh"
+                                                "WATER_HEATER" -> "Bình nóng lạnh"
+                                                "WATER_PURIFIER" -> "Máy lọc nước"
+                                                "ELECTRICAL" -> "Điện dân dụng"
+                                                "PLUMBING" -> "Ống nước"
+                                                else -> typeCode
+                                            }
+                                        },
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                if (compat.supportedBrands.isNotEmpty()) {
+                                    Text(
+                                        text = "Hãng hỗ trợ: ${compat.supportedBrands.joinToString(", ")}",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (compat.attributeRules.isNotEmpty()) {
+                                    Text(
+                                        text = "Có ${compat.attributeRules.size} điều kiện đối chiếu thông số kỹ thuật khi chọn thiết bị.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

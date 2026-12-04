@@ -24,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,14 +95,24 @@ fun AddApplianceScreen(
     )
 
     var selectedTypeIndex by remember { mutableStateOf(0) }
+    var capacityBtuText by remember { mutableStateOf("") }
+    var loadKgText by remember { mutableStateOf("") }
+    var refrigerantText by remember { mutableStateOf("") }
+    var inverterChoice by remember { mutableStateOf<Boolean?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val selectedTypeCode = deviceTypes[selectedTypeIndex].first
 
     val hasUnsavedChanges = name.isNotBlank() ||
         brand.isNotBlank() ||
         model.isNotBlank() ||
         serialNumber.isNotBlank() ||
         selectedTypeIndex != 0 ||
-        purchaseDate != "2026-01-01"
+        purchaseDate != "2026-01-01" ||
+        capacityBtuText.isNotBlank() ||
+        loadKgText.isNotBlank() ||
+        refrigerantText.isNotBlank() ||
+        inverterChoice != null
 
     val attemptBack: () -> Unit = {
         when {
@@ -215,6 +229,63 @@ fun AddApplianceScreen(
                 shape = RoundedCornerShape(10.dp)
             )
 
+            if (selectedTypeCode == "AIR_CONDITIONER" || selectedTypeCode == "WASHING_MACHINE") {
+                Text(
+                    text = "Thông số kỹ thuật (tùy chọn — giúp kiểm tra tương thích gói dịch vụ)",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (selectedTypeCode == "AIR_CONDITIONER") {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = capacityBtuText,
+                            onValueChange = { capacityBtuText = it },
+                            label = { Text("Công suất (BTU)") },
+                            placeholder = { Text("VD: 12000") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        OutlinedTextField(
+                            value = refrigerantText,
+                            onValueChange = { refrigerantText = it },
+                            label = { Text("Loại gas") },
+                            placeholder = { Text("R32 / R410A") },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = loadKgText,
+                        onValueChange = { loadKgText = it },
+                        label = { Text("Khối lượng giặt (kg)") },
+                        placeholder = { Text("VD: 9") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = inverterChoice == null,
+                        onClick = { inverterChoice = null },
+                        label = { Text("Inverter: Chưa rõ") }
+                    )
+                    FilterChip(
+                        selected = inverterChoice == true,
+                        onClick = { inverterChoice = true },
+                        label = { Text("Có Inverter") }
+                    )
+                    FilterChip(
+                        selected = inverterChoice == false,
+                        onClick = { inverterChoice = false },
+                        label = { Text("Thường") }
+                    )
+                }
+            }
+
             Text(
                 text = "Lưu ý: Thiết bị đăng ký thủ công dùng để lưu nhật ký sửa chữa và nhắc bảo dưỡng; không thay thế xác nhận bảo hành từ hãng sản xuất.",
                 fontSize = 12.sp,
@@ -233,15 +304,33 @@ fun AddApplianceScreen(
                         return@Button
                     }
 
+                    val specsMap = buildMap<String, JsonPrimitive> {
+                        if (selectedTypeCode == "AIR_CONDITIONER") {
+                            capacityBtuText.trim().toLongOrNull()?.takeIf { it > 0 }?.let {
+                                put("cooling_capacity_btu", JsonPrimitive(it))
+                            }
+                            refrigerantText.trim().takeIf { it.isNotEmpty() }?.let {
+                                put("refrigerant", JsonPrimitive(it.uppercase()))
+                            }
+                            inverterChoice?.let { put("inverter", JsonPrimitive(it)) }
+                        } else if (selectedTypeCode == "WASHING_MACHINE") {
+                            loadKgText.trim().toLongOrNull()?.takeIf { it > 0 }?.let {
+                                put("load_capacity_kg", JsonPrimitive(it))
+                            }
+                            inverterChoice?.let { put("inverter", JsonPrimitive(it)) }
+                        }
+                    }
+
                     isSubmitting = true
                     viewModel.createDevice(
                         householdId = householdId,
                         name = name.trim(),
-                        deviceType = deviceTypes[selectedTypeIndex].first,
+                        deviceType = selectedTypeCode,
                         brand = brand.trim(),
                         model = model.trim().ifEmpty { null },
                         serialNumber = serialNumber.trim().ifEmpty { null },
                         purchaseDate = purchaseDate.trim().ifEmpty { null },
+                        specs = specsMap.takeIf { it.isNotEmpty() },
                         onSuccess = { created ->
                             isSubmitting = false
                             onDeviceCreated(created.id)

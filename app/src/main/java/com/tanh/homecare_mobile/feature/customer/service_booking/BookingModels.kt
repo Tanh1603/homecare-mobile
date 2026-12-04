@@ -38,6 +38,21 @@ data class OfferingAttributeDetailDto(
 )
 
 @Serializable
+data class DeviceAttributeRuleDto(
+    val specKey: String,
+    val linkedFieldCode: String? = null,
+    val comparator: String? = null,
+    val allowedValues: List<String>? = null
+)
+
+@Serializable
+data class DeviceCompatibilitySpecDto(
+    val supportedDeviceTypes: List<String> = emptyList(),
+    val supportedBrands: List<String> = emptyList(),
+    val attributeRules: List<DeviceAttributeRuleDto> = emptyList()
+)
+
+@Serializable
 data class ServiceOfferingDto(
     val id: String,
     val providerId: String,
@@ -61,7 +76,9 @@ data class ServiceOfferingDto(
     val thumbnailMediaId: String? = null,
     val thumbnailUrl: String? = null,
     val galleryMedia: List<OfferingMediaItemDto> = emptyList(),
-    val attributeDetails: List<OfferingAttributeDetailDto> = emptyList()
+    val attributeDetails: List<OfferingAttributeDetailDto> = emptyList(),
+    val compatibilityMode: String = "NOT_APPLICABLE",
+    val deviceCompatibility: DeviceCompatibilitySpecDto? = null
 ) {
     val formattedPrice: String
         get() = when {
