@@ -29,6 +29,15 @@ data class OfferingMediaItemDto(
 )
 
 @Serializable
+data class OfferingAttributeDetailDto(
+    val code: String,
+    val label: String,
+    val fieldType: String,
+    val displayValue: String,
+    val unit: String? = null
+)
+
+@Serializable
 data class ServiceOfferingDto(
     val id: String,
     val providerId: String,
@@ -51,7 +60,8 @@ data class ServiceOfferingDto(
     val preparationNotes: String? = null,
     val thumbnailMediaId: String? = null,
     val thumbnailUrl: String? = null,
-    val galleryMedia: List<OfferingMediaItemDto> = emptyList()
+    val galleryMedia: List<OfferingMediaItemDto> = emptyList(),
+    val attributeDetails: List<OfferingAttributeDetailDto> = emptyList()
 ) {
     val formattedPrice: String
         get() = when {

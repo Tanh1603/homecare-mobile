@@ -45,4 +45,36 @@ class ProviderMarketplaceMappingTest {
         assertEquals("Sửa điều hòa", dto.verifiedCategories.first().name)
         assertEquals("79", dto.coverageAreas.first().locationCode)
     }
+
+    @Test
+    fun serviceOfferingDtoDecodesStructuredDynamicAttributeDetails() {
+        val raw = """
+            {
+              "id": "22222222-2222-2222-2222-222222222222",
+              "providerId": "11111111-1111-1111-1111-111111111111",
+              "providerName": "Điện Lạnh Minh Tâm",
+              "name": "Vệ sinh điều hòa tiêu chuẩn",
+              "category": "AC_CLEANING_MAINTENANCE",
+              "basePrice": 250000,
+              "estimatedDurationMinutes": 60,
+              "active": true,
+              "publicationStatus": "PUBLISHED",
+              "attributeDetails": [
+                {
+                  "code": "capacity_btu",
+                  "label": "Công suất máy tối đa",
+                  "fieldType": "NUMBER",
+                  "value": 18000,
+                  "displayValue": "18.000 BTU",
+                  "unit": "BTU"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val dto = json.decodeFromString(ServiceOfferingDto.serializer(), raw)
+        assertEquals(1, dto.attributeDetails.size)
+        assertEquals("Công suất máy tối đa", dto.attributeDetails.first().label)
+        assertEquals("18.000 BTU", dto.attributeDetails.first().displayValue)
+    }
 }
