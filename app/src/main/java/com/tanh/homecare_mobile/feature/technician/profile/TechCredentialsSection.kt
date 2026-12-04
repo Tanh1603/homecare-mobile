@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.technician.profile
 
+import android.app.DatePickerDialog
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -19,16 +20,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -56,7 +61,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
@@ -88,6 +100,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -264,6 +277,7 @@ fun TechCredentialsSection(
     var cards by remember { mutableStateOf<List<CredentialCardUiModel>>(emptyList()) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     var deletingId by remember { mutableStateOf<String?>(null) }
+    var confirmDeleteCard by remember { mutableStateOf<CredentialCardUiModel?>(null) }
     var openingDocKey by remember { mutableStateOf<String?>(null) }
     var activeEditorCard by remember { mutableStateOf<CredentialCardUiModel?>(null) }
 
@@ -304,7 +318,8 @@ fun TechCredentialsSection(
                 text = "Chứng chỉ chuyên môn",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { heading() }
             )
             Spacer(modifier = Modifier.height(HcSpacing.xs))
             Text(
@@ -334,7 +349,8 @@ fun TechCredentialsSection(
                     Text(
                         text = loadError!!,
                         style = MaterialTheme.typography.bodySmall,
-                        color = HcStatusDanger
+                        color = HcStatusDanger,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                     Spacer(modifier = Modifier.height(HcSpacing.sm))
                     HcOutlinedButton(
@@ -363,12 +379,12 @@ fun TechCredentialsSection(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                             ) {
                                 Column(modifier = Modifier.padding(HcSpacing.md)) {
-                                    Row(
+                                    FlowRow(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Top
+                                        verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column {
                                             Text(
                                                 text = card.credentialTypeName,
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -383,7 +399,6 @@ fun TechCredentialsSection(
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.width(HcSpacing.sm))
                                         Box(
                                             modifier = Modifier
                                                 .background(
@@ -391,12 +406,17 @@ fun TechCredentialsSection(
                                                     shape = RoundedCornerShape(HcRadius.sm)
                                                 )
                                                 .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
+                                                .semantics {
+                                                    contentDescription = "Trạng thái chứng chỉ: ${visual.label}"
+                                                }
                                         ) {
                                             Text(
                                                 text = visual.label,
                                                 color = visual.contentColor,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
@@ -494,7 +514,9 @@ fun TechCredentialsSection(
                                                         text = doc.fileName?.takeIf { it.isNotBlank() }
                                                             ?: "Tài liệu #${docIdx + 1}",
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurface
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                                 TextButton(
@@ -529,9 +551,17 @@ fun TechCredentialsSection(
                                                         }
                                                     },
                                                     enabled = !isOpening,
-                                                    modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                                                    modifier = Modifier
+                                                        .heightIn(min = HcTouchTarget.minSize)
+                                                        .semantics {
+                                                            contentDescription = "Xem tài liệu ${doc.fileName ?: "đính kèm"}"
+                                                        }
                                                 ) {
-                                                    Text(if (isOpening) "Đang mở..." else "Xem tài liệu")
+                                                    Text(
+                                                        text = if (isOpening) "Đang mở..." else "Xem tài liệu",
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
                                                 }
                                             }
                                         }
@@ -571,30 +601,16 @@ fun TechCredentialsSection(
                                         if (card.deletable && card.credentialId != null && repository != null) {
                                             val targetCredId = card.credentialId
                                             OutlinedButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        deletingId = targetCredId
-                                                        repository.deleteMyCredential(targetCredId)
-                                                            .onSuccess {
-                                                                Toast.makeText(
-                                                                    context,
-                                                                    "Đã xóa bản nháp chứng chỉ.",
-                                                                    Toast.LENGTH_SHORT
-                                                                ).show()
-                                                                reloadNonce++
-                                                            }
-                                                            .onFailure { err ->
-                                                                Toast.makeText(
-                                                                    context,
-                                                                    err.message ?: "Không thể xóa chứng chỉ.",
-                                                                    Toast.LENGTH_SHORT
-                                                                ).show()
-                                                            }
-                                                        deletingId = null
-                                                    }
-                                                },
+                                                onClick = { confirmDeleteCard = card },
                                                 enabled = deletingId != targetCredId,
-                                                modifier = Modifier.heightIn(min = HcTouchTarget.minSize),
+                                                modifier = Modifier
+                                                    .sizeIn(
+                                                        minWidth = HcTouchTarget.minSize,
+                                                        minHeight = HcTouchTarget.minSize
+                                                    )
+                                                    .semantics {
+                                                        contentDescription = "Xóa bản nháp ${card.credentialTypeName}"
+                                                    },
                                                 shape = RoundedCornerShape(HcRadius.md),
                                                 colors = ButtonDefaults.outlinedButtonColors(
                                                     contentColor = HcStatusDanger
@@ -603,7 +619,7 @@ fun TechCredentialsSection(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Delete,
-                                                    contentDescription = "Xóa bản nháp",
+                                                    contentDescription = null,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -618,6 +634,63 @@ fun TechCredentialsSection(
                     }
                 }
             }
+        }
+    }
+
+    confirmDeleteCard?.let { deleteCard ->
+        val deleteCredId = deleteCard.credentialId
+        val deleteRepo = repository
+        if (deleteCredId != null && deleteRepo != null) {
+            AlertDialog(
+                onDismissRequest = { if (deletingId == null) confirmDeleteCard = null },
+                title = { Text("Xóa bản nháp chứng chỉ?") },
+                text = {
+                    Text("Bạn có chắc muốn xóa bản nháp \"${deleteCard.credentialTypeName}\"? Thao tác này không thể hoàn tác.")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                deletingId = deleteCredId
+                                deleteRepo.deleteMyCredential(deleteCredId)
+                                    .onSuccess {
+                                        Toast.makeText(
+                                            context,
+                                            "Đã xóa bản nháp chứng chỉ.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        confirmDeleteCard = null
+                                        reloadNonce++
+                                    }
+                                    .onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            err.message ?: "Không thể xóa chứng chỉ.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                deletingId = null
+                            }
+                        },
+                        enabled = deletingId == null,
+                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                    ) {
+                        Text(
+                            text = if (deletingId != null) "Đang xóa..." else "Xóa",
+                            color = HcStatusDanger
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { confirmDeleteCard = null },
+                        enabled = deletingId == null,
+                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                    ) {
+                        Text("Hủy")
+                    }
+                }
+            )
         }
     }
 
@@ -660,9 +733,13 @@ private fun TechCredentialUploadSheet(
     var uploadedDocs by remember(card.credentialTypeId) {
         mutableStateOf(
             card.documents.mapNotNull { doc ->
-                val mediaId = doc.mediaId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val mediaId = doc.mediaId?.takeIf { it.isNotBlank() }
+                val objectKey = doc.objectKey?.takeIf { it.isNotBlank() }
+                if (mediaId == null && objectKey == null) return@mapNotNull null
                 TechCredentialDocumentInput(
                     mediaId = mediaId,
+                    objectKey = objectKey,
+                    bucket = doc.bucket,
                     fileName = doc.fileName,
                     contentType = doc.contentType,
                     fileSize = doc.fileSize
@@ -678,7 +755,8 @@ private fun TechCredentialUploadSheet(
         certificateNumber != card.certificateNumber.orEmpty() ||
             issuedBy != card.issuedBy.orEmpty() ||
             expiryDateInput != toDateInputValue(card.expiresAt) ||
-            uploadedDocs.map { it.mediaId } != card.documents.mapNotNull { it.mediaId }
+            uploadedDocs.mapNotNull { it.mediaId ?: it.objectKey } !=
+            card.documents.mapNotNull { it.mediaId?.takeIf { m -> m.isNotBlank() } ?: it.objectKey?.takeIf { k -> k.isNotBlank() } }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -766,7 +844,9 @@ private fun TechCredentialUploadSheet(
                     text = validationError!!,
                     color = HcStatusDanger,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(HcSpacing.sm)
+                    modifier = Modifier
+                        .padding(HcSpacing.sm)
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
                 )
             }
             Spacer(modifier = Modifier.height(HcSpacing.sm))
@@ -790,19 +870,59 @@ private fun TechCredentialUploadSheet(
         )
         Spacer(modifier = Modifier.height(HcSpacing.sm))
 
-        OutlinedTextField(
-            value = expiryDateInput,
-            onValueChange = { expiryDateInput = it },
-            label = {
-                Text(
-                    if (card.requiresExpiry) "Ngày hết hạn * (YYYY-MM-DD)"
-                    else "Ngày hết hạn (YYYY-MM-DD, tùy chọn)"
-                )
-            },
-            placeholder = { Text("2028-12-31") },
-            singleLine = true,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
             modifier = Modifier.fillMaxWidth()
-        )
+        ) {
+            OutlinedTextField(
+                value = expiryDateInput,
+                onValueChange = { expiryDateInput = it },
+                label = {
+                    Text(
+                        if (card.requiresExpiry) "Ngày hết hạn *"
+                        else "Ngày hết hạn (tùy chọn)"
+                    )
+                },
+                placeholder = { Text("YYYY-MM-DD") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(
+                onClick = {
+                    val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
+                        if (EXPIRY_INPUT_REGEX.matches(expiryDateInput.trim())) {
+                            runCatching {
+                                SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
+                                    .parse(expiryDateInput.trim())
+                            }.getOrNull()?.let { time = it }
+                        }
+                    }
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, dayOfMonth ->
+                            expiryDateInput = String.format(Locale.ROOT, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
+                        },
+                        cal.get(Calendar.YEAR),
+                        cal.get(Calendar.MONTH),
+                        cal.get(Calendar.DAY_OF_MONTH)
+                    ).show()
+                },
+                shape = RoundedCornerShape(HcRadius.md),
+                modifier = Modifier
+                    .sizeIn(minWidth = HcTouchTarget.minSize, minHeight = HcTouchTarget.minSize)
+                    .semantics { contentDescription = "Chọn ngày hết hạn" }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarMonth,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Chọn", maxLines = 1, softWrap = false)
+            }
+        }
         Spacer(modifier = Modifier.height(HcSpacing.md))
 
         Text(
@@ -856,7 +976,9 @@ private fun TechCredentialUploadSheet(
                                 Text(
                                     text = doc.fileName?.takeIf { it.isNotBlank() } ?: "Tệp #${idx + 1}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(
@@ -867,7 +989,7 @@ private fun TechCredentialUploadSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Gỡ tệp"
+                                    contentDescription = "Gỡ tệp ${doc.fileName ?: "đã chọn"}"
                                 )
                             }
                         }

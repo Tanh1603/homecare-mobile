@@ -358,7 +358,9 @@ data class TechCategoryEligibilityDto(
 
 @Serializable
 data class TechCredentialDocumentInput(
-    val mediaId: String,
+    val mediaId: String? = null,
+    val objectKey: String? = null,
+    val bucket: String? = null,
     val fileName: String? = null,
     val contentType: String? = null,
     val fileSize: Long? = null

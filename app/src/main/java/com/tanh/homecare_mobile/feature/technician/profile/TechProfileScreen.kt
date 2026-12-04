@@ -212,7 +212,7 @@ fun TechProfileScreen(
         ) {
             Column(modifier = Modifier.padding(HcSpacing.md)) {
                 Text(
-                    text = "Chuyên môn & Chứng chỉ kỹ thuật",
+                    text = "Chuyên môn kỹ thuật",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
