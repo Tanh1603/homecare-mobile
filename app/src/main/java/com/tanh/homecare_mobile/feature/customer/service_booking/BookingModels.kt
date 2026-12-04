@@ -22,6 +22,47 @@ data class ServiceCategoryDto(
 )
 
 @Serializable
+data class ServiceCategoryFieldOptionDto(
+    val value: String,
+    val label: String
+)
+
+@Serializable
+data class ServiceCategoryFieldDto(
+    val id: String,
+    val categoryId: String? = null,
+    val code: String,
+    val label: String,
+    val helpText: String? = null,
+    val fieldType: String,
+    val required: Boolean = false,
+    val filterable: Boolean = false,
+    val active: Boolean = true,
+    val displayOrder: Int = 0,
+    val unit: String? = null,
+    val options: List<ServiceCategoryFieldOptionDto> = emptyList()
+)
+
+data class CatalogSearchFilter(
+    val q: String? = null,
+    val category: String? = null,
+    val priceType: String? = null,
+    val minPrice: Long? = null,
+    val maxPrice: Long? = null,
+    val minRating: Double? = null,
+    val sort: String = "rating",
+    val attributeFilters: Map<String, String> = emptyMap(),
+    val page: Int = 1,
+    val size: Int = 20
+)
+
+data class CatalogPageResult(
+    val items: List<ServiceOfferingDto>,
+    val totalElements: Long,
+    val hasMore: Boolean
+)
+
+@Serializable
 data class OfferingMediaItemDto(
     val mediaId: String,
     val url: String? = null,

@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,32 +17,37 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
-import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,12 +56,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val SORT_OPTIONS = listOf(
+    "rating" to "Đánh giá cao",
+    "price_asc" to "Giá thấp → cao",
+    "price_desc" to "Giá cao → thấp",
+    "newest" to "Mới nhất"
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ServiceCatalogScreen(
     viewModel: BookingViewModel,
@@ -66,6 +88,14 @@ fun ServiceCatalogScreen(
 ) {
     val catalogState by viewModel.catalogState.collectAsState()
     val selectedCategory = catalogState.selectedCategory
+    var showFilterSheet by remember { mutableStateOf(false) }
+
+    val activeFilterCount = listOfNotNull(
+        catalogState.priceType,
+        catalogState.minPrice,
+        catalogState.maxPrice,
+        catalogState.minRating
+    ).size + catalogState.attributeFilters.size
 
     Scaffold(
         topBar = {
@@ -86,10 +116,29 @@ fun ServiceCatalogScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            OutlinedTextField(
+                value = catalogState.searchQuery,
+                onValueChange = { viewModel.updateSearchQuery(it) },
+                placeholder = { Text("Tìm tên dịch vụ hoặc đơn vị cung cấp...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (catalogState.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.updateSearchQuery("", debounced = false) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Xóa từ khóa")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "ALL") {
@@ -102,12 +151,7 @@ fun ServiceCatalogScreen(
                 items(catalogState.categories, key = { it.code }) { category ->
                     val thumbUrl = category.thumbnailUrl
                         ?.takeIf { it.isNotBlank() }
-                        ?.let {
-                            resolveMediaUrl(
-                                it,
-                                com.tanh.homecare_mobile.BuildConfig.API_BASE_URL
-                            )
-                        }
+                        ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
                     FilterChip(
                         selected = selectedCategory == category.code,
                         onClick = { viewModel.loadServices(category.code) },
@@ -124,6 +168,37 @@ fun ServiceCatalogScreen(
                             }
                         },
                         label = { Text(category.name, fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    FilterChip(
+                        selected = activeFilterCount > 0,
+                        onClick = { showFilterSheet = true },
+                        leadingIcon = {
+                            Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = {
+                            Text(
+                                text = if (activeFilterCount > 0) "Bộ lọc ($activeFilterCount)" else "Bộ lọc",
+                                fontSize = 12.sp
+                            )
+                        }
+                    )
+                }
+                items(SORT_OPTIONS, key = { it.first }) { (code, label) ->
+                    FilterChip(
+                        selected = catalogState.sort == code,
+                        onClick = { viewModel.changeSort(code) },
+                        label = { Text(label, fontSize = 12.sp) }
                     )
                 }
             }
@@ -151,9 +226,39 @@ fun ServiceCatalogScreen(
                 catalogState.isLoading -> {
                     HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
                 }
+                catalogState.errorMessage != null && catalogState.services.isEmpty() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = catalogState.errorMessage ?: "Không thể tải danh sách dịch vụ",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = { viewModel.retrySearch() }) {
+                            Text("Thử lại")
+                        }
+                    }
+                }
                 catalogState.services.isEmpty() -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Không có dịch vụ nào trong danh mục này", color = Color.Gray)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("Không tìm thấy dịch vụ phù hợp", color = Color.Gray)
+                        if (activeFilterCount > 0 || catalogState.searchQuery.isNotBlank() || selectedCategory != null) {
+                            Spacer(Modifier.height(10.dp))
+                            TextButton(onClick = { viewModel.resetFilters() }) {
+                                Text("Đặt lại bộ lọc")
+                            }
+                        }
                     }
                 }
                 else -> {
@@ -164,6 +269,8 @@ fun ServiceCatalogScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(catalogState.services, key = { it.id }) { srv ->
+                            val thumbUrl = srv.thumbnailUrl?.takeIf { it.isNotBlank() }
+                                ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
                             Card(
                                 onClick = {
                                     if (onServiceDetailClick != null) {
@@ -180,14 +287,26 @@ fun ServiceCatalogScreen(
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.Top
                                     ) {
+                                        if (thumbUrl != null) {
+                                            AsyncImage(
+                                                model = thumbUrl,
+                                                contentDescription = srv.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                        }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = srv.name,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp
+                                                fontSize = 15.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Spacer(Modifier.height(4.dp))
                                             Row(
@@ -206,7 +325,9 @@ fun ServiceCatalogScreen(
                                                 Text(
                                                     text = srv.providerName ?: "Đơn vị cung cấp HomeCare",
                                                     fontSize = 12.sp,
-                                                    color = MaterialTheme.colorScheme.primary
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
@@ -215,17 +336,19 @@ fun ServiceCatalogScreen(
                                             text = srv.formattedPrice,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
-                                            fontSize = 15.sp
+                                            fontSize = 14.sp
                                         )
                                     }
 
-                                    if (!srv.description.isNullOrBlank()) {
+                                    val summary = srv.shortDescription ?: srv.description
+                                    if (!summary.isNullOrBlank()) {
                                         Spacer(Modifier.height(8.dp))
                                         Text(
-                                            text = srv.description,
+                                            text = summary,
                                             fontSize = 12.sp,
                                             color = Color.DarkGray,
-                                            maxLines = 2
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
 
@@ -266,10 +389,235 @@ fun ServiceCatalogScreen(
                                 }
                             }
                         }
+
+                        if (catalogState.hasMore) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (catalogState.isLoadingMore) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                    } else {
+                                        OutlinedButton(onClick = { viewModel.loadNextPage() }) {
+                                            Text("Xem thêm dịch vụ")
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             Spacer(Modifier.height(16.dp))
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        CatalogFilterBottomSheet(
+            state = catalogState,
+            onDismiss = { showFilterSheet = false },
+            onReset = {
+                viewModel.resetFilters()
+                showFilterSheet = false
+            },
+            onApply = { priceType, minPrice, maxPrice, minRating, attrFilters ->
+                viewModel.applyFilters(priceType, minPrice, maxPrice, minRating, attrFilters)
+                showFilterSheet = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun CatalogFilterBottomSheet(
+    state: ServiceCatalogUiState,
+    onDismiss: () -> Unit,
+    onReset: () -> Unit,
+    onApply: (String?, Long?, Long?, Double?, Map<String, String>) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var priceTypeDraft by remember(state.priceType) { mutableStateOf(state.priceType) }
+    var minPriceDraft by remember(state.minPrice) { mutableStateOf(state.minPrice?.toString() ?: "") }
+    var maxPriceDraft by remember(state.maxPrice) { mutableStateOf(state.maxPrice?.toString() ?: "") }
+    var minRatingDraft by remember(state.minRating) { mutableStateOf(state.minRating) }
+    var attrDraft by remember(state.attributeFilters) { mutableStateOf(state.attributeFilters) }
+
+    val filterableFields = remember(state.categoryFields) {
+        state.categoryFields.filter { it.active && it.filterable }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Lọc kết quả dịch vụ", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+
+            Text("Hình thức báo giá", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = priceTypeDraft == null,
+                    onClick = { priceTypeDraft = null },
+                    label = { Text("Tất cả") }
+                )
+                FilterChip(
+                    selected = priceTypeDraft == "FIXED",
+                    onClick = { priceTypeDraft = "FIXED" },
+                    label = { Text("Giá cố định") }
+                )
+                FilterChip(
+                    selected = priceTypeDraft == "QUOTE_REQUIRED",
+                    onClick = {
+                        priceTypeDraft = "QUOTE_REQUIRED"
+                        minPriceDraft = ""
+                        maxPriceDraft = ""
+                    },
+                    label = { Text("Khảo sát báo giá") }
+                )
+            }
+
+            if (priceTypeDraft != "QUOTE_REQUIRED") {
+                Text("Khoảng giá cố định (VNĐ)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = minPriceDraft,
+                        onValueChange = { minPriceDraft = it },
+                        label = { Text("Từ (VNĐ)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = maxPriceDraft,
+                        onValueChange = { maxPriceDraft = it },
+                        label = { Text("Đến (VNĐ)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+                }
+            }
+
+            Text("Đánh giá đơn vị tối thiểu", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = minRatingDraft == null,
+                    onClick = { minRatingDraft = null },
+                    label = { Text("Mọi mức") }
+                )
+                FilterChip(
+                    selected = minRatingDraft == 4.0,
+                    onClick = { minRatingDraft = 4.0 },
+                    label = { Text("Từ 4.0 ★") }
+                )
+                FilterChip(
+                    selected = minRatingDraft == 4.5,
+                    onClick = { minRatingDraft = 4.5 },
+                    label = { Text("Từ 4.5 ★") }
+                )
+            }
+
+            if (filterableFields.isNotEmpty()) {
+                Text("Thông số theo danh mục", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                filterableFields.forEach { field ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val title = if (!field.unit.isNullOrBlank()) "${field.label} (${field.unit})" else field.label
+                        Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        when (field.fieldType) {
+                            "BOOLEAN" -> {
+                                val current = attrDraft[field.code]
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = current == null,
+                                        onClick = { attrDraft = attrDraft - field.code },
+                                        label = { Text("Bất kỳ") }
+                                    )
+                                    FilterChip(
+                                        selected = current == "true",
+                                        onClick = { attrDraft = attrDraft + (field.code to "true") },
+                                        label = { Text("Có") }
+                                    )
+                                    FilterChip(
+                                        selected = current == "false",
+                                        onClick = { attrDraft = attrDraft + (field.code to "false") },
+                                        label = { Text("Không") }
+                                    )
+                                }
+                            }
+                            "SELECT", "MULTI_SELECT" -> {
+                                val current = attrDraft[field.code]
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    field.options.forEach { opt ->
+                                        FilterChip(
+                                            selected = current == opt.value,
+                                            onClick = {
+                                                attrDraft = if (current == opt.value) {
+                                                    attrDraft - field.code
+                                                } else {
+                                                    attrDraft + (field.code to opt.value)
+                                                }
+                                            },
+                                            label = { Text(opt.label) }
+                                        )
+                                    }
+                                }
+                            }
+                            else -> {
+                                OutlinedTextField(
+                                    value = attrDraft[field.code] ?: "",
+                                    onValueChange = { raw ->
+                                        attrDraft = if (raw.isBlank()) {
+                                            attrDraft - field.code
+                                        } else {
+                                            attrDraft + (field.code to raw.trim())
+                                        }
+                                    },
+                                    label = { Text("Nhập giá trị lọc") },
+                                    keyboardOptions = if (field.fieldType == "NUMBER") {
+                                        KeyboardOptions(keyboardType = KeyboardType.Number)
+                                    } else {
+                                        KeyboardOptions.Default
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) {
+                    Text("Đặt lại")
+                }
+                Button(
+                    onClick = {
+                        onApply(
+                            priceTypeDraft,
+                            minPriceDraft.trim().toLongOrNull(),
+                            maxPriceDraft.trim().toLongOrNull(),
+                            minRatingDraft,
+                            attrDraft
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Áp dụng")
                 }
             }
         }
