@@ -7,6 +7,7 @@ import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,11 +27,23 @@ sealed interface BookingCreateUiState {
 
 data class ServiceCatalogUiState(
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val categoriesLoading: Boolean = false,
     val categories: List<ServiceCategoryDto> = emptyList(),
     val categoriesError: String? = null,
     val services: List<ServiceOfferingDto> = emptyList(),
     val selectedCategory: String? = null,
+    val searchQuery: String = "",
+    val priceType: String? = null,
+    val minPrice: Long? = null,
+    val maxPrice: Long? = null,
+    val minRating: Double? = null,
+    val sort: String = "rating",
+    val categoryFields: List<ServiceCategoryFieldDto> = emptyList(),
+    val attributeFilters: Map<String, String> = emptyMap(),
+    val page: Int = 1,
+    val totalElements: Long = 0L,
+    val hasMore: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -44,6 +57,8 @@ class BookingViewModel(
     private val _createState = MutableStateFlow<BookingCreateUiState>(BookingCreateUiState.Idle)
     val createState: StateFlow<BookingCreateUiState> = _createState.asStateFlow()
     private var pendingQuote: Pair<CreateServiceRequestInput, String>? = null
+    private var catalogSearchJob: Job? = null
+    private var categoryFieldsJob: Job? = null
 
     init {
         loadCategories()
@@ -77,15 +92,159 @@ class BookingViewModel(
     }
 
     fun loadServices(category: String? = null) {
-        _catalogState.update { it.copy(isLoading = true, selectedCategory = category, errorMessage = null) }
-        viewModelScope.launch {
-            val res = repository.listServices(category)
+        val categoryChanged = _catalogState.value.selectedCategory != category
+        _catalogState.update {
+            it.copy(
+                selectedCategory = category,
+                attributeFilters = if (categoryChanged) emptyMap() else it.attributeFilters,
+                categoryFields = if (category == null) emptyList() else it.categoryFields,
+                page = 1,
+                errorMessage = null
+            )
+        }
+        if (categoryChanged) {
+            loadCategoryFields(category)
+        }
+        executeCatalogSearch(page = 1, append = false, debounced = false)
+    }
+
+    fun updateSearchQuery(query: String, debounced: Boolean = true) {
+        _catalogState.update { it.copy(searchQuery = query, page = 1, errorMessage = null) }
+        executeCatalogSearch(page = 1, append = false, debounced = debounced)
+    }
+
+    fun changeSort(sort: String) {
+        _catalogState.update { it.copy(sort = sort, page = 1, errorMessage = null) }
+        executeCatalogSearch(page = 1, append = false, debounced = false)
+    }
+
+    fun applyFilters(
+        priceType: String?,
+        minPrice: Long?,
+        maxPrice: Long?,
+        minRating: Double?,
+        attributeFilters: Map<String, String>
+    ) {
+        _catalogState.update {
+            it.copy(
+                priceType = priceType,
+                minPrice = minPrice,
+                maxPrice = maxPrice,
+                minRating = minRating,
+                attributeFilters = attributeFilters.filterValues { v -> v.isNotBlank() },
+                page = 1,
+                errorMessage = null
+            )
+        }
+        executeCatalogSearch(page = 1, append = false, debounced = false)
+    }
+
+    fun resetFilters() {
+        _catalogState.update {
+            it.copy(
+                searchQuery = "",
+                selectedCategory = null,
+                priceType = null,
+                minPrice = null,
+                maxPrice = null,
+                minRating = null,
+                sort = "rating",
+                categoryFields = emptyList(),
+                attributeFilters = emptyMap(),
+                page = 1,
+                errorMessage = null
+            )
+        }
+        categoryFieldsJob?.cancel()
+        executeCatalogSearch(page = 1, append = false, debounced = false)
+    }
+
+    fun loadNextPage() {
+        val cur = _catalogState.value
+        if (cur.isLoading || cur.isLoadingMore || !cur.hasMore) return
+        executeCatalogSearch(page = cur.page + 1, append = true, debounced = false)
+    }
+
+    fun retrySearch() {
+        executeCatalogSearch(page = 1, append = false, debounced = false)
+    }
+
+    private fun loadCategoryFields(categoryCode: String?) {
+        categoryFieldsJob?.cancel()
+        if (categoryCode.isNullOrBlank()) {
+            _catalogState.update { it.copy(categoryFields = emptyList()) }
+            return
+        }
+        categoryFieldsJob = viewModelScope.launch {
+            repository.listCategoryFields(categoryCode).onSuccess { fields ->
+                ensureActive()
+                _catalogState.update { state ->
+                    if (state.selectedCategory == categoryCode) {
+                        state.copy(categoryFields = fields)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    private fun executeCatalogSearch(page: Int, append: Boolean, debounced: Boolean) {
+        catalogSearchJob?.cancel()
+        _catalogState.update {
+            if (append) {
+                it.copy(isLoadingMore = true, errorMessage = null)
+            } else {
+                it.copy(isLoading = true, isLoadingMore = false, errorMessage = null)
+            }
+        }
+        catalogSearchJob = viewModelScope.launch {
+            if (debounced) {
+                delay(280L)
+            }
+            ensureActive()
+            val cur = _catalogState.value
+            val filter = CatalogSearchFilter(
+                q = cur.searchQuery.trim().takeIf { it.isNotEmpty() },
+                category = cur.selectedCategory,
+                priceType = cur.priceType,
+                minPrice = cur.minPrice,
+                maxPrice = cur.maxPrice,
+                minRating = cur.minRating,
+                sort = cur.sort,
+                attributeFilters = cur.attributeFilters,
+                page = page,
+                size = 20
+            )
+            val res = repository.searchServices(filter)
+            ensureActive()
             res.fold(
-                onSuccess = { list ->
-                    _catalogState.update { it.copy(isLoading = false, services = list) }
+                onSuccess = { result ->
+                    _catalogState.update { state ->
+                        val merged = if (append) {
+                            (state.services + result.items).distinctBy { it.id }
+                        } else {
+                            result.items
+                        }
+                        state.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            services = merged,
+                            page = page,
+                            totalElements = result.totalElements,
+                            hasMore = result.hasMore,
+                            errorMessage = null
+                        )
+                    }
                 },
                 onFailure = { err ->
-                    _catalogState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                    _catalogState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            errorMessage = err.message ?: "Không thể tải danh sách dịch vụ"
+                        )
+                    }
                 }
             )
         }

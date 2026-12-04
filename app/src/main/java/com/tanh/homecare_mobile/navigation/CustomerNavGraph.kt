@@ -41,6 +41,7 @@ import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestQuotationScreen
 
 internal fun NavGraphBuilder.customerNavGraph(
@@ -141,6 +142,9 @@ internal fun NavGraphBuilder.customerNavGraph(
                         onBackClick = { currentTab = CustomerTab.HOME },
                         onServiceSelected = { serviceId, providerId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
+                        },
+                        onServiceDetailClick = { serviceId ->
+                            navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")
                         },
                         onProviderClick = { providerId ->
                             navController.navigate("${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/$providerId")
@@ -339,8 +343,31 @@ internal fun NavGraphBuilder.customerNavGraph(
             onServiceSelected = { serviceId, providerId ->
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
             },
+            onServiceDetailClick = { serviceId ->
+                navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")
+            },
             onProviderClick = { providerId ->
                 navController.navigate("${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/$providerId")
+            }
+        )
+    }
+
+    roleDestination(
+        navController,
+        session,
+        route = "${AppRoutes.CUSTOMER_SERVICE_DETAIL}/{serviceId}",
+        arguments = listOf(navArgument("serviceId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val serviceId = backStackEntry.arguments?.getString("serviceId") ?: ""
+        ServiceDetailScreen(
+            serviceId = serviceId,
+            repository = CustomerDependencies.bookingRepository,
+            onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_SERVICE_CATALOG) },
+            onProviderClick = { providerId ->
+                navController.navigate("${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/$providerId")
+            },
+            onBookService = { srvId, prvId ->
+                navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$srvId&preferredProviderId=$prvId")
             }
         )
     }
@@ -358,6 +385,9 @@ internal fun NavGraphBuilder.customerNavGraph(
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onServiceSelected = { serviceId, prvId ->
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=$prvId")
+            },
+            onServiceDetailClick = { serviceId ->
+                navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")
             }
         )
     }

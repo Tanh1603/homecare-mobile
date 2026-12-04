@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 data class HouseholdDto(
@@ -89,7 +90,8 @@ data class DeviceDto(
     val purchaseDate: String? = null,
     val status: String = "ACTIVE",
     val originSource: String = "MANUAL",
-    val archivedAt: String? = null
+    val archivedAt: String? = null,
+    val specs: Map<String, JsonPrimitive>? = null
 ) {
     val isArchived: Boolean
         get() = status.equals("ARCHIVED", ignoreCase = true)
@@ -155,7 +157,8 @@ data class CreateDeviceRequest(
     val brand: String,
     val model: String? = null,
     val serialNumber: String? = null,
-    val purchaseDate: String? = null
+    val purchaseDate: String? = null,
+    val specs: Map<String, JsonPrimitive>? = null
 )
 
 @Serializable
@@ -236,7 +239,9 @@ data class UpdateDeviceRequest(
     val model: String? = null,
     val serialNumber: String? = null,
     val purchaseDate: String? = null,
-    val status: String? = null
+    val status: String? = null,
+    val specs: Map<String, JsonPrimitive>? = null,
+    val clearSpecs: Boolean? = null
 )
 
 @Serializable

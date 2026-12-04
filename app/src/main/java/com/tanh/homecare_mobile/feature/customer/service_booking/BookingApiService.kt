@@ -21,9 +21,24 @@ interface BookingApiService {
     @GET("services")
     suspend fun listServices(
         @Query("category") category: String? = null,
+        @Query("providerId") providerId: String? = null,
+        @Query("q") q: String? = null,
+        @Query("priceType") priceType: String? = null,
+        @Query("minPrice") minPrice: Long? = null,
+        @Query("maxPrice") maxPrice: Long? = null,
+        @Query("provinceCode") provinceCode: String? = null,
+        @Query("wardCode") wardCode: String? = null,
+        @Query("minRating") minRating: Double? = null,
+        @Query("sort") sort: String? = null,
+        @retrofit2.http.QueryMap attrFilters: Map<String, String> = emptyMap(),
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 50
     ): Response<ApiEnvelope<PageResponse<ServiceOfferingDto>>>
+
+    @GET("service-categories/{code}/fields")
+    suspend fun listCategoryFields(
+        @Path("code") categoryCode: String
+    ): Response<ApiEnvelope<List<ServiceCategoryFieldDto>>>
 
     @GET("services/{serviceId}")
     suspend fun getService(

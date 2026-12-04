@@ -9,7 +9,14 @@ import retrofit2.Response
 
 interface BookingRepository {
     suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> = Result.success(emptyList())
+    suspend fun listCategoryFields(categoryCode: String): Result<List<ServiceCategoryFieldDto>> = Result.success(emptyList())
     suspend fun listServices(category: String? = null): Result<List<ServiceOfferingDto>>
+    suspend fun searchServices(filter: CatalogSearchFilter): Result<CatalogPageResult> =
+        listServices(filter.category).map { list ->
+            CatalogPageResult(items = list, totalElements = list.size.toLong(), hasMore = false)
+        }
+    suspend fun listServicesForProvider(providerId: String): Result<List<ServiceOfferingDto>> =
+        listServices(null).map { list -> list.filter { it.providerId == providerId } }
     suspend fun getService(serviceId: String): Result<ServiceOfferingDto> =
         Result.failure(NotImplementedError())
     suspend fun listProviders(page: Int = 1, size: Int = 20): Result<List<ProviderDto>> =
@@ -134,6 +141,55 @@ class DefaultBookingRepository(
         }
     }
 
+    override suspend fun listCategoryFields(categoryCode: String): Result<List<ServiceCategoryFieldDto>> {
+        return try {
+            val res = apiService.listCategoryFields(categoryCode)
+            val body = res.body()?.data
+            if (res.isSuccessful && body != null) {
+                Result.success(body)
+            } else {
+                Result.failure(Exception("Không thể tải thuộc tính danh mục"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun searchServices(filter: CatalogSearchFilter): Result<CatalogPageResult> {
+        return try {
+            val queryAttrs = filter.attributeFilters
+                .filterValues { it.isNotBlank() }
+                .mapKeys { (code, _) -> "attr.$code" }
+            val res = apiService.listServices(
+                category = filter.category,
+                q = filter.q?.trim()?.takeIf { it.isNotEmpty() },
+                priceType = filter.priceType,
+                minPrice = filter.minPrice,
+                maxPrice = filter.maxPrice,
+                minRating = filter.minRating,
+                sort = filter.sort,
+                attrFilters = queryAttrs,
+                page = filter.page,
+                size = filter.size
+            )
+            val pageData = res.body()?.data
+            if (res.isSuccessful && pageData != null) {
+                val paged = pageData.toPagedResult()
+                Result.success(
+                    CatalogPageResult(
+                        items = paged.items,
+                        totalElements = paged.totalItems,
+                        hasMore = paged.hasNextPage
+                    )
+                )
+            } else {
+                Result.failure(Exception("Không thể tìm kiếm dịch vụ"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> {
         return try {
             val res = apiService.listServices(category = category)
@@ -141,6 +197,19 @@ class DefaultBookingRepository(
                 Result.success(res.body()!!.data!!.items)
             } else {
                 Result.failure(Exception("Failed to list services"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun listServicesForProvider(providerId: String): Result<List<ServiceOfferingDto>> {
+        return try {
+            val res = apiService.listServices(providerId = providerId)
+            if (res.isSuccessful && res.body()?.data != null) {
+                Result.success(res.body()!!.data!!.items)
+            } else {
+                Result.failure(Exception("Failed to list provider services"))
             }
         } catch (e: Exception) {
             Result.failure(e)

@@ -22,6 +22,78 @@ data class ServiceCategoryDto(
 )
 
 @Serializable
+data class ServiceCategoryFieldOptionDto(
+    val value: String,
+    val label: String
+)
+
+@Serializable
+data class ServiceCategoryFieldDto(
+    val id: String,
+    val categoryId: String? = null,
+    val code: String,
+    val label: String,
+    val helpText: String? = null,
+    val fieldType: String,
+    val required: Boolean = false,
+    val filterable: Boolean = false,
+    val active: Boolean = true,
+    val displayOrder: Int = 0,
+    val unit: String? = null,
+    val options: List<ServiceCategoryFieldOptionDto> = emptyList()
+)
+
+data class CatalogSearchFilter(
+    val q: String? = null,
+    val category: String? = null,
+    val priceType: String? = null,
+    val minPrice: Long? = null,
+    val maxPrice: Long? = null,
+    val minRating: Double? = null,
+    val sort: String = "rating",
+    val attributeFilters: Map<String, String> = emptyMap(),
+    val page: Int = 1,
+    val size: Int = 20
+)
+
+data class CatalogPageResult(
+    val items: List<ServiceOfferingDto>,
+    val totalElements: Long,
+    val hasMore: Boolean
+)
+
+@Serializable
+data class OfferingMediaItemDto(
+    val mediaId: String,
+    val url: String? = null,
+    val displayOrder: Int = 0
+)
+
+@Serializable
+data class OfferingAttributeDetailDto(
+    val code: String,
+    val label: String,
+    val fieldType: String,
+    val displayValue: String,
+    val unit: String? = null
+)
+
+@Serializable
+data class DeviceAttributeRuleDto(
+    val specKey: String,
+    val linkedFieldCode: String? = null,
+    val comparator: String? = null,
+    val allowedValues: List<String>? = null
+)
+
+@Serializable
+data class DeviceCompatibilitySpecDto(
+    val supportedDeviceTypes: List<String> = emptyList(),
+    val supportedBrands: List<String> = emptyList(),
+    val attributeRules: List<DeviceAttributeRuleDto> = emptyList()
+)
+
+@Serializable
 data class ServiceOfferingDto(
     val id: String,
     val providerId: String,
@@ -34,7 +106,20 @@ data class ServiceOfferingDto(
     val active: Boolean = true,
     val priceType: String? = null,
     val inspectionFee: Long? = null,
-    val inspectionFeePolicy: String? = null
+    val inspectionFeePolicy: String? = null,
+    val workmanshipDurationDays: Int = 7,
+    val coverageAreas: List<CoverageAreaDto> = emptyList(),
+    val publicationStatus: String = "PUBLISHED",
+    val shortDescription: String? = null,
+    val includedWork: String? = null,
+    val excludedWork: String? = null,
+    val preparationNotes: String? = null,
+    val thumbnailMediaId: String? = null,
+    val thumbnailUrl: String? = null,
+    val galleryMedia: List<OfferingMediaItemDto> = emptyList(),
+    val attributeDetails: List<OfferingAttributeDetailDto> = emptyList(),
+    val compatibilityMode: String = "NOT_APPLICABLE",
+    val deviceCompatibility: DeviceCompatibilitySpecDto? = null
 ) {
     val formattedPrice: String
         get() = when {
@@ -48,6 +133,19 @@ data class ServiceOfferingDto(
 }
 
 @Serializable
+data class VerifiedCategoryBadgeDto(
+    val code: String,
+    val name: String
+)
+
+@Serializable
+data class CoverageAreaDto(
+    val locationCode: String,
+    val level: String,
+    val active: Boolean = true
+)
+
+@Serializable
 data class ProviderDto(
     val id: String,
     val name: String,
@@ -55,7 +153,17 @@ data class ProviderDto(
     val city: String? = "TP. Hồ Chí Minh",
     val phone: String? = null,
     val ratingAvg: Double = 5.0,
-    val status: String = "ACTIVE"
+    val reviewCount: Int = 0,
+    val status: String = "ACTIVE",
+    val logoUrl: String? = null,
+    val coverUrl: String? = null,
+    val shortIntro: String? = null,
+    val detailedDescription: String? = null,
+    val publicPhone: String? = null,
+    val publicEmail: String? = null,
+    val identityVerified: Boolean = false,
+    val verifiedCategories: List<VerifiedCategoryBadgeDto> = emptyList(),
+    val coverageAreas: List<CoverageAreaDto> = emptyList()
 )
 
 @Serializable

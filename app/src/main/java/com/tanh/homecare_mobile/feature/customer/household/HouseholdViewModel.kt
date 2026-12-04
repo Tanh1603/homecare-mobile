@@ -249,6 +249,7 @@ class HouseholdViewModel(
         model: String?,
         serialNumber: String?,
         purchaseDate: String?,
+        specs: Map<String, kotlinx.serialization.json.JsonPrimitive>? = null,
         onSuccess: (DeviceDto) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -259,7 +260,8 @@ class HouseholdViewModel(
                 brand = brand,
                 model = model?.takeIf { it.isNotBlank() },
                 serialNumber = serialNumber,
-                purchaseDate = purchaseDate
+                purchaseDate = purchaseDate,
+                specs = specs?.takeIf { it.isNotEmpty() }
             )
             val res = repository.createDevice(req)
             res.fold(

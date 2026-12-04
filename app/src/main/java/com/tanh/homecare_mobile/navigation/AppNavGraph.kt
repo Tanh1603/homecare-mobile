@@ -63,6 +63,7 @@ object AppRoutes {
     const val CUSTOMER_ADD_APPLIANCE = "customer_add_appliance"
     const val CUSTOMER_APPLIANCE_DETAIL = "customer_appliance_detail"
     const val CUSTOMER_SERVICE_CATALOG = "customer_service_catalog"
+    const val CUSTOMER_SERVICE_DETAIL = "customer_service_detail"
     const val CUSTOMER_PROVIDER_DETAIL = "customer_provider_detail"
     const val CUSTOMER_BOOKING_CREATE = "customer_booking_create"
     const val CUSTOMER_BOOKING_DETAIL = "customer_booking_detail"
