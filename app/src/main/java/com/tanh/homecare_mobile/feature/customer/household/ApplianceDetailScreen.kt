@@ -211,6 +211,10 @@ fun Modifier.ApplianceDetailScreen(
 
     val completingSchedule = schedules.firstOrNull { it.id == completingScheduleId }
     if (completingSchedule != null) {
+        val selectCompletionMode: (String) -> Unit = { mode ->
+            completionMode = mode
+            completionBookingId = null
+        }
         AlertDialog(
             onDismissRequest = { if (!uiState.isCompletingMaintenance) completingScheduleId = null },
             title = { Text("Xác nhận hoàn tất kỳ bảo dưỡng") },
@@ -224,37 +228,30 @@ fun Modifier.ApplianceDetailScreen(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
-                            completionMode = "SELF_REPORTED"
-                            completionBookingId = null
+                            selectCompletionMode("SELF_REPORTED")
                         },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = completionMode == "SELF_REPORTED",
-                            onClick = {
-                                completionMode = "SELF_REPORTED"
-                                completionBookingId = null
-                            }
+                            onClick = { selectCompletionMode("SELF_REPORTED") }
                         )
                         Text("Tôi tự báo đã bảo dưỡng")
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
-                            completionMode = "BOOKING_VERIFIED"
-                            completionBookingId = null
+                            selectCompletionMode("BOOKING_VERIFIED")
                         },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = completionMode == "BOOKING_VERIFIED",
-                            onClick = {
-                                completionMode = "BOOKING_VERIFIED"
-                                completionBookingId = null
-                            }
+                            onClick = { selectCompletionMode("BOOKING_VERIFIED") }
                         )
                         Text("Dùng Booking đã nghiệm thu")
                     }
-                    if (completionMode == "SELF_REPORTED") {
+                    val isSelfReported = completionMode == "SELF_REPORTED"
+                    if (isSelfReported) {
                         Text(
                             "Có thể liên kết Booking chưa nghiệm thu (không bắt buộc).",
                             style = MaterialTheme.typography.bodySmall,
@@ -270,74 +267,49 @@ fun Modifier.ApplianceDetailScreen(
                             )
                             Text("Không liên kết Booking")
                         }
-                        val unacceptedBookings = uiState.completionBookings.filterNot {
-                            it.status.equals("ACCEPTED", ignoreCase = true)
-                        }
-                        when {
-                            uiState.isLoadingCompletionBookings -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                            uiState.completionBookingsError != null -> Column {
-                                Text(uiState.completionBookingsError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = { viewModel.loadCompletionBookingsForDevice(deviceId) }) {
-                                    Text("Tải lại danh sách Booking")
-                                }
-                            }
-                            unacceptedBookings.isEmpty() -> Text(
-                                "Không có Booking chưa nghiệm thu cho thiết bị này.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            else -> androidx.compose.foundation.lazy.LazyColumn(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
-                            ) {
-                                items(unacceptedBookings, key = { it.id }) { booking ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            completionBookingId = booking.id
-                                        },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RadioButton(
-                                            selected = completionBookingId == booking.id,
-                                            onClick = { completionBookingId = booking.id }
-                                        )
-                                        Column {
-                                            Text(booking.serviceName ?: "Dịch vụ", style = MaterialTheme.typography.bodyMedium)
-                                            Text("${booking.id.take(8)} · ${booking.statusVi}", style = MaterialTheme.typography.bodySmall)
-                                        }
-                                    }
-                                }
+                    }
+                    val visibleBookings = uiState.completionBookings.filter {
+                        val isAccepted = it.status.equals("ACCEPTED", ignoreCase = true)
+                        if (isSelfReported) !isAccepted else isAccepted
+                    }
+                    when {
+                        uiState.isLoadingCompletionBookings -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        uiState.completionBookingsError != null -> Column {
+                            Text(uiState.completionBookingsError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { viewModel.loadCompletionBookingsForDevice(deviceId) }) {
+                                Text("Tải lại danh sách Booking")
                             }
                         }
-                    } else {
-                        when {
-                            uiState.isLoadingCompletionBookings -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                            uiState.completionBookingsError != null -> Column {
-                                Text(uiState.completionBookingsError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = { viewModel.loadCompletionBookingsForDevice(deviceId) }) {
-                                    Text("Tải lại danh sách Booking")
-                                }
-                            }
-                            uiState.completionBookings.none { it.status.equals("ACCEPTED", ignoreCase = true) } -> Text(
-                                "Không có Booking đã nghiệm thu cho thiết bị này.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            else -> androidx.compose.foundation.lazy.LazyColumn(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
-                            ) {
-                                items(uiState.completionBookings.filter { it.status.equals("ACCEPTED", ignoreCase = true) }, key = { it.id }) { booking ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable {
-                                            completionBookingId = booking.id
-                                        },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RadioButton(
-                                            selected = completionBookingId == booking.id,
-                                            onClick = { completionBookingId = booking.id }
-                                        )
-                                        Column {
-                                            Text(booking.serviceName ?: "Dịch vụ", style = MaterialTheme.typography.bodyMedium)
-                                            Text(booking.id.take(8), style = MaterialTheme.typography.bodySmall)
+                        visibleBookings.isEmpty() -> Text(
+                            if (isSelfReported) {
+                                "Không có Booking chưa nghiệm thu cho thiết bị này."
+                            } else {
+                                "Không có Booking đã nghiệm thu cho thiết bị này."
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        else -> androidx.compose.foundation.lazy.LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                        ) {
+                            items(visibleBookings, key = { it.id }) { booking ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        completionBookingId = booking.id
+                                    },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = completionBookingId == booking.id,
+                                        onClick = { completionBookingId = booking.id }
+                                    )
+                                    Column {
+                                        Text(booking.serviceName ?: "Dịch vụ", style = MaterialTheme.typography.bodyMedium)
+                                        val details = if (isSelfReported) {
+                                            "${booking.id.take(8)} · ${booking.statusVi}"
+                                        } else {
+                                            booking.id.take(8)
                                         }
+                                        Text(details, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
