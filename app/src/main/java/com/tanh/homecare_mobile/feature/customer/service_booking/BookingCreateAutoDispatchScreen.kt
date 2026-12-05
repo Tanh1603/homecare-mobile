@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -124,7 +125,9 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     }
     var address by remember { mutableStateOf(initialAddress ?: "") }
     var selectedDeviceId by remember(deviceId) { mutableStateOf(deviceId) }
-    var issueMediaIds by remember(initialIssueMediaIds) { mutableStateOf(initialIssueMediaIds) }
+    var issueMediaIds by rememberSaveable(initialIssueMediaIds) {
+        mutableStateOf(ArrayList(initialIssueMediaIds))
+    }
     var isUploadingIssueMedia by remember { mutableStateOf(false) }
     var issueMediaUploadProgress by remember { mutableStateOf(0) }
     var issueMediaUploadError by remember { mutableStateOf<String?>(null) }
@@ -135,9 +138,14 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     val isWarrantyClaim = !warrantyId.isNullOrBlank()
     val hasPreferredProvider = !preferredProviderId.isNullOrBlank()
     val needsQuote = !isWarrantyClaim && selectedService?.priceType == "QUOTE_REQUIRED"
-    var submittedWindow by remember(
-        selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot, notes.trim(), issueMediaIds
-    ) { mutableStateOf<BookingTimeWindow?>(null) }
+    var bookingWindowAnchorMillis by rememberSaveable(
+        selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot,
+        selectedService?.estimatedDurationMinutes, needsQuote, isWarrantyClaim
+    ) { mutableLongStateOf(System.currentTimeMillis()) }
+    val bookingWindow = selectedTimeSlot?.let { slot ->
+        if (needsQuote || isWarrantyClaim) slot.window(bookingWindowAnchorMillis)
+        else slot.appointment(bookingWindowAnchorMillis, selectedService?.estimatedDurationMinutes ?: 60)
+    }
 
     val issueMediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = MAX_BOOKING_ISSUE_MEDIA)
@@ -154,7 +162,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     )
                     result.fold(
                         onSuccess = { uploaded ->
-                            issueMediaIds = addBookingIssueMedia(issueMediaIds, uploaded.mediaId)
+                            issueMediaIds = ArrayList(addBookingIssueMedia(issueMediaIds, uploaded.mediaId))
                         },
                         onFailure = { error ->
                             issueMediaUploadError = error.message ?: "Không thể tải ảnh sự cố lên."
@@ -305,7 +313,8 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 BookingTimeSlot.entries.forEach { slot ->
                     val durationMinutes = selectedService?.estimatedDurationMinutes?.coerceAtLeast(1) ?: 60
                     val slotLabel = if (!needsQuote && !isWarrantyClaim) {
-                        val start = slot.appointment(System.currentTimeMillis(), durationMinutes).start
+                        val start = if (selectedTimeSlot == slot) bookingWindow?.start
+                            else slot.appointment(System.currentTimeMillis(), durationMinutes).start
                         "${formatLocalBookingTime(start) ?: slot.label} · khoảng $durationMinutes phút"
                     } else {
                         slot.label
@@ -421,7 +430,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     issueMediaIds.forEachIndexed { index, mediaId ->
                         FilterChip(
                             selected = true,
-                            onClick = { issueMediaIds = issueMediaIds.filterNot { it == mediaId } },
+                            onClick = { issueMediaIds = ArrayList(issueMediaIds.filterNot { it == mediaId }) },
                             label = { Text("Ảnh #${index + 1} ×") }
                         )
                     }
@@ -433,42 +442,27 @@ fun Modifier.BookingCreateAutoDispatchScreen(
             // Kiểm tra lịch trống & tương thích (MVP-05.1 — không giữ chỗ)
             LaunchedEffect(
                 selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot,
-                selectedService?.estimatedDurationMinutes, needsQuote, isWarrantyClaim
+                selectedService?.estimatedDurationMinutes, needsQuote, isWarrantyClaim, bookingWindow
             ) {
                 if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)
-                    && !selectedAddressId.isNullOrBlank() && selectedTimeSlot != null) {
-                    val slot = selectedTimeSlot!!
-                    val now = System.currentTimeMillis()
-                    val window = if (needsQuote) slot.window(now)
-                        else slot.appointment(now, selectedService?.estimatedDurationMinutes ?: 60)
+                    && !selectedAddressId.isNullOrBlank() && bookingWindow != null) {
                     viewModel.previewAvailability(
                         serviceId = selectedServiceId,
                         serviceAddressId = selectedAddressId,
                         deviceId = selectedDeviceId,
                         deviceType = null,
-                        preferredStart = window.start,
-                        preferredEnd = window.end
+                        preferredStart = bookingWindow.start,
+                        preferredEnd = bookingWindow.end
                     )
                 } else {
                     viewModel.clearAvailabilityPreview()
                 }
             }
             val retryAvailabilityPreview = {
-                val slot = selectedTimeSlot
                 val addressId = selectedAddressId
                 if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)
-                    && !addressId.isNullOrBlank() && slot != null) {
-                    val now = System.currentTimeMillis()
-                    val window = if (needsQuote) slot.window(now)
-                        else slot.appointment(now, selectedService?.estimatedDurationMinutes ?: 60)
-                    viewModel.previewAvailability(
-                        serviceId = selectedServiceId,
-                        serviceAddressId = addressId,
-                        deviceId = selectedDeviceId,
-                        deviceType = null,
-                        preferredStart = window.start,
-                        preferredEnd = window.end
-                    )
+                    && !addressId.isNullOrBlank() && selectedTimeSlot != null) {
+                    bookingWindowAnchorMillis = System.currentTimeMillis()
                 } else {
                     viewModel.clearAvailabilityPreview()
                 }
@@ -603,11 +597,10 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         scope.launch { snackbarHostState.showSnackbar("Vui lòng chọn hoặc thêm địa chỉ.") }
                         return@Button
                     }
-                    val window = submittedWindow ?: run {
-                        val now = System.currentTimeMillis()
-                        val selectedWindow = if (needsQuote || isWarrantyClaim) slot.window(now)
-                            else slot.appointment(now, service.estimatedDurationMinutes)
-                        selectedWindow.also { submittedWindow = it }
+                    val window = bookingWindow ?: if (needsQuote || isWarrantyClaim) {
+                        slot.window(System.currentTimeMillis())
+                    } else {
+                        slot.appointment(System.currentTimeMillis(), service.estimatedDurationMinutes)
                     }
                     viewModel.submitServiceOrder(
                         service = service,
