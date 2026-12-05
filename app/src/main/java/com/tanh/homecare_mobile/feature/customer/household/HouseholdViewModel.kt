@@ -33,9 +33,9 @@ data class HouseholdUiState(
     val maintenanceSchedules: List<MaintenanceScheduleDto> = emptyList(),
     val isLoadingMaintenanceSchedules: Boolean = false,
     val maintenanceSchedulesError: String? = null,
-    val acceptedBookings: List<BookingDto> = emptyList(),
-    val isLoadingAcceptedBookings: Boolean = false,
-    val acceptedBookingsError: String? = null,
+    val completionBookings: List<BookingDto> = emptyList(),
+    val isLoadingCompletionBookings: Boolean = false,
+    val completionBookingsError: String? = null,
     val isCompletingMaintenance: Boolean = false,
     val addresses: List<UserAddressDto> = emptyList(),
     val provinces: List<LocationDto> = emptyList(),
@@ -412,27 +412,36 @@ class HouseholdViewModel(
         }
     }
 
-    fun loadAcceptedBookingsForDevice(deviceId: String) {
+    fun loadCompletionBookingsForDevice(deviceId: String) {
         val repo = bookingRepository
         if (repo == null) {
-            _uiState.update { it.copy(acceptedBookingsError = "Không thể tải danh sách booking.") }
+            _uiState.update { it.copy(completionBookingsError = "Không thể tải danh sách booking.") }
             return
         }
-        _uiState.update { it.copy(isLoadingAcceptedBookings = true, acceptedBookingsError = null, acceptedBookings = emptyList()) }
+        _uiState.update {
+            it.copy(
+                isLoadingCompletionBookings = true,
+                completionBookingsError = null,
+                completionBookings = emptyList()
+            )
+        }
         viewModelScope.launch {
-            repo.listBookings(status = "ACCEPTED").fold(
+            repo.listBookings().fold(
                 onSuccess = { bookings ->
                     _uiState.update {
                         it.copy(
-                            isLoadingAcceptedBookings = false,
-                            acceptedBookings = bookings.filter { booking ->
-                                booking.status.equals("ACCEPTED", ignoreCase = true) && booking.deviceId == deviceId
+                            isLoadingCompletionBookings = false,
+                            completionBookings = bookings.filter { booking ->
+                                booking.deviceId == deviceId
+                                    && !booking.status.equals("CANCELLED", ignoreCase = true)
                             }
                         )
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update { it.copy(isLoadingAcceptedBookings = false, acceptedBookingsError = error.message) }
+                    _uiState.update {
+                        it.copy(isLoadingCompletionBookings = false, completionBookingsError = error.message)
+                    }
                 }
             )
         }
@@ -468,10 +477,6 @@ class HouseholdViewModel(
                 }
             )
         }
-    }
-
-    fun clearAcceptedBookingError() {
-        _uiState.update { it.copy(acceptedBookingsError = null) }
     }
 
     fun clearCareHistoryError() {

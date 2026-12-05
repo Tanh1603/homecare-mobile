@@ -199,7 +199,8 @@ data class CareRecordDto(
     val serviceCategoryCode: String? = null,
     val serviceCategoryName: String? = null,
     val maintenanceScheduleId: String? = null,
-    val scheduleOccurrenceDueOn: String? = null
+    val scheduleOccurrenceDueOn: String? = null,
+    val selfReportedAt: String? = null
 ) {
     val isVerifiedFromBooking: Boolean
         get() = source?.equals("BOOKING_VERIFIED", ignoreCase = true)

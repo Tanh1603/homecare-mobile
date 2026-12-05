@@ -223,42 +223,107 @@ fun Modifier.ApplianceDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { completionMode = "SELF_REPORTED" },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            completionMode = "SELF_REPORTED"
+                            completionBookingId = null
+                        },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = completionMode == "SELF_REPORTED",
-                            onClick = { completionMode = "SELF_REPORTED" }
+                            onClick = {
+                                completionMode = "SELF_REPORTED"
+                                completionBookingId = null
+                            }
                         )
                         Text("Tôi tự báo đã bảo dưỡng")
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().clickable { completionMode = "BOOKING_VERIFIED" },
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            completionMode = "BOOKING_VERIFIED"
+                            completionBookingId = null
+                        },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = completionMode == "BOOKING_VERIFIED",
-                            onClick = { completionMode = "BOOKING_VERIFIED" }
+                            onClick = {
+                                completionMode = "BOOKING_VERIFIED"
+                                completionBookingId = null
+                            }
                         )
                         Text("Dùng Booking đã nghiệm thu")
                     }
-                    if (completionMode == "BOOKING_VERIFIED") {
+                    if (completionMode == "SELF_REPORTED") {
+                        Text(
+                            "Có thể liên kết Booking chưa nghiệm thu (không bắt buộc).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { completionBookingId = null },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = completionBookingId == null,
+                                onClick = { completionBookingId = null }
+                            )
+                            Text("Không liên kết Booking")
+                        }
+                        val unacceptedBookings = uiState.completionBookings.filterNot {
+                            it.status.equals("ACCEPTED", ignoreCase = true)
+                        }
                         when {
-                            uiState.isLoadingAcceptedBookings -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                            uiState.acceptedBookingsError != null -> Column {
-                                Text(uiState.acceptedBookingsError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = { viewModel.loadAcceptedBookingsForDevice(deviceId) }) {
+                            uiState.isLoadingCompletionBookings -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                            uiState.completionBookingsError != null -> Column {
+                                Text(uiState.completionBookingsError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = { viewModel.loadCompletionBookingsForDevice(deviceId) }) {
                                     Text("Tải lại danh sách Booking")
                                 }
                             }
-                            uiState.acceptedBookings.isEmpty() -> Text(
+                            unacceptedBookings.isEmpty() -> Text(
+                                "Không có Booking chưa nghiệm thu cho thiết bị này.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            else -> androidx.compose.foundation.lazy.LazyColumn(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                            ) {
+                                items(unacceptedBookings, key = { it.id }) { booking ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            completionBookingId = booking.id
+                                        },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = completionBookingId == booking.id,
+                                            onClick = { completionBookingId = booking.id }
+                                        )
+                                        Column {
+                                            Text(booking.serviceName ?: "Dịch vụ", style = MaterialTheme.typography.bodyMedium)
+                                            Text("${booking.id.take(8)} · ${booking.statusVi}", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        when {
+                            uiState.isLoadingCompletionBookings -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                            uiState.completionBookingsError != null -> Column {
+                                Text(uiState.completionBookingsError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = { viewModel.loadCompletionBookingsForDevice(deviceId) }) {
+                                    Text("Tải lại danh sách Booking")
+                                }
+                            }
+                            uiState.completionBookings.none { it.status.equals("ACCEPTED", ignoreCase = true) } -> Text(
                                 "Không có Booking đã nghiệm thu cho thiết bị này.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             else -> androidx.compose.foundation.lazy.LazyColumn(
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
                             ) {
-                                items(uiState.acceptedBookings, key = { it.id }) { booking ->
+                                items(uiState.completionBookings.filter { it.status.equals("ACCEPTED", ignoreCase = true) }, key = { it.id }) { booking ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {
                                             completionBookingId = booking.id
@@ -475,7 +540,7 @@ fun Modifier.ApplianceDetailScreen(
                             completionMode = "SELF_REPORTED"
                             completionBookingId = null
                             completingScheduleId = schedule.id
-                            viewModel.loadAcceptedBookingsForDevice(device.id)
+                            viewModel.loadCompletionBookingsForDevice(device.id)
                         },
                         onToggleReminder = { scheduleId, enabled ->
                             viewModel.toggleMaintenanceReminder(device.id, scheduleId, enabled)
@@ -858,8 +923,8 @@ private fun ApplianceCareRecordsTab(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text("Ngày thực hiện: ${cr.occurredAt ?: "---"}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                            if (cr.isVerifiedFromBooking && cr.createdAt != null && cr.createdAt != cr.occurredAt) {
-                                Text("Ngày khách báo: ${cr.createdAt}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                            if (cr.selfReportedAt != null) {
+                                Text("Ngày khách báo: ${cr.selfReportedAt}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
                             }
                         }
                     }
@@ -1005,7 +1070,7 @@ private fun ApplianceMaintenanceTab(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "Bạn nhận tối đa một lời nhắc mỗi kỳ, trước hạn ${schedules.firstOrNull()?.reminderLeadTimeDays ?: 7} ngày. Hệ thống không tự đặt lịch thay bạn.",
+                            text = "Bạn nhận tối đa một lời nhắc mỗi kỳ theo thời gian nhắc đã thiết lập. Hệ thống không tự động đặt lịch thay bạn.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
