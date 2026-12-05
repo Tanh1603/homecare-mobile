@@ -150,7 +150,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     val issueMediaPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = MAX_BOOKING_ISSUE_MEDIA)
     ) { uris ->
-        if (uris.isNotEmpty() && issueMediaIds.size < 5 && !isUploadingIssueMedia) {
+        if (uris.isNotEmpty() && issueMediaIds.size < MAX_BOOKING_ISSUE_MEDIA && !isUploadingIssueMedia) {
             scope.launch {
                 isUploadingIssueMedia = true
                 issueMediaUploadError = null
@@ -405,7 +405,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 )
             }
 
-            Text("Ảnh sự cố (tối đa 5)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Ảnh sự cố (tối đa $MAX_BOOKING_ISSUE_MEDIA)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Button(
                 enabled = !isUploadingIssueMedia && remainingBookingIssueMediaSlots(issueMediaIds.size) > 0,
                 onClick = {
