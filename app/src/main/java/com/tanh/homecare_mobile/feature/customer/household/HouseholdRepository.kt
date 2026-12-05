@@ -62,6 +62,10 @@ interface HouseholdRepository {
         Result.failure(NotImplementedError())
     suspend fun skipMaintenanceSchedule(deviceId: String, scheduleId: String): Result<MaintenanceScheduleDto> =
         Result.failure(NotImplementedError())
+    suspend fun completeMaintenanceSchedule(
+        scheduleId: String,
+        request: CompleteMaintenanceScheduleRequest
+    ): Result<MaintenanceCompletionDto> = Result.failure(NotImplementedError())
     suspend fun deleteMaintenanceSchedule(deviceId: String, scheduleId: String): Result<Unit> =
         Result.failure(NotImplementedError())
 }
@@ -176,7 +180,9 @@ class DefaultHouseholdRepository(
     override suspend fun getDeviceWarranties(deviceId: String): Result<List<WarrantyDto>> {
         return try {
             val res = apiService.getDeviceWarranties(deviceId)
-            Result.success(if (res.isSuccessful) res.body()?.data?.items ?: emptyList() else emptyList())
+            if (!res.isSuccessful) return Result.failure(IllegalStateException("Failed to load care history (${res.code()})."))
+            val data = res.body()?.data ?: return Result.failure(IllegalStateException("Care history response was empty."))
+            Result.success(data.items)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -194,7 +200,9 @@ class DefaultHouseholdRepository(
     override suspend fun getDeviceCareRecords(deviceId: String): Result<List<CareRecordDto>> {
         return try {
             val res = apiService.getDeviceCareRecords(deviceId)
-            Result.success(if (res.isSuccessful) res.body()?.data?.items ?: emptyList() else emptyList())
+            if (!res.isSuccessful) return Result.failure(IllegalStateException("Failed to load maintenance schedules (${res.code()})."))
+            val data = res.body()?.data ?: return Result.failure(IllegalStateException("Maintenance schedule response was empty."))
+            Result.success(data.items)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -236,6 +244,14 @@ class DefaultHouseholdRepository(
         scheduleId: String
     ): Result<MaintenanceScheduleDto> =
         unwrapData("Failed to skip maintenance schedule") { apiService.skipMaintenanceSchedule(scheduleId) }
+
+    override suspend fun completeMaintenanceSchedule(
+        scheduleId: String,
+        request: CompleteMaintenanceScheduleRequest
+    ): Result<MaintenanceCompletionDto> =
+        unwrapData("Failed to complete maintenance schedule") {
+            apiService.completeMaintenanceSchedule(scheduleId, request)
+        }
 
     override suspend fun deleteMaintenanceSchedule(deviceId: String, scheduleId: String): Result<Unit> =
         unwrapUnit("Failed to delete maintenance schedule") { apiService.deleteMaintenanceSchedule(scheduleId) }

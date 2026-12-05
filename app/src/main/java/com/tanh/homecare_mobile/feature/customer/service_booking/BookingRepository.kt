@@ -121,6 +121,10 @@ interface BookingRepository {
     suspend fun getBookingWarrantySnapshots(
         bookingId: String
     ): Result<BookingWarrantySnapshotsDto> = Result.success(BookingWarrantySnapshotsDto())
+    suspend fun listPartsUsage(bookingId: String): Result<List<BookingPartsUsageDto>> =
+        Result.failure(NotImplementedError())
+    suspend fun listWarrantyClaims(bookingId: String): Result<List<WarrantyClaimDto>> =
+        Result.failure(NotImplementedError())
     suspend fun submitWarrantyClaim(
         request: SubmitWarrantyClaimRequest
     ): Result<WarrantyClaimDto> = Result.failure(NotImplementedError())
@@ -606,6 +610,18 @@ class DefaultBookingRepository(
         val res = apiService.getBookingWarrantySnapshots(bookingId)
         if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
         else BookingWarrantySnapshotsDto()
+    }
+
+    override suspend fun listPartsUsage(bookingId: String): Result<List<BookingPartsUsageDto>> = runCatching {
+        val response = apiService.listPartsUsage(bookingId)
+        check(response.isSuccessful) { "Không thể tải linh kiện đã sử dụng" }
+        requireNotNull(response.body()?.data)
+    }
+
+    override suspend fun listWarrantyClaims(bookingId: String): Result<List<WarrantyClaimDto>> = runCatching {
+        val response = apiService.listWarrantyClaims(bookingId = bookingId)
+        check(response.isSuccessful) { "Không thể tải trạng thái yêu cầu bảo hành" }
+        requireNotNull(response.body()?.data?.items)
     }
 
     override suspend fun submitWarrantyClaim(

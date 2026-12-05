@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPaymentSummaryDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPartsUsageDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingWarrantySnapshotsDto
@@ -12,6 +13,7 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.SubmitWarrantyClaimRequest
+import com.tanh.homecare_mobile.feature.customer.service_booking.WarrantyClaimDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,12 @@ data class ActivityUiState(
     val selectedBooking: BookingDto? = null,
     val warrantySnapshots: BookingWarrantySnapshotsDto? = null,
     val payment: BookingPaymentSummaryDto? = null,
+    val partsUsage: List<BookingPartsUsageDto> = emptyList(),
+    val isLoadingPartsUsage: Boolean = false,
+    val partsUsageError: String? = null,
+    val warrantyClaims: List<WarrantyClaimDto> = emptyList(),
+    val isLoadingWarrantyClaims: Boolean = false,
+    val warrantyClaimsError: String? = null,
     val revisedQuotations: List<QuotationDto> = emptyList(),
     val isSubmittingRevisedQuote: Boolean = false,
     val errorMessage: String? = null
@@ -89,19 +97,41 @@ class CustomerActivityViewModel(
                             selectedBooking = b,
                             warrantySnapshots = null,
                             payment = null,
+                            partsUsage = emptyList(),
+                            isLoadingPartsUsage = b.status == "COMPLETED",
+                            partsUsageError = null,
+                            warrantyClaims = emptyList(),
+                            isLoadingWarrantyClaims = b.status in listOf("ACCEPTED", "COMPLETED"),
+                            warrantyClaimsError = null,
                             revisedQuotations = emptyList()
                         )
                     }
                     val snapshots = async { bookingRepository.getBookingWarrantySnapshots(bookingId).getOrNull() }
                     val payment = async { bookingRepository.getBookingPayments(bookingId).getOrNull() }
                     val revised = async { bookingRepository.listRevisedQuotations(bookingId).getOrDefault(emptyList()) }
+                    val parts = async {
+                        if (b.status == "COMPLETED") bookingRepository.listPartsUsage(bookingId)
+                        else Result.success(emptyList<BookingPartsUsageDto>())
+                    }
+                    val claims = async {
+                        if (b.status in listOf("ACCEPTED", "COMPLETED")) bookingRepository.listWarrantyClaims(bookingId)
+                        else Result.success(emptyList<WarrantyClaimDto>())
+                    }
                     val fetchedSnapshots = snapshots.await()
                     val fetchedPayment = payment.await()
                     val fetchedRevised = revised.await()
+                    val fetchedParts = parts.await()
+                    val fetchedClaims = claims.await()
                     _uiState.update {
                         if (it.selectedBooking?.id == bookingId) it.copy(
                             warrantySnapshots = fetchedSnapshots,
                             payment = fetchedPayment,
+                            partsUsage = fetchedParts.getOrDefault(emptyList()),
+                            isLoadingPartsUsage = false,
+                            partsUsageError = fetchedParts.exceptionOrNull()?.message,
+                            warrantyClaims = fetchedClaims.getOrDefault(emptyList()),
+                            isLoadingWarrantyClaims = false,
+                            warrantyClaimsError = fetchedClaims.exceptionOrNull()?.message,
                             revisedQuotations = fetchedRevised
                         ) else it
                     }

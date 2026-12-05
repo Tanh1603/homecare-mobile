@@ -3,6 +3,8 @@ package com.tanh.homecare_mobile.feature.customer.household
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +28,15 @@ data class HouseholdUiState(
     val isLoadingCompatibleParts: Boolean = false,
     val warranties: List<WarrantyDto> = emptyList(),
     val careRecords: List<CareRecordDto> = emptyList(),
+    val isLoadingCareHistory: Boolean = false,
+    val careHistoryError: String? = null,
     val maintenanceSchedules: List<MaintenanceScheduleDto> = emptyList(),
+    val isLoadingMaintenanceSchedules: Boolean = false,
+    val maintenanceSchedulesError: String? = null,
+    val acceptedBookings: List<BookingDto> = emptyList(),
+    val isLoadingAcceptedBookings: Boolean = false,
+    val acceptedBookingsError: String? = null,
+    val isCompletingMaintenance: Boolean = false,
     val addresses: List<UserAddressDto> = emptyList(),
     val provinces: List<LocationDto> = emptyList(),
     val wards: List<LocationDto> = emptyList(),
@@ -41,7 +51,8 @@ data class HouseholdUiState(
 
 class HouseholdViewModel(
     private val repository: HouseholdRepository,
-    private val commerceRepository: CommerceRepository? = null
+    private val commerceRepository: CommerceRepository? = null,
+    private val bookingRepository: BookingRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HouseholdUiState(isLoading = true))
@@ -212,6 +223,7 @@ class HouseholdViewModel(
         title: String,
         cadenceMonths: Int,
         dueOn: String?,
+        reminderLeadTimeDays: Int = 7,
         onSuccess: () -> Unit = {}
     ) {
         _uiState.update { it.copy(isSavingDeviceDetail = true, errorMessage = null) }
@@ -222,7 +234,8 @@ class HouseholdViewModel(
                     request = CreateMaintenanceScheduleRequest(
                         title = title.trim(),
                         cadenceMonths = cadenceMonths,
-                        dueOn = dueOn?.trim().orEmpty()
+                        dueOn = dueOn?.trim().orEmpty(),
+                        reminderLeadTimeDays = reminderLeadTimeDays
                     )
                 )
             } else {
@@ -232,7 +245,8 @@ class HouseholdViewModel(
                     request = UpdateMaintenanceScheduleRequest(
                         title = title.trim(),
                         cadenceMonths = cadenceMonths,
-                        dueOn = dueOn?.trim()?.takeIf { it.isNotEmpty() }
+                        dueOn = dueOn?.trim()?.takeIf { it.isNotEmpty() },
+                        reminderLeadTimeDays = reminderLeadTimeDays
                     )
                 )
             }
@@ -328,6 +342,14 @@ class HouseholdViewModel(
 
     fun loadDeviceDetail(deviceId: String) {
         viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    isLoadingCareHistory = true,
+                    isLoadingMaintenanceSchedules = true,
+                    careHistoryError = null,
+                    maintenanceSchedulesError = null
+                )
+            }
             val devRes = repository.getDevice(deviceId)
             val dev = devRes.getOrNull()
 
@@ -336,13 +358,17 @@ class HouseholdViewModel(
             val msRes = repository.getDeviceMaintenanceSchedules(deviceId)
             val lifecycleRes = repository.getDeviceLifecycle(deviceId)
 
-            _uiState.update {
-                it.copy(
+            _uiState.update { state ->
+                state.copy(
                     selectedDevice = dev,
                     lifecycle = lifecycleRes.getOrNull(),
                     warranties = wRes.getOrDefault(emptyList()),
-                    careRecords = crRes.getOrDefault(emptyList()),
-                    maintenanceSchedules = msRes.getOrDefault(emptyList())
+                    isLoadingCareHistory = false,
+                    careRecords = crRes.getOrElse { state.careRecords },
+                    careHistoryError = crRes.exceptionOrNull()?.message,
+                    isLoadingMaintenanceSchedules = false,
+                    maintenanceSchedules = msRes.getOrElse { state.maintenanceSchedules },
+                    maintenanceSchedulesError = msRes.exceptionOrNull()?.message
                 )
             }
 
@@ -386,18 +412,78 @@ class HouseholdViewModel(
         }
     }
 
-    fun completeMaintenanceSchedule(deviceId: String, scheduleId: String) {
-        viewModelScope.launch {
-            repository.updateMaintenanceSchedule(
-                deviceId = deviceId,
-                scheduleId = scheduleId,
-                request = UpdateMaintenanceScheduleRequest(status = "COMPLETED")
-            ).onSuccess {
-                loadDeviceDetail(deviceId)
-            }.onFailure { err ->
-                _uiState.update { it.copy(errorMessage = err.message) }
-            }
+    fun loadAcceptedBookingsForDevice(deviceId: String) {
+        val repo = bookingRepository
+        if (repo == null) {
+            _uiState.update { it.copy(acceptedBookingsError = "Không thể tải danh sách booking.") }
+            return
         }
+        _uiState.update { it.copy(isLoadingAcceptedBookings = true, acceptedBookingsError = null, acceptedBookings = emptyList()) }
+        viewModelScope.launch {
+            repo.listBookings(status = "ACCEPTED").fold(
+                onSuccess = { bookings ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingAcceptedBookings = false,
+                            acceptedBookings = bookings.filter { booking ->
+                                booking.status.equals("ACCEPTED", ignoreCase = true) && booking.deviceId == deviceId
+                            }
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { it.copy(isLoadingAcceptedBookings = false, acceptedBookingsError = error.message) }
+                }
+            )
+        }
+    }
+
+    fun completeMaintenanceSchedule(
+        deviceId: String,
+        scheduleId: String,
+        occurrenceDueOn: String,
+        mode: String,
+        bookingId: String? = null,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_uiState.value.isCompletingMaintenance) return
+        _uiState.update { it.copy(isCompletingMaintenance = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.completeMaintenanceSchedule(
+                scheduleId,
+                CompleteMaintenanceScheduleRequest(
+                    mode = mode,
+                    confirmed = mode == "SELF_REPORTED",
+                    bookingId = bookingId,
+                    occurrenceDueOn = occurrenceDueOn
+                )
+            ).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isCompletingMaintenance = false) }
+                    loadDeviceDetail(deviceId)
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(isCompletingMaintenance = false, errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
+    fun clearAcceptedBookingError() {
+        _uiState.update { it.copy(acceptedBookingsError = null) }
+    }
+
+    fun clearCareHistoryError() {
+        _uiState.update { it.copy(careHistoryError = null) }
+    }
+
+    fun clearMaintenanceSchedulesError() {
+        _uiState.update { it.copy(maintenanceSchedulesError = null) }
+    }
+
+    fun clearCompletionError() {
+        _uiState.update { it.copy(errorMessage = null) }
     }
 
     fun loadAddresses() {

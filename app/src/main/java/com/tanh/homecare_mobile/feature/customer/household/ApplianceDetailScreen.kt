@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +34,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.RadioButton
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -95,10 +101,14 @@ fun Modifier.ApplianceDetailScreen(
     var showAddCareRecordSheet by remember { mutableStateOf(false) }
     var editingSchedule by remember { mutableStateOf<MaintenanceScheduleDto?>(null) }
     var showCreateScheduleSheet by remember { mutableStateOf(false) }
+    var completingScheduleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var completionMode by rememberSaveable { mutableStateOf("SELF_REPORTED") }
+    var completionBookingId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(deviceId) {
+        completingScheduleId = null
         viewModel.loadDeviceDetail(deviceId)
     }
 
@@ -182,9 +192,11 @@ fun Modifier.ApplianceDetailScreen(
                 showCreateScheduleSheet = false
                 editingSchedule = null
             },
-            onConfirm = { title, cadenceMonths, dueOn ->
+            onConfirm = { title, cadenceMonths, dueOn, reminderLeadTimeDays ->
                 val targetId = editingSchedule?.id
-                viewModel.saveMaintenanceSchedule(device.id, targetId, title, cadenceMonths, dueOn) {
+                viewModel.saveMaintenanceSchedule(
+                    device.id, targetId, title, cadenceMonths, dueOn, reminderLeadTimeDays
+                ) {
                     showCreateScheduleSheet = false
                     editingSchedule = null
                     scope.launch {
@@ -193,6 +205,108 @@ fun Modifier.ApplianceDetailScreen(
                         )
                     }
                 }
+            }
+        )
+    }
+
+    val completingSchedule = schedules.firstOrNull { it.id == completingScheduleId }
+    if (completingSchedule != null) {
+        AlertDialog(
+            onDismissRequest = { if (!uiState.isCompletingMaintenance) completingScheduleId = null },
+            title = { Text("Xác nhận hoàn tất kỳ bảo dưỡng") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Lịch: ${completingSchedule.title} • kỳ đến hạn ${completingSchedule.dueOn ?: "---"}")
+                    Text(
+                        "Tự báo chỉ cập nhật lịch sử và lịch tiếp theo; không xác nhận rằng kỹ thuật viên đã thực hiện dịch vụ.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { completionMode = "SELF_REPORTED" },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = completionMode == "SELF_REPORTED",
+                            onClick = { completionMode = "SELF_REPORTED" }
+                        )
+                        Text("Tôi tự báo đã bảo dưỡng")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { completionMode = "BOOKING_VERIFIED" },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = completionMode == "BOOKING_VERIFIED",
+                            onClick = { completionMode = "BOOKING_VERIFIED" }
+                        )
+                        Text("Dùng Booking đã nghiệm thu")
+                    }
+                    if (completionMode == "BOOKING_VERIFIED") {
+                        when {
+                            uiState.isLoadingAcceptedBookings -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                            uiState.acceptedBookingsError != null -> Column {
+                                Text(uiState.acceptedBookingsError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = { viewModel.loadAcceptedBookingsForDevice(deviceId) }) {
+                                    Text("Tải lại danh sách Booking")
+                                }
+                            }
+                            uiState.acceptedBookings.isEmpty() -> Text(
+                                "Không có Booking đã nghiệm thu cho thiết bị này.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            else -> androidx.compose.foundation.lazy.LazyColumn(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                            ) {
+                                items(uiState.acceptedBookings, key = { it.id }) { booking ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            completionBookingId = booking.id
+                                        },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = completionBookingId == booking.id,
+                                            onClick = { completionBookingId = booking.id }
+                                        )
+                                        Column {
+                                            Text(booking.serviceName ?: "Dịch vụ", style = MaterialTheme.typography.bodyMedium)
+                                            Text(booking.id.take(8), style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !uiState.isCompletingMaintenance && !completingSchedule.dueOn.isNullOrBlank()
+                        && (completionMode == "SELF_REPORTED" || completionBookingId != null),
+                    onClick = {
+                        viewModel.completeMaintenanceSchedule(
+                            deviceId = deviceId,
+                            scheduleId = completingSchedule.id,
+                            occurrenceDueOn = completingSchedule.dueOn.orEmpty(),
+                            mode = completionMode,
+                            bookingId = completionBookingId
+                        ) {
+                            completingScheduleId = null
+                            completionBookingId = null
+                            scope.launch { snackbarHostState.showSnackbar("Đã cập nhật lịch sử bảo dưỡng.") }
+                        }
+                    }
+                ) {
+                    if (uiState.isCompletingMaintenance) CircularProgressIndicator(Modifier.size(18.dp))
+                    else Text("Xác nhận")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !uiState.isCompletingMaintenance,
+                    onClick = { completingScheduleId = null }
+                ) { Text("Để sau") }
             }
         )
     }
@@ -340,22 +454,34 @@ fun Modifier.ApplianceDetailScreen(
                     )
                     2 -> ApplianceCareRecordsTab(
                         careRecords = careRecords,
+                        isLoading = uiState.isLoadingCareHistory,
+                        errorMessage = uiState.careHistoryError,
                         isArchived = device.isArchived,
                         onAddManualRecordClick = { showAddCareRecordSheet = true },
-                        onBookRepairClick = { onBookMaintenanceClick(device.id) }
+                        onBookRepairClick = { onBookMaintenanceClick(device.id) },
+                        onRetry = { viewModel.loadDeviceDetail(device.id) }
                     )
                     3 -> ApplianceMaintenanceTab(
                         schedules = schedules,
+                        isLoading = uiState.isLoadingMaintenanceSchedules,
+                        errorMessage = uiState.maintenanceSchedulesError,
                         isArchived = device.isArchived,
                         onAddScheduleClick = { showCreateScheduleSheet = true },
                         onEditScheduleClick = { schedule -> editingSchedule = schedule },
                         onSkipSchedule = { scheduleId ->
                             viewModel.skipMaintenanceSchedule(device.id, scheduleId)
                         },
+                        onCompleteSchedule = { schedule ->
+                            completionMode = "SELF_REPORTED"
+                            completionBookingId = null
+                            completingScheduleId = schedule.id
+                            viewModel.loadAcceptedBookingsForDevice(device.id)
+                        },
                         onToggleReminder = { scheduleId, enabled ->
                             viewModel.toggleMaintenanceReminder(device.id, scheduleId, enabled)
                         },
-                        onBookMaintenanceClick = { onBookMaintenanceClick(device.id) }
+                        onBookMaintenanceClick = { onBookMaintenanceClick(device.id) },
+                        onRetry = { viewModel.loadDeviceDetail(device.id) }
                     )
                 }
             }
@@ -627,9 +753,12 @@ private fun ApplianceWarrantyTab(
 @Composable
 private fun ApplianceCareRecordsTab(
     careRecords: List<CareRecordDto>,
+    isLoading: Boolean,
+    errorMessage: String?,
     isArchived: Boolean,
     onAddManualRecordClick: () -> Unit,
-    onBookRepairClick: () -> Unit
+    onBookRepairClick: () -> Unit,
+    onRetry: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -656,7 +785,18 @@ private fun ApplianceCareRecordsTab(
             }
         }
 
-        if (careRecords.isEmpty()) {
+        if (isLoading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else if (errorMessage != null) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onRetry) { Text("Thử tải lại") }
+            }
+        } else if (careRecords.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -688,7 +828,11 @@ private fun ApplianceCareRecordsTab(
                                 Text(cr.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = if (cr.isVerifiedFromBooking) "Xác thực từ Booking" else "Ghi chú thủ công",
+                                    text = when {
+                                        cr.isVerifiedFromBooking -> "Đã xác nhận từ dịch vụ"
+                                        cr.source.equals("SELF_REPORTED", ignoreCase = true) -> "Khách tự báo"
+                                        else -> "Ghi chú thủ công"
+                                    },
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (cr.isVerifiedFromBooking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -703,12 +847,20 @@ private fun ApplianceCareRecordsTab(
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(cr.displayKindVi, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            listOfNotNull(cr.serviceCategoryName, cr.providerName)
+                                .filter { it.isNotBlank() }
+                                .takeIf { it.isNotEmpty() }
+                                ?.joinToString(" • ")
+                                ?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (!cr.notes.isNullOrBlank()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(cr.notes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.height(4.dp))
                             Text("Ngày thực hiện: ${cr.occurredAt ?: "---"}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                            if (cr.isVerifiedFromBooking && cr.createdAt != null && cr.createdAt != cr.occurredAt) {
+                                Text("Ngày khách báo: ${cr.createdAt}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                            }
                         }
                     }
                 }
@@ -720,12 +872,16 @@ private fun ApplianceCareRecordsTab(
 @Composable
 private fun ApplianceMaintenanceTab(
     schedules: List<MaintenanceScheduleDto>,
+    isLoading: Boolean,
+    errorMessage: String?,
     isArchived: Boolean,
     onAddScheduleClick: () -> Unit,
     onEditScheduleClick: (MaintenanceScheduleDto) -> Unit,
     onSkipSchedule: (scheduleId: String) -> Unit,
+    onCompleteSchedule: (MaintenanceScheduleDto) -> Unit,
     onToggleReminder: (scheduleId: String, enabled: Boolean) -> Unit,
-    onBookMaintenanceClick: () -> Unit
+    onBookMaintenanceClick: () -> Unit,
+    onRetry: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -749,7 +905,16 @@ private fun ApplianceMaintenanceTab(
                 }
             }
         }
-        if (schedules.isNotEmpty()) {
+        if (isLoading) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        } else if (errorMessage != null) {
+            item {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onRetry) { Text("Thử tải lại") }
+                }
+            }
+        } else if (schedules.isNotEmpty()) {
             items(schedules, key = { it.id }) { ms ->
                 Card(
                     shape = RoundedCornerShape(12.dp),
@@ -777,6 +942,11 @@ private fun ApplianceMaintenanceTab(
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            text = "Nhắc trước ${ms.reminderLeadTimeDays} ngày",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (!isArchived && ms.status != "CANCELLED") {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -792,6 +962,12 @@ private fun ApplianceMaintenanceTab(
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (ms.status == "SCHEDULED") {
+                                        OutlinedButton(
+                                            onClick = { onCompleteSchedule(ms) },
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) { Text("Đã bảo dưỡng", fontSize = 12.sp) }
+                                    }
                                     TextButton(onClick = { onEditScheduleClick(ms) }) {
                                         Text("Sửa chu kỳ", fontSize = 12.sp)
                                     }
@@ -829,7 +1005,7 @@ private fun ApplianceMaintenanceTab(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "Hệ thống chỉ gửi tối đa 1 thông báo khi đến hạn và không bao giờ tự động đặt lịch thợ thay bạn.",
+                            text = "Bạn nhận tối đa một lời nhắc mỗi kỳ, trước hạn ${schedules.firstOrNull()?.reminderLeadTimeDays ?: 7} ngày. Hệ thống không tự đặt lịch thay bạn.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -1045,35 +1221,40 @@ private fun MaintenanceScheduleEditorBottomSheet(
     existing: MaintenanceScheduleDto?,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (title: String, cadenceMonths: Int, dueOn: String?) -> Unit
+    onConfirm: (title: String, cadenceMonths: Int, dueOn: String?, reminderLeadTimeDays: Int) -> Unit
 ) {
     val initialTitle = existing?.title ?: "Bảo dưỡng định kỳ"
     val initialCadence = (existing?.cadenceMonths ?: 6).toString()
     val initialDueOn = existing?.dueOn ?: defaultMaintenanceDueOn()
+    val initialReminderLeadTime = (existing?.reminderLeadTimeDays ?: 7).toString()
 
     var title by remember(existing) { mutableStateOf(initialTitle) }
     var cadenceText by remember(existing) { mutableStateOf(initialCadence) }
     var dueOn by remember(existing) { mutableStateOf(initialDueOn) }
+    var reminderLeadTimeText by remember(existing) { mutableStateOf(initialReminderLeadTime) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val hasUnsavedChanges = title != initialTitle || cadenceText != initialCadence || dueOn != initialDueOn
+        || reminderLeadTimeText != initialReminderLeadTime
 
     HcFormBottomSheet(
         title = if (existing == null) "Thêm lịch bảo dưỡng" else "Chỉnh sửa chu kỳ bảo dưỡng",
-        subtitle = "Tùy chỉnh chu kỳ từ 1 đến 60 tháng; hệ thống chỉ gửi thông báo nhắc lịch.",
+        subtitle = "Tùy chỉnh chu kỳ và thời gian nhắc trước hạn.",
         isSubmitting = isSubmitting,
         hasUnsavedChanges = hasUnsavedChanges,
         confirmLabel = if (existing == null) "Tạo lịch" else "Cập nhật",
         onDismiss = onDismiss,
         onConfirm = {
             val cadence = cadenceText.trim().toIntOrNull()
+            val reminderLeadTime = reminderLeadTimeText.trim().toIntOrNull()
             when {
                 title.isBlank() -> validationError = "Vui lòng nhập tên lịch bảo dưỡng."
                 cadence == null || cadence !in 1..60 -> validationError = "Chu kỳ phải là số nguyên từ 1 đến 60 tháng."
                 existing == null && dueOn.isBlank() -> validationError = "Vui lòng nhập ngày đến hạn (YYYY-MM-DD)."
+                reminderLeadTime == null || reminderLeadTime !in 1..365 -> validationError = "Thời gian nhắc phải từ 1 đến 365 ngày."
                 else -> {
                     validationError = null
-                    onConfirm(title.trim(), cadence, dueOn.trim().ifEmpty { null })
+                    onConfirm(title.trim(), cadence, dueOn.trim().ifEmpty { null }, reminderLeadTime)
                 }
             }
         }
@@ -1105,6 +1286,13 @@ private fun MaintenanceScheduleEditorBottomSheet(
             value = dueOn,
             onValueChange = { dueOn = it },
             label = { Text("Ngày đến hạn tiếp theo (YYYY-MM-DD)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = reminderLeadTimeText,
+            onValueChange = { reminderLeadTimeText = it.filter(Char::isDigit) },
+            label = { Text("Nhắc trước (ngày, 1–365)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
