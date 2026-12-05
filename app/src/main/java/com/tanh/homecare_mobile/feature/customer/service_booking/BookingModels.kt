@@ -567,6 +567,20 @@ data class WarrantyClaimDto(
     val createdAt: String? = null
 )
 
+@Serializable
+data class BookingPartsUsageDto(
+    val id: String,
+    val bookingId: String,
+    val partName: String,
+    val partCode: String? = null,
+    val quantity: Int = 0,
+    val partSource: String? = null,
+    val unitPrice: Long = 0L,
+    val partsWarrantyStatus: String? = null,
+    val warrantyIssuer: String? = null,
+    val createdAt: String? = null
+)
+
 
 @Serializable
 data class BookingPaymentSummaryDto(

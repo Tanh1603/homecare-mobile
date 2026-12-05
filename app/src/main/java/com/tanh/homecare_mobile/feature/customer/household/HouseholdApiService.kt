@@ -193,6 +193,12 @@ interface HouseholdApiService {
         @Path("scheduleId") scheduleId: String
     ): Response<ApiEnvelope<MaintenanceScheduleDto>>
 
+    @POST("maintenance-schedules/{scheduleId}/complete")
+    suspend fun completeMaintenanceSchedule(
+        @Path("scheduleId") scheduleId: String,
+        @Body request: CompleteMaintenanceScheduleRequest
+    ): Response<ApiEnvelope<MaintenanceCompletionDto>>
+
     @DELETE("maintenance-schedules/{scheduleId}")
     suspend fun deleteMaintenanceSchedule(
         @Path("scheduleId") scheduleId: String

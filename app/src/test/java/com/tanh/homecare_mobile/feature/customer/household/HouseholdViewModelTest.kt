@@ -139,6 +139,56 @@ class HouseholdViewModelTest {
         assertEquals("dev-1", cartManager.items.value.first().targetDeviceId)
     }
 
+    @Test
+    fun loadCompletionBookingsIncludesUnacceptedBookingsForTheSelectedDevice() = runTest {
+        val bookings = FakeCompletionBookingRepository(
+            listOf(
+                completionBooking("pending", "dev-1", "REQUESTED"),
+                completionBooking("accepted", "dev-1", "ACCEPTED"),
+                completionBooking("cancelled", "dev-1", "CANCELLED"),
+                completionBooking("other-device", "dev-2", "REQUESTED")
+            )
+        )
+        val vmWithBookings = HouseholdViewModel(fakeRepo, bookingRepository = bookings)
+        advanceUntilIdle()
+
+        vmWithBookings.loadCompletionBookingsForDevice("dev-1")
+        advanceUntilIdle()
+
+        assertEquals(null, bookings.requestedStatus)
+        assertEquals(listOf("pending", "accepted"), vmWithBookings.uiState.value.completionBookings.map { it.id })
+    }
+
+    private fun completionBooking(id: String, deviceId: String, status: String) =
+        com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto(
+            id = id,
+            serviceId = "service-1",
+            deviceId = deviceId,
+            address = "Address",
+            status = status
+        )
+
+    private class FakeCompletionBookingRepository(
+        private val bookings: List<com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto>
+    ) : com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository {
+        var requestedStatus: String? = "not-called"
+
+        override suspend fun listServices(category: String?) =
+            Result.success(emptyList<com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto>())
+
+        override suspend fun getProvider(providerId: String) =
+            Result.failure<com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto>(NotImplementedError())
+
+        override suspend fun createBooking(
+            request: com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
+        ) = Result.failure<com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto>(NotImplementedError())
+
+        override suspend fun listBookings(status: String?) = Result.success(bookings).also { requestedStatus = status }
+
+        override suspend fun getBooking(bookingId: String) =
+            Result.failure<com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto>(NotImplementedError())
+    }
+
     private class FakeCommerceRepository : com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository {
         override suspend fun getProducts(
             query: String?,

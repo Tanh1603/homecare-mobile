@@ -252,6 +252,18 @@ interface BookingApiService {
         @Path("bookingId") bookingId: String
     ): Response<ApiEnvelope<BookingWarrantySnapshotsDto>>
 
+    @GET("bookings/{bookingId}/parts-usage")
+    suspend fun listPartsUsage(
+        @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<List<BookingPartsUsageDto>>>
+
+    @GET("warranty-claims")
+    suspend fun listWarrantyClaims(
+        @Query("bookingId") bookingId: String,
+        @Query("page") page: Int = 1,
+        @Query("size") size: Int = 50
+    ): Response<ApiEnvelope<PageResponse<WarrantyClaimDto>>>
+
     @POST("warranty-claims")
     suspend fun submitWarrantyClaim(
         @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,

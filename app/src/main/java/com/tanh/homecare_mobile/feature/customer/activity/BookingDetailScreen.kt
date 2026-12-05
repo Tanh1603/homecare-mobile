@@ -482,6 +482,81 @@ fun BookingDetailScreen(
                     }
                 }
 
+                booking.completionSummary?.takeIf { it.isNotBlank() }?.let { summary ->
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Tóm tắt nghiệm thu", style = MaterialTheme.typography.titleSmall)
+                                Text(summary, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+
+                if (booking.status == "COMPLETED") {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Linh kiện đã sử dụng", style = MaterialTheme.typography.titleSmall)
+                            when {
+                                uiState.isLoadingPartsUsage -> CircularProgressIndicator(Modifier.size(22.dp))
+                                uiState.partsUsageError != null -> Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Không thể tải danh sách linh kiện", color = MaterialTheme.colorScheme.error)
+                                    IconButton(onClick = { viewModel.loadBookingDetail(booking.id) }) {
+                                        Icon(Icons.Default.Refresh, contentDescription = "Tải lại linh kiện")
+                                    }
+                                }
+                                uiState.partsUsage.isEmpty() -> Text(
+                                    "Chưa ghi nhận linh kiện cho lịch này.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                else -> uiState.partsUsage.forEach { part ->
+                                    Text("${part.partName} · ${part.quantity} ${part.partSource?.let { "· $it" }.orEmpty()}")
+                                    part.partsWarrantyStatus?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Bảo hành linh kiện: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (booking.status in listOf("ACCEPTED", "COMPLETED")) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Yêu cầu bảo hành", style = MaterialTheme.typography.titleSmall)
+                            when {
+                                uiState.isLoadingWarrantyClaims -> CircularProgressIndicator(Modifier.size(22.dp))
+                                uiState.warrantyClaimsError != null -> Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Không thể tải trạng thái bảo hành", color = MaterialTheme.colorScheme.error)
+                                    IconButton(onClick = { viewModel.loadBookingDetail(booking.id) }) {
+                                        Icon(Icons.Default.Refresh, contentDescription = "Tải lại bảo hành")
+                                    }
+                                }
+                                uiState.warrantyClaims.isEmpty() -> Text(
+                                    "Chưa có yêu cầu bảo hành cho lịch này.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                else -> uiState.warrantyClaims.forEach { claim ->
+                                    Text("${claim.warrantyCategory} · ${claim.claimStatus}")
+                                    Text(claim.issueDescription, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Thông tin thợ kỹ thuật nếu đã được gán
                 item {
                     Text("Kỹ thuật viên phụ trách", fontWeight = FontWeight.Bold, fontSize = 15.sp)

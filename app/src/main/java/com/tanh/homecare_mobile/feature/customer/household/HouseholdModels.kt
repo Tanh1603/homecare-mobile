@@ -192,10 +192,19 @@ data class CareRecordDto(
     val title: String,
     val notes: String? = null,
     val occurredAt: String? = null,
-    val bookingId: String? = null
+    val bookingId: String? = null,
+    val createdAt: String? = null,
+    val source: String? = null,
+    val providerName: String? = null,
+    val serviceCategoryCode: String? = null,
+    val serviceCategoryName: String? = null,
+    val maintenanceScheduleId: String? = null,
+    val scheduleOccurrenceDueOn: String? = null,
+    val selfReportedAt: String? = null
 ) {
     val isVerifiedFromBooking: Boolean
-        get() = !bookingId.isNullOrBlank() || kind.equals("INSTALLATION", ignoreCase = true)
+        get() = source?.equals("BOOKING_VERIFIED", ignoreCase = true)
+            ?: (!bookingId.isNullOrBlank() || kind.equals("INSTALLATION", ignoreCase = true))
 
     val displayKindVi: String
         get() = when (kind) {
@@ -217,6 +226,8 @@ data class MaintenanceScheduleDto(
     val dueOn: String? = null,
     val status: String = "SCHEDULED", // SCHEDULED, PAUSED, COMPLETED, CANCELLED
     val reminderEnabled: Boolean = true,
+    val reminderLeadTimeDays: Int = 7,
+    val lastCompletedOccurrenceDueOn: String? = null,
     val lastServicedAt: String? = null,
     val lastSkippedAt: String? = null
 ) {
@@ -267,7 +278,8 @@ data class UpdateWarrantyRequest(
 data class CreateMaintenanceScheduleRequest(
     val title: String,
     val cadenceMonths: Int? = 6,
-    val dueOn: String
+    val dueOn: String,
+    val reminderLeadTimeDays: Int = 7
 )
 
 @Serializable
@@ -276,22 +288,34 @@ data class UpdateMaintenanceScheduleRequest(
     val cadenceMonths: Int? = null,
     val dueOn: String? = null,
     val status: String? = null,
-    val reminderEnabled: Boolean? = null
+    val reminderEnabled: Boolean? = null,
+    val reminderLeadTimeDays: Int? = null
 )
 
 @Serializable
 data class CreateCareRecordRequest(
     val kind: String = "MAINTENANCE",
-    val occurredAt: String? = null,
     val title: String,
-    val notes: String? = null,
-    val bookingId: String? = null
+    val notes: String? = null
 )
 
 @Serializable
 data class UpdateCareRecordRequest(
     val kind: String? = null,
-    val occurredAt: String? = null,
     val title: String? = null,
     val notes: String? = null
+)
+
+@Serializable
+data class CompleteMaintenanceScheduleRequest(
+    val mode: String,
+    val confirmed: Boolean,
+    val bookingId: String? = null,
+    val occurrenceDueOn: String
+)
+
+@Serializable
+data class MaintenanceCompletionDto(
+    val schedule: MaintenanceScheduleDto,
+    val careRecord: CareRecordDto
 )
