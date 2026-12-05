@@ -78,7 +78,8 @@ fun TechJobDetailScreen(
     viewModel: TechnicianJobViewModel,
     onNavigateBack: () -> Unit,
     onOpenExecutionSheet: (actionKind: String) -> Unit,
-    onNavigateToTimeline: (bookingId: String) -> Unit
+    onNavigateToTimeline: (bookingId: String) -> Unit,
+    onOpenIssueMedia: (mediaId: String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -415,11 +416,18 @@ fun TechJobDetailScreen(
                         )
                         if (job.issueMediaIds.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(HcSpacing.xs))
-                            Text(
-                                text = "Ảnh sự cố khách hàng: ${job.issueMediaIds.size} ảnh đính kèm",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
+                                Text(
+                                    text = "Ảnh sự cố khách hàng (${job.issueMediaIds.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                job.issueMediaIds.forEachIndexed { index, mediaId ->
+                                    TextButton(onClick = { onOpenIssueMedia(mediaId) }) {
+                                        Text("Mở ảnh #${index + 1}")
+                                    }
+                                }
+                            }
                         }
 
                         if (!job.deviceType.isNullOrBlank()) {

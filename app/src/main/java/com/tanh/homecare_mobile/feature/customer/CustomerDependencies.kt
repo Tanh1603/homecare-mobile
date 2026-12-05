@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer
 
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.core.media.MediaDependencies
 import com.tanh.homecare_mobile.feature.customer.activity.CustomerActivityViewModel
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceApiService
@@ -32,6 +33,8 @@ object CustomerDependencies {
     val bookingRepository: BookingRepository by lazy {
         DefaultBookingRepository(HomeCareApiClient.createService<BookingApiService>())
     }
+
+    val mediaUploadRepository by lazy { MediaDependencies.uploadRepository }
 
     fun provideHomeViewModel(): SuperAppHomeViewModel = SuperAppHomeViewModel(commerceRepository)
     fun provideCheckoutViewModel(): CommerceCheckoutViewModel = CommerceCheckoutViewModel(cartManager, commerceRepository)

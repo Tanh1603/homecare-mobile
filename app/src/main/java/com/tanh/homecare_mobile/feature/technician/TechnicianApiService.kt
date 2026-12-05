@@ -4,6 +4,7 @@ import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.IssueMediaUrlDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
@@ -21,6 +22,12 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface TechnicianApiService {
+
+    @GET("bookings/{bookingId}/issue-media/{mediaId}/url")
+    suspend fun getBookingIssueMediaUrl(
+        @Path("bookingId") bookingId: String,
+        @Path("mediaId") mediaId: String
+    ): Response<ApiEnvelope<IssueMediaUrlDto>>
 
     @GET("bookings")
     suspend fun listAssignedBookings(

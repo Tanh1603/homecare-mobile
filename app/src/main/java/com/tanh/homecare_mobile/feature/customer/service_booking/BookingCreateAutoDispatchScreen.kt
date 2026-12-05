@@ -1,7 +1,12 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,9 +56,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.core.media.ContentUriMediaSource
+import com.tanh.homecare_mobile.core.media.MediaPurpose
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.media.MediaUploadRepository
 import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
@@ -61,7 +71,7 @@ import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
 import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun Modifier.BookingCreateAutoDispatchScreen(
     serviceId: String,
@@ -75,10 +85,15 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     onQuoteRequestSent: (requestId: String) -> Unit,
     savedAddresses: List<UserAddressDto> = emptyList(),
     availableDevices: List<DeviceDto> = emptyList(),
+    isLoadingDevices: Boolean = false,
+    deviceLoadError: String? = null,
+    onRetryLoadDevices: () -> Unit = {},
+    mediaUploadRepository: MediaUploadRepository,
     initialIssueMediaIds: List<String> = emptyList(),
     onManageAddressesClick: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val createState by viewModel.createState.collectAsState()
     val catalogState by viewModel.catalogState.collectAsState()
@@ -110,6 +125,9 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     var address by remember { mutableStateOf(initialAddress ?: "") }
     var selectedDeviceId by remember(deviceId) { mutableStateOf(deviceId) }
     var issueMediaIds by remember(initialIssueMediaIds) { mutableStateOf(initialIssueMediaIds) }
+    var isUploadingIssueMedia by remember { mutableStateOf(false) }
+    var issueMediaUploadProgress by remember { mutableStateOf(0) }
+    var issueMediaUploadError by remember { mutableStateOf<String?>(null) }
     var notes by remember { mutableStateOf("") }
     var selectedTimeSlot by rememberSaveable { mutableStateOf<BookingTimeSlot?>(null) }
     var successBookingId by remember { mutableStateOf<String?>(null) }
@@ -117,8 +135,36 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     val isWarrantyClaim = !warrantyId.isNullOrBlank()
     val hasPreferredProvider = !preferredProviderId.isNullOrBlank()
     val needsQuote = !isWarrantyClaim && selectedService?.priceType == "QUOTE_REQUIRED"
-    var quoteSubmittedAt by remember(selectedServiceId, selectedAddressId, selectedTimeSlot, notes.trim()) {
-        mutableStateOf<Long?>(null)
+    var submittedWindow by remember(
+        selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot, notes.trim(), issueMediaIds
+    ) { mutableStateOf<BookingTimeWindow?>(null) }
+
+    val issueMediaPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = (5 - issueMediaIds.size).coerceAtLeast(1))
+    ) { uris ->
+        if (uris.isNotEmpty() && issueMediaIds.size < 5 && !isUploadingIssueMedia) {
+            scope.launch {
+                isUploadingIssueMedia = true
+                issueMediaUploadError = null
+                uris.take(5 - issueMediaIds.size).forEach { uri ->
+                    val result = mediaUploadRepository.uploadMedia(
+                        purpose = MediaPurpose.PRIVATE_IMAGE,
+                        source = ContentUriMediaSource(context.contentResolver, uri, "booking_issue"),
+                        onProgress = { issueMediaUploadProgress = it }
+                    )
+                    result.fold(
+                        onSuccess = { uploaded ->
+                            if (uploaded.mediaId !in issueMediaIds) issueMediaIds = issueMediaIds + uploaded.mediaId
+                        },
+                        onFailure = { error ->
+                            issueMediaUploadError = error.message ?: "Không thể tải ảnh sự cố lên."
+                        }
+                    )
+                }
+                isUploadingIssueMedia = false
+                issueMediaUploadProgress = 0
+            }
+        }
     }
 
     LaunchedEffect(createState) {
@@ -246,10 +292,24 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 }
             }
 
-            // Khung giờ mong muốn
-            Text(if (needsQuote) "Giờ khảo sát mong muốn" else "Khung giờ mong muốn", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(
+                when {
+                    needsQuote -> "Giờ khảo sát mong muốn"
+                    isWarrantyClaim -> "Khung giờ mong muốn"
+                    else -> "Thời điểm bắt đầu"
+                },
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BookingTimeSlot.entries.forEach { slot ->
+                    val durationMinutes = selectedService?.estimatedDurationMinutes?.coerceAtLeast(1) ?: 60
+                    val slotLabel = if (!needsQuote && !isWarrantyClaim) {
+                        val start = slot.appointment(System.currentTimeMillis(), durationMinutes).start
+                        "${formatLocalBookingTime(start) ?: slot.label} · khoảng $durationMinutes phút"
+                    } else {
+                        slot.label
+                    }
                     FilterChip(
                         selected = selectedTimeSlot == slot,
                         onClick = { selectedTimeSlot = slot },
@@ -257,12 +317,19 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(slot.label)
+                                Text(slotLabel)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
+            if (!needsQuote && !isWarrantyClaim && selectedService != null) {
+                Text(
+                    "Lịch được tính theo thời lượng dịch vụ ${selectedService.estimatedDurationMinutes.coerceAtLeast(1)} phút.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             // Mô tả sự cố
@@ -296,7 +363,15 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 shape = RoundedCornerShape(10.dp)
             )
 
-            if (availableDevices.isNotEmpty()) {
+            if (isLoadingDevices) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text("Đang tải thiết bị gia đình…", style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (deviceLoadError != null) {
+                Text(deviceLoadError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Button(onClick = onRetryLoadDevices) { Text("Tải lại thiết bị") }
+            } else if (availableDevices.isNotEmpty()) {
                 val selectedDevice = availableDevices.firstOrNull { it.id == selectedDeviceId }
                 HcSearchableDropdownField(
                     label = "Thiết bị gia đình (tùy chọn)",
@@ -314,11 +389,33 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     onRetry = {},
                     onSelect = { picked -> selectedDeviceId = picked.id }
                 )
+            } else {
+                Text(
+                    "Chưa có thiết bị trong hồ sơ gia đình. Một số dịch vụ cần thiết bị đã xác minh để kiểm tra tương thích.",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
 
+            Text("Ảnh sự cố (tối đa 5)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Button(
+                enabled = !isUploadingIssueMedia && issueMediaIds.size < 5,
+                onClick = {
+                    issueMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            ) { Text(if (isUploadingIssueMedia) "Đang tải ảnh…" else "Chọn ảnh") }
+            if (isUploadingIssueMedia) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text("Đang tải ảnh lên: $issueMediaUploadProgress%", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            issueMediaUploadError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
             if (issueMediaIds.isNotEmpty()) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     issueMediaIds.forEachIndexed { index, mediaId ->
@@ -334,10 +431,16 @@ fun Modifier.BookingCreateAutoDispatchScreen(
             HorizontalDivider()
 
             // Kiểm tra lịch trống & tương thích (MVP-05.1 — không giữ chỗ)
-            LaunchedEffect(selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot, isWarrantyClaim) {
+            LaunchedEffect(
+                selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot,
+                selectedService?.estimatedDurationMinutes, needsQuote, isWarrantyClaim
+            ) {
                 if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)
                     && !selectedAddressId.isNullOrBlank() && selectedTimeSlot != null) {
-                    val window = selectedTimeSlot!!.window(System.currentTimeMillis())
+                    val slot = selectedTimeSlot!!
+                    val now = System.currentTimeMillis()
+                    val window = if (needsQuote) slot.window(now)
+                        else slot.appointment(now, selectedService?.estimatedDurationMinutes ?: 60)
                     viewModel.previewAvailability(
                         serviceId = selectedServiceId,
                         serviceAddressId = selectedAddressId,
@@ -346,6 +449,28 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         preferredStart = window.start,
                         preferredEnd = window.end
                     )
+                } else {
+                    viewModel.clearAvailabilityPreview()
+                }
+            }
+            val retryAvailabilityPreview = {
+                val slot = selectedTimeSlot
+                val addressId = selectedAddressId
+                if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)
+                    && !addressId.isNullOrBlank() && slot != null) {
+                    val now = System.currentTimeMillis()
+                    val window = if (needsQuote) slot.window(now)
+                        else slot.appointment(now, selectedService?.estimatedDurationMinutes ?: 60)
+                    viewModel.previewAvailability(
+                        serviceId = selectedServiceId,
+                        serviceAddressId = addressId,
+                        deviceId = selectedDeviceId,
+                        deviceType = null,
+                        preferredStart = window.start,
+                        preferredEnd = window.end
+                    )
+                } else {
+                    viewModel.clearAvailabilityPreview()
                 }
             }
             if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)) {
@@ -405,19 +530,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                                 }
                                 if (preview.status == "DEPENDENCY_UNAVAILABLE") {
                                     Button(
-                                        onClick = {
-                                            selectedTimeSlot?.let { slot ->
-                                                val window = slot.window(System.currentTimeMillis())
-                                                viewModel.previewAvailability(
-                                                    serviceId = selectedServiceId,
-                                                    serviceAddressId = selectedAddressId,
-                                                    deviceId = deviceId,
-                                                    deviceType = null,
-                                                    preferredStart = window.start,
-                                                    preferredEnd = window.end
-                                                )
-                                            }
-                                        },
+                                        onClick = retryAvailabilityPreview,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text("Thử lại")
@@ -431,19 +544,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                                     color = MaterialTheme.colorScheme.error
                                 )
                                 Button(
-                                    onClick = {
-                                        selectedTimeSlot?.let { slot ->
-                                            val window = slot.window(System.currentTimeMillis())
-                                            viewModel.previewAvailability(
-                                                serviceId = selectedServiceId,
-                                                serviceAddressId = selectedAddressId,
-                                                deviceId = deviceId,
-                                                deviceType = null,
-                                                preferredStart = window.start,
-                                                preferredEnd = window.end
-                                            )
-                                        }
-                                    },
+                                    onClick = retryAvailabilityPreview,
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text("Thử lại")
@@ -502,10 +603,12 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         scope.launch { snackbarHostState.showSnackbar("Vui lòng chọn hoặc thêm địa chỉ.") }
                         return@Button
                     }
-                    val now = System.currentTimeMillis()
-                    val windowTime = if (needsQuote) {
-                        quoteSubmittedAt ?: now.also { quoteSubmittedAt = it }
-                    } else now
+                    val window = submittedWindow ?: run {
+                        val now = System.currentTimeMillis()
+                        val selectedWindow = if (needsQuote || isWarrantyClaim) slot.window(now)
+                            else slot.appointment(now, service.estimatedDurationMinutes)
+                        selectedWindow.also { submittedWindow = it }
+                    }
                     viewModel.submitServiceOrder(
                         service = service,
                         warrantyId = warrantyId?.trim()?.takeIf { it.isNotEmpty() },
@@ -514,12 +617,13 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         address = savedAddresses.firstOrNull { it.id == addressId }?.formattedAddress ?: address.trim(),
                         notes = notes.trim().ifEmpty { null },
                         addressId = addressId,
-                        window = slot.window(windowTime),
+                        window = window,
                         issueMediaIds = issueMediaIds
                     )
                 },
                 enabled = selectedTimeSlot != null && selectedService != null &&
-                    createState !is BookingCreateUiState.Submitting && createState !is BookingCreateUiState.QuoteRequestSent,
+                    createState !is BookingCreateUiState.Submitting &&
+                    createState !is BookingCreateUiState.QuoteRequestSent && !isUploadingIssueMedia,
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary

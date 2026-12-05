@@ -10,6 +10,7 @@ import com.tanh.homecare_mobile.core.media.MediaUploadRepository
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.IssueMediaUrlDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
 import com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput
@@ -139,6 +140,9 @@ class TechnicianJobViewModelMediaTest {
             status = "IN_PROGRESS",
             version = 2L
         )
+
+        override suspend fun getBookingIssueMediaUrl(bookingId: String, mediaId: String) =
+            RetrofitResponse.success(ApiEnvelope(data = IssueMediaUrlDto(mediaId, "https://media.invalid/$mediaId")))
 
         override suspend fun listServiceCategories() =
             RetrofitResponse.success(ApiEnvelope<List<ServiceCategoryDto>>(data = emptyList()))

@@ -12,13 +12,21 @@ internal enum class BookingTimeSlot(val label: String) {
     TOMORROW_AFTERNOON("Chiều mai · 13:00–17:00");
 
     fun window(nowMillis: Long): BookingTimeWindow {
-        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        fun instant(millis: Long) = format.format(millis).replace(".000Z", "Z")
-        if (this == NEXT_TWO_HOURS) {
-            return BookingTimeWindow(instant(nowMillis), instant(nowMillis + TimeUnit.HOURS.toMillis(2)))
-        }
+        val start = startMillis(nowMillis)
+        return BookingTimeWindow(instant(start), instant(start + windowDurationMillis()))
+    }
+
+    fun appointment(nowMillis: Long, durationMinutes: Int): BookingTimeWindow {
+        val start = startMillis(nowMillis)
+        val duration = durationMinutes.coerceAtLeast(1)
+        return BookingTimeWindow(
+            instant(start),
+            instant(start + TimeUnit.MINUTES.toMillis(duration.toLong()))
+        )
+    }
+
+    private fun startMillis(nowMillis: Long): Long {
+        if (this == NEXT_TWO_HOURS) return nowMillis
         val tomorrow = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
             timeInMillis = nowMillis
             add(Calendar.DAY_OF_MONTH, 1)
@@ -27,8 +35,19 @@ internal enum class BookingTimeSlot(val label: String) {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val start = tomorrow.timeInMillis
-        return BookingTimeWindow(instant(start), instant(start + TimeUnit.HOURS.toMillis(4)))
+        return tomorrow.timeInMillis
+    }
+
+    private fun windowDurationMillis(): Long = when (this) {
+        NEXT_TWO_HOURS -> TimeUnit.HOURS.toMillis(2)
+        TOMORROW_MORNING, TOMORROW_AFTERNOON -> TimeUnit.HOURS.toMillis(4)
+    }
+
+    private fun instant(millis: Long): String {
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return format.format(millis).replace(".000Z", "Z")
     }
 }
 

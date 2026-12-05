@@ -5,6 +5,7 @@ import com.tanh.homecare_mobile.core.network.CorrelationAndIdempotencyIntercepto
 import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.IssueMediaUrlDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobUiState
@@ -175,6 +176,9 @@ class TechnicianWorkflowTest {
         val recordedRequests = mutableListOf<TechWorkUpdateRequest>()
         val sentVersions = mutableListOf<String?>()
         val fakeApi = object : TechnicianApiService {
+            override suspend fun getBookingIssueMediaUrl(bookingId: String, mediaId: String) =
+                RetrofitResponse.success(ApiEnvelope(data = IssueMediaUrlDto(mediaId, "https://media.invalid/$mediaId")))
+
             override suspend fun listServiceCategories() =
                 RetrofitResponse.success(ApiEnvelope<List<ServiceCategoryDto>>(data = emptyList()))
 

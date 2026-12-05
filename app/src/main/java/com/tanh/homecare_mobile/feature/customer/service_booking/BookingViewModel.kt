@@ -304,6 +304,12 @@ class BookingViewModel(
         }
     }
 
+    fun clearAvailabilityPreview() {
+        availabilityPreviewJob?.cancel()
+        availabilityPreviewJob = null
+        _availabilityPreviewState.value = AvailabilityPreviewUiState.Idle
+    }
+
     internal fun submitServiceOrder(
         service: ServiceOfferingDto,
         warrantyId: String?,
