@@ -140,13 +140,13 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     ) { mutableStateOf<BookingTimeWindow?>(null) }
 
     val issueMediaPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(maxItems = (5 - issueMediaIds.size).coerceAtLeast(1))
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = MAX_BOOKING_ISSUE_MEDIA)
     ) { uris ->
         if (uris.isNotEmpty() && issueMediaIds.size < 5 && !isUploadingIssueMedia) {
             scope.launch {
                 isUploadingIssueMedia = true
                 issueMediaUploadError = null
-                uris.take(5 - issueMediaIds.size).forEach { uri ->
+                uris.take(remainingBookingIssueMediaSlots(issueMediaIds.size)).forEach { uri ->
                     val result = mediaUploadRepository.uploadMedia(
                         purpose = MediaPurpose.PRIVATE_IMAGE,
                         source = ContentUriMediaSource(context.contentResolver, uri, "booking_issue"),
@@ -154,7 +154,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     )
                     result.fold(
                         onSuccess = { uploaded ->
-                            if (uploaded.mediaId !in issueMediaIds) issueMediaIds = issueMediaIds + uploaded.mediaId
+                            issueMediaIds = addBookingIssueMedia(issueMediaIds, uploaded.mediaId)
                         },
                         onFailure = { error ->
                             issueMediaUploadError = error.message ?: "Không thể tải ảnh sự cố lên."
@@ -398,7 +398,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
 
             Text("Ảnh sự cố (tối đa 5)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Button(
-                enabled = !isUploadingIssueMedia && issueMediaIds.size < 5,
+                enabled = !isUploadingIssueMedia && remainingBookingIssueMediaSlots(issueMediaIds.size) > 0,
                 onClick = {
                     issueMediaPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
