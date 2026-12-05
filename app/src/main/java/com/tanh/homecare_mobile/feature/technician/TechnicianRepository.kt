@@ -42,6 +42,15 @@ class TechnicianRepository(
         }
     }
 
+    suspend fun getBookingIssueMediaUrl(bookingId: String, mediaId: String): Result<String> = runCatching {
+        val response = apiService.getBookingIssueMediaUrl(bookingId, mediaId)
+        val url = response.body()?.data?.url
+        check(response.isSuccessful && !url.isNullOrBlank()) {
+            "Không thể mở ảnh sự cố (${response.code()})."
+        }
+        url!!
+    }
+
     suspend fun updateWorkProgress(
         bookingId: String,
         kind: String,

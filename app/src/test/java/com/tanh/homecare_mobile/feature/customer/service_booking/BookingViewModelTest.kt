@@ -234,6 +234,32 @@ class BookingViewModelTest {
     }
 
     @Test
+    fun lostBookingResponseRetryReusesExactPayloadAndIdempotencyKey() = runTest {
+        fakeRepo.bookingFailuresRemaining = 1
+        val service = sampleService.copy(priceType = "FIXED", estimatedDurationMinutes = 60)
+        val window = BookingTimeSlot.TOMORROW_MORNING.appointment(1796056200000L, 60)
+
+        viewModel.submitServiceOrder(service, null, null, "device-1", "Địa chỉ chuẩn", "Ghi chú",
+            "address-1", window, listOf("media-1", "media-2"))
+        advanceUntilIdle()
+        assertTrue(viewModel.createState.value is BookingCreateUiState.Error)
+
+        viewModel.resetCreateState()
+        viewModel.submitServiceOrder(service, null, null, "device-1", "Địa chỉ chuẩn", "Ghi chú",
+            "address-1", window, listOf("media-1", "media-2"))
+        advanceUntilIdle()
+
+        assertEquals(2, fakeRepo.bookingAttempts.size)
+        assertEquals(fakeRepo.bookingAttempts.first(), fakeRepo.bookingAttempts.last())
+        assertTrue(viewModel.createState.value is BookingCreateUiState.Success)
+        assertEquals(1, fakeRepo.bookingsByIdempotencyKey.size)
+        assertEquals(
+            fakeRepo.bookingsByIdempotencyKey.values.single().id,
+            (viewModel.createState.value as BookingCreateUiState.Success).booking.id
+        )
+    }
+
+    @Test
     fun acceptQuotationForwardsVersionAndIdempotencyKeyAndSelectFallbackProviderUpdatesState() = runTest {
         advanceUntilIdle()
 
@@ -265,6 +291,9 @@ class BookingViewModelTest {
         private val services: List<ServiceOfferingDto>
     ) : BookingRepository {
         var lastCreateRequest: CreateBookingRequest? = null
+        val bookingAttempts = mutableListOf<Pair<CreateBookingRequest, String?>>()
+        var bookingFailuresRemaining = 0
+        val bookingsByIdempotencyKey = mutableMapOf<String, BookingDto>()
         val quoteRequests = mutableListOf<Pair<CreateServiceRequestInput, String>>()
         var quoteResponse: ServiceRequestDto? = null
 
@@ -327,6 +356,22 @@ class BookingViewModelTest {
                     quotedPrice = price
                 )
             )
+        }
+
+        override suspend fun createBooking(
+            request: CreateBookingRequest,
+            idempotencyKey: String?
+        ): Result<BookingDto> {
+            bookingAttempts += request to idempotencyKey
+            val existing = idempotencyKey?.let(bookingsByIdempotencyKey::get)
+            if (existing != null) return Result.success(existing)
+            val created = createBooking(request).getOrElse { return Result.failure(it) }
+            if (idempotencyKey != null) bookingsByIdempotencyKey[idempotencyKey] = created
+            if (bookingFailuresRemaining > 0) {
+                bookingFailuresRemaining--
+                return Result.failure(IllegalStateException("response lost after create"))
+            }
+            return Result.success(created)
         }
 
         override suspend fun listBookings(status: String?): Result<List<BookingDto>> =

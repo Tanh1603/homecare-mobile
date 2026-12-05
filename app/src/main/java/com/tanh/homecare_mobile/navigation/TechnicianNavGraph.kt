@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.navigation
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -157,6 +160,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
     ) { backStackEntry ->
         val techJobViewModel = model(TechnicianDependencies::provideJobViewModel)
         val bookingId = backStackEntry.arguments?.getString("bookingId") ?: ""
+        val context = LocalContext.current
         var activeSheetKind by remember { mutableStateOf<String?>(null) }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val techUiState by techJobViewModel.uiState.collectAsState()
@@ -166,7 +170,26 @@ internal fun NavGraphBuilder.technicianNavGraph(
             viewModel = techJobViewModel,
             onNavigateBack = { navController.safePopBackStack(AppRoutes.TECHNICIAN_HOME) },
             onOpenExecutionSheet = { kind -> activeSheetKind = kind },
-            onNavigateToTimeline = { bId -> navController.navigate("${AppRoutes.TECHNICIAN_TIMELINE}/$bId") }
+            onNavigateToTimeline = { bId -> navController.navigate("${AppRoutes.TECHNICIAN_TIMELINE}/$bId") },
+            onOpenIssueMedia = { mediaId ->
+                coroutineScope.launch {
+                    TechnicianDependencies.technicianRepository
+                        .getBookingIssueMediaUrl(bookingId, mediaId)
+                        .onSuccess { url ->
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+                                .onFailure {
+                                    Toast.makeText(context, "Không thể mở ảnh sự cố.", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                        .onFailure { error ->
+                            Toast.makeText(
+                                context,
+                                error.message ?: "Không thể tải ảnh sự cố.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                }
+            }
         )
 
         if (activeSheetKind != null) {

@@ -178,7 +178,39 @@ data class CreateBookingRequest(
     val bookingType: String = "STANDARD", // STANDARD, WARRANTY_CLAIM, EMERGENCY
     val warrantyId: String? = null,
     val preferredProviderId: String? = null,
-    val serviceAddressId: String? = null
+    val serviceAddressId: String? = null,
+    val issueMediaIds: List<String> = emptyList()
+)
+
+@Serializable
+data class AvailabilityPreviewRequest(
+    val serviceId: String,
+    val serviceAddressId: String? = null,
+    val deviceId: String? = null,
+    val deviceType: String? = null,
+    val preferredStart: String? = null,
+    val preferredEnd: String? = null
+)
+
+@Serializable
+data class AvailabilityPreviewDto(
+    val status: String,
+    val reasonCodes: List<String> = emptyList(),
+    val messages: List<String> = emptyList(),
+    val missingSpecKeys: List<String> = emptyList(),
+    val estimatedDurationMinutes: Int = 60,
+    val priceType: String = "FIXED",
+    val basePrice: Long = 0L,
+    val inspectionFee: Long = 0L,
+    val inspectionFeePolicy: String = "NO_FEE",
+    val compatibilityStatus: String = "UNKNOWN",
+    val compatibilityMode: String = "NOT_APPLICABLE"
+)
+
+@Serializable
+data class IssueMediaUrlDto(
+    val mediaId: String,
+    val url: String
 )
 
 @Serializable
@@ -255,6 +287,7 @@ data class BookingDto(
     val address: String,
     val addressSnapshot: AddressSnapshotDto? = null,
     val notes: String? = null,
+    val issueMediaIds: List<String> = emptyList(),
     val status: String, // REQUESTED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
     val allocationStatus: String? = null, // ALLOCATION_PENDING, ALLOCATED, ALLOCATION_FAILED
     val quotedPrice: Long = 0L,
@@ -364,7 +397,8 @@ data class CreateServiceRequestInput(
     val address: String? = null,
     val serviceAddressId: String? = null,
     val issueDescription: String? = null,
-    val preferredEnd: String? = null
+    val preferredEnd: String? = null,
+    val issueMediaIds: List<String> = emptyList()
 )
 
 @Serializable

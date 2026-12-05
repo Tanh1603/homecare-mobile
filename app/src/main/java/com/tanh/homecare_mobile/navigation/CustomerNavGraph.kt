@@ -426,7 +426,10 @@ internal fun NavGraphBuilder.customerNavGraph(
         val preferredProviderId = backStackEntry.arguments?.getString("preferredProviderId")?.takeIf { it.isNotBlank() }
 
         val hhState by householdViewModel.uiState.collectAsState()
-        LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
+        LaunchedEffect(Unit) {
+            householdViewModel.loadAddresses()
+            householdViewModel.loadAllOwnerDevices()
+        }
 
         Modifier.BookingCreateAutoDispatchScreen(
             serviceId = serviceId,
@@ -450,7 +453,12 @@ internal fun NavGraphBuilder.customerNavGraph(
                     launchSingleTop = true
                 }
             },
-            savedAddresses = hhState.addresses
+            savedAddresses = hhState.addresses,
+            availableDevices = hhState.allDevices,
+            isLoadingDevices = hhState.isLoadingAllDevices,
+            deviceLoadError = hhState.allDevicesError,
+            onRetryLoadDevices = householdViewModel::loadAllOwnerDevices,
+            mediaUploadRepository = CustomerDependencies.mediaUploadRepository
         ) { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) }
     }
 

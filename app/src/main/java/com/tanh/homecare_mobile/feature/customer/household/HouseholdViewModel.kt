@@ -18,6 +18,7 @@ data class HouseholdUiState(
     val devices: List<DeviceDto> = emptyList(),
     val allDevices: List<DeviceDto> = emptyList(),
     val isLoadingAllDevices: Boolean = false,
+    val allDevicesError: String? = null,
     val isSavingDeviceDetail: Boolean = false,
     val selectedDevice: DeviceDto? = null,
     val lifecycle: DeviceLifecycleDto? = null,
@@ -135,14 +136,21 @@ class HouseholdViewModel(
     }
 
     fun loadAllOwnerDevices() {
-        _uiState.update { it.copy(isLoadingAllDevices = true) }
+        _uiState.update { it.copy(isLoadingAllDevices = true, allDevicesError = null) }
         viewModelScope.launch {
             repository.listDevices(householdId = null).fold(
                 onSuccess = { list ->
-                    _uiState.update { it.copy(isLoadingAllDevices = false, allDevices = list) }
+                    _uiState.update {
+                        it.copy(isLoadingAllDevices = false, allDevices = list, allDevicesError = null)
+                    }
                 },
                 onFailure = { err ->
-                    _uiState.update { it.copy(isLoadingAllDevices = false, errorMessage = err.message) }
+                    _uiState.update {
+                        it.copy(
+                            isLoadingAllDevices = false,
+                            allDevicesError = err.message ?: "Không thể tải thiết bị."
+                        )
+                    }
                 }
             )
         }
