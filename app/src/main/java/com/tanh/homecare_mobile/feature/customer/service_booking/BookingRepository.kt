@@ -24,7 +24,11 @@ interface BookingRepository {
     suspend fun getProvider(providerId: String): Result<ProviderDto>
     suspend fun listTechnicians(providerId: String? = null): Result<List<TechnicianProfileDto>> =
         Result.success(emptyList())
+    suspend fun previewAvailability(request: AvailabilityPreviewRequest): Result<AvailabilityPreviewDto> =
+        Result.failure(NotImplementedError())
     suspend fun createBooking(request: CreateBookingRequest): Result<BookingDto>
+    suspend fun createBooking(request: CreateBookingRequest, idempotencyKey: String?): Result<BookingDto> =
+        createBooking(request)
     suspend fun listBookings(status: String? = null): Result<List<BookingDto>>
     suspend fun getBooking(bookingId: String): Result<BookingDto>
     suspend fun cancelBooking(
@@ -268,9 +272,24 @@ class DefaultBookingRepository(
         }
     }
 
-    override suspend fun createBooking(request: CreateBookingRequest): Result<BookingDto> {
+    override suspend fun previewAvailability(request: AvailabilityPreviewRequest): Result<AvailabilityPreviewDto> =
+        runCatching {
+            val res = apiService.previewAvailability(request)
+            if (res.isSuccessful && res.body()?.data != null) {
+                res.body()!!.data!!
+            } else if (res.code() == 503) {
+                throw Exception("Dịch vụ kiểm tra lịch trống tạm thời gián đoạn. Vui lòng thử lại.")
+            } else {
+                throw Exception(res.errorBody()?.string() ?: "Không thể kiểm tra lịch trống (${res.code()})")
+            }
+        }
+
+    override suspend fun createBooking(request: CreateBookingRequest): Result<BookingDto> =
+        createBooking(request, null)
+
+    override suspend fun createBooking(request: CreateBookingRequest, idempotencyKey: String?): Result<BookingDto> {
         return try {
-            val res = apiService.createBooking(request)
+            val res = apiService.createBooking(request, idempotencyKey)
             if (res.isSuccessful && res.body()?.data != null) {
                 Result.success(res.body()!!.data!!)
             } else {

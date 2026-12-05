@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -63,10 +64,22 @@ interface BookingApiService {
         @Query("size") size: Int = 20
     ): Response<ApiEnvelope<PageResponse<TechnicianProfileDto>>>
 
+    @POST("bookings/availability-preview")
+    suspend fun previewAvailability(
+        @Body request: AvailabilityPreviewRequest
+    ): Response<ApiEnvelope<AvailabilityPreviewDto>>
+
     @POST("bookings")
     suspend fun createBooking(
-        @Body request: CreateBookingRequest
+        @Body request: CreateBookingRequest,
+        @Header("Idempotency-Key") idempotencyKey: String? = null
     ): Response<ApiEnvelope<BookingDto>>
+
+    @GET("bookings/{bookingId}/issue-media/{mediaId}/url")
+    suspend fun getBookingIssueMediaUrl(
+        @Path("bookingId") bookingId: String,
+        @Path("mediaId") mediaId: String
+    ): Response<ApiEnvelope<IssueMediaUrlDto>>
 
     @GET("bookings")
     suspend fun listBookings(
@@ -118,6 +131,12 @@ interface BookingApiService {
     suspend fun getServiceRequest(
         @Path("requestId") requestId: String
     ): Response<ApiEnvelope<ServiceRequestDto>>
+
+    @GET("service-requests/{requestId}/issue-media/{mediaId}/url")
+    suspend fun getServiceRequestIssueMediaUrl(
+        @Path("requestId") requestId: String,
+        @Path("mediaId") mediaId: String
+    ): Response<ApiEnvelope<IssueMediaUrlDto>>
 
     @GET("service-requests/{requestId}/quotations")
     suspend fun listQuotations(

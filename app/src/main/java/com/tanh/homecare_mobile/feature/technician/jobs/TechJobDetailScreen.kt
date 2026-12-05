@@ -413,6 +413,14 @@ fun TechJobDetailScreen(
                             text = if (!job.notes.isNullOrBlank()) job.notes else "Không có ghi chú thêm từ khách hàng.",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        if (job.issueMediaIds.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(HcSpacing.xs))
+                            Text(
+                                text = "Ảnh sự cố khách hàng: ${job.issueMediaIds.size} ảnh đính kèm",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
 
                         if (!job.deviceType.isNullOrBlank()) {
                             Spacer(modifier = Modifier.height(HcSpacing.sm))

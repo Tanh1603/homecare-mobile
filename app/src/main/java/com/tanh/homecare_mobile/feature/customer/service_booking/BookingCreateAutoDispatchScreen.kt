@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
@@ -73,12 +74,15 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     onBookingCreated: (bookingId: String) -> Unit,
     onQuoteRequestSent: (requestId: String) -> Unit,
     savedAddresses: List<UserAddressDto> = emptyList(),
+    availableDevices: List<DeviceDto> = emptyList(),
+    initialIssueMediaIds: List<String> = emptyList(),
     onManageAddressesClick: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val createState by viewModel.createState.collectAsState()
     val catalogState by viewModel.catalogState.collectAsState()
+    val availabilityState by viewModel.availabilityPreviewState.collectAsState()
 
     val hasValidInitialService = remember(serviceId) { BookingViewModel.isValidUuid(serviceId) }
     var selectedServiceId by remember(serviceId, catalogState.services) {
@@ -104,6 +108,8 @@ fun Modifier.BookingCreateAutoDispatchScreen(
         )
     }
     var address by remember { mutableStateOf(initialAddress ?: "") }
+    var selectedDeviceId by remember(deviceId) { mutableStateOf(deviceId) }
+    var issueMediaIds by remember(initialIssueMediaIds) { mutableStateOf(initialIssueMediaIds) }
     var notes by remember { mutableStateOf("") }
     var selectedTimeSlot by rememberSaveable { mutableStateOf<BookingTimeSlot?>(null) }
     var successBookingId by remember { mutableStateOf<String?>(null) }
@@ -290,7 +296,163 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 shape = RoundedCornerShape(10.dp)
             )
 
+            if (availableDevices.isNotEmpty()) {
+                val selectedDevice = availableDevices.firstOrNull { it.id == selectedDeviceId }
+                HcSearchableDropdownField(
+                    label = "Thiết bị gia đình (tùy chọn)",
+                    selectedText = selectedDevice?.let { "${it.name} (${it.brand})" } ?: "",
+                    placeholder = "Chọn thiết bị cần phục vụ",
+                    sheetTitle = "Chọn thiết bị gia đình",
+                    searchPlaceholder = "Tìm tên hoặc hãng thiết bị...",
+                    items = availableDevices,
+                    itemKey = { it.id },
+                    itemLabel = { it.name },
+                    itemSubtitle = { listOfNotNull(it.brand.takeIf { b -> b.isNotBlank() }, it.model).joinToString(" • ") },
+                    selectedKey = selectedDeviceId,
+                    isLoading = false,
+                    errorMessage = null,
+                    onRetry = {},
+                    onSelect = { picked -> selectedDeviceId = picked.id }
+                )
+            }
+
+            if (issueMediaIds.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    issueMediaIds.forEachIndexed { index, mediaId ->
+                        FilterChip(
+                            selected = true,
+                            onClick = { issueMediaIds = issueMediaIds.filterNot { it == mediaId } },
+                            label = { Text("Ảnh #${index + 1} ×") }
+                        )
+                    }
+                }
+            }
+
             HorizontalDivider()
+
+            // Kiểm tra lịch trống & tương thích (MVP-05.1 — không giữ chỗ)
+            LaunchedEffect(selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot, isWarrantyClaim) {
+                if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)
+                    && !selectedAddressId.isNullOrBlank() && selectedTimeSlot != null) {
+                    val window = selectedTimeSlot!!.window(System.currentTimeMillis())
+                    viewModel.previewAvailability(
+                        serviceId = selectedServiceId,
+                        serviceAddressId = selectedAddressId,
+                        deviceId = selectedDeviceId,
+                        deviceType = null,
+                        preferredStart = window.start,
+                        preferredEnd = window.end
+                    )
+                }
+            }
+            if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)) {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Kiểm tra khả năng phục vụ (dự kiến)",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                        when (val state = availabilityState) {
+                            AvailabilityPreviewUiState.Idle -> {
+                                Text(
+                                    text = "Chọn địa chỉ và khung giờ để xem khả năng phục vụ.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            AvailabilityPreviewUiState.Loading -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Text(
+                                        text = "Đang kiểm tra lịch trống & tương thích...",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            is AvailabilityPreviewUiState.Loaded -> {
+                                val preview = state.preview
+                                val summaryText = when (preview.status) {
+                                    "AVAILABLE" -> "Có thể phục vụ khung giờ này (dự kiến, chưa giữ chỗ)."
+                                    "MISSING_REQUIRED_INFO" -> "Cần bổ sung thông tin thiết bị trước khi đặt trực tiếp."
+                                    "DEPENDENCY_UNAVAILABLE" -> "Hệ thống kiểm tra tạm thời gián đoạn."
+                                    else -> "Chưa thể phục vụ khung giờ hoặc thiết bị này."
+                                }
+                                Text(
+                                    text = summaryText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = when (preview.status) {
+                                        "AVAILABLE" -> HcWarrantyGreen
+                                        "UNAVAILABLE" -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                preview.messages.forEach { msg ->
+                                    Text(text = "• $msg", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (preview.status == "DEPENDENCY_UNAVAILABLE") {
+                                    Button(
+                                        onClick = {
+                                            selectedTimeSlot?.let { slot ->
+                                                val window = slot.window(System.currentTimeMillis())
+                                                viewModel.previewAvailability(
+                                                    serviceId = selectedServiceId,
+                                                    serviceAddressId = selectedAddressId,
+                                                    deviceId = deviceId,
+                                                    deviceType = null,
+                                                    preferredStart = window.start,
+                                                    preferredEnd = window.end
+                                                )
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text("Thử lại")
+                                    }
+                                }
+                            }
+                            is AvailabilityPreviewUiState.Error -> {
+                                Text(
+                                    text = state.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Button(
+                                    onClick = {
+                                        selectedTimeSlot?.let { slot ->
+                                            val window = slot.window(System.currentTimeMillis())
+                                            viewModel.previewAvailability(
+                                                serviceId = selectedServiceId,
+                                                serviceAddressId = selectedAddressId,
+                                                deviceId = deviceId,
+                                                deviceType = null,
+                                                preferredStart = window.start,
+                                                preferredEnd = window.end
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Thử lại")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // Chi phí ước tính
             Row(
@@ -348,11 +510,12 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         service = service,
                         warrantyId = warrantyId?.trim()?.takeIf { it.isNotEmpty() },
                         preferredProviderId = preferredProviderId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) },
-                        deviceId = deviceId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) },
+                        deviceId = selectedDeviceId?.trim()?.takeIf { BookingViewModel.isValidUuid(it) },
                         address = savedAddresses.firstOrNull { it.id == addressId }?.formattedAddress ?: address.trim(),
                         notes = notes.trim().ifEmpty { null },
                         addressId = addressId,
-                        window = slot.window(windowTime)
+                        window = slot.window(windowTime),
+                        issueMediaIds = issueMediaIds
                     )
                 },
                 enabled = selectedTimeSlot != null && selectedService != null &&

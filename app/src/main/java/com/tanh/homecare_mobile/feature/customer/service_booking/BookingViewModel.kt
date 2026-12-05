@@ -17,6 +17,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+sealed interface AvailabilityPreviewUiState {
+    data object Idle : AvailabilityPreviewUiState
+    data object Loading : AvailabilityPreviewUiState
+    data class Loaded(val preview: AvailabilityPreviewDto) : AvailabilityPreviewUiState
+    data class Error(val message: String) : AvailabilityPreviewUiState
+}
+
 sealed interface BookingCreateUiState {
     data object Idle : BookingCreateUiState
     data object Submitting : BookingCreateUiState
@@ -56,7 +63,13 @@ class BookingViewModel(
 
     private val _createState = MutableStateFlow<BookingCreateUiState>(BookingCreateUiState.Idle)
     val createState: StateFlow<BookingCreateUiState> = _createState.asStateFlow()
+    private val _availabilityPreviewState =
+        MutableStateFlow<AvailabilityPreviewUiState>(AvailabilityPreviewUiState.Idle)
+    val availabilityPreviewState: StateFlow<AvailabilityPreviewUiState> =
+        _availabilityPreviewState.asStateFlow()
     private var pendingQuote: Pair<CreateServiceRequestInput, String>? = null
+    private var pendingBooking: Pair<CreateBookingRequest, String>? = null
+    private var availabilityPreviewJob: Job? = null
     private var catalogSearchJob: Job? = null
     private var categoryFieldsJob: Job? = null
 
@@ -253,6 +266,44 @@ class BookingViewModel(
     internal suspend fun loadServiceDetails(serviceId: String): Result<ServiceOfferingDto> =
         repository.getService(serviceId)
 
+    fun previewAvailability(
+        serviceId: String,
+        serviceAddressId: String?,
+        deviceId: String?,
+        deviceType: String?,
+        preferredStart: String?,
+        preferredEnd: String?
+    ) {
+        if (!isValidUuid(serviceId)) {
+            _availabilityPreviewState.value = AvailabilityPreviewUiState.Idle
+            return
+        }
+        availabilityPreviewJob?.cancel()
+        availabilityPreviewJob = viewModelScope.launch {
+            _availabilityPreviewState.value = AvailabilityPreviewUiState.Loading
+            val req = AvailabilityPreviewRequest(
+                serviceId = serviceId,
+                serviceAddressId = serviceAddressId?.takeIf { isValidUuid(it) },
+                deviceId = deviceId?.takeIf { isValidUuid(it) },
+                deviceType = deviceType?.takeIf { it.isNotBlank() },
+                preferredStart = preferredStart,
+                preferredEnd = preferredEnd
+            )
+            repository.previewAvailability(req).fold(
+                onSuccess = { preview ->
+                    ensureActive()
+                    _availabilityPreviewState.value = AvailabilityPreviewUiState.Loaded(preview)
+                },
+                onFailure = { err ->
+                    ensureActive()
+                    _availabilityPreviewState.value = AvailabilityPreviewUiState.Error(
+                        err.message ?: "Không thể kiểm tra lịch trống lúc này."
+                    )
+                }
+            )
+        }
+    }
+
     internal fun submitServiceOrder(
         service: ServiceOfferingDto,
         warrantyId: String?,
@@ -261,7 +312,8 @@ class BookingViewModel(
         address: String,
         notes: String?,
         addressId: String,
-        window: BookingTimeWindow
+        window: BookingTimeWindow,
+        issueMediaIds: List<String> = emptyList()
     ) {
         if (_createState.value is BookingCreateUiState.Submitting) return
         when {
@@ -288,7 +340,8 @@ class BookingViewModel(
                     preferredStart = window.start,
                     preferredEnd = window.end,
                     serviceAddressId = addressId,
-                    issueDescription = notes
+                    issueDescription = notes,
+                    issueMediaIds = issueMediaIds
                 )
             )
             service.priceType != "FIXED" -> {
@@ -301,7 +354,8 @@ class BookingViewModel(
             )
             else -> createStandardMarketplaceBooking(
                 serviceId = service.id, deviceId = deviceId, address = address, notes = notes,
-                serviceAddressId = addressId, scheduledAt = window.start, scheduledEnd = window.end
+                serviceAddressId = addressId, scheduledAt = window.start, scheduledEnd = window.end,
+                issueMediaIds = issueMediaIds
             )
         }
     }
@@ -383,7 +437,8 @@ class BookingViewModel(
         notes: String? = null,
         scheduledAt: String? = null,
         serviceAddressId: String? = null,
-        scheduledEnd: String? = null
+        scheduledEnd: String? = null,
+        issueMediaIds: List<String> = emptyList()
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -394,7 +449,8 @@ class BookingViewModel(
                 notes = notes,
                 preferredStart = scheduledAt,
                 preferredEnd = scheduledEnd,
-                serviceAddressId = serviceAddressId
+                serviceAddressId = serviceAddressId,
+                issueMediaIds = issueMediaIds
             )
         )
     }
@@ -419,11 +475,14 @@ class BookingViewModel(
             return
         }
 
+        val key = pendingBooking?.takeIf { it.first == sanitized }?.second
+            ?: UUID.randomUUID().toString().also { pendingBooking = sanitized to it }
         _createState.value = BookingCreateUiState.Submitting
         viewModelScope.launch {
-            val res = repository.createBooking(sanitized)
+            val res = repository.createBooking(sanitized, key)
             res.fold(
                 onSuccess = { booking ->
+                    pendingBooking = null
                     _createState.value = BookingCreateUiState.Success(booking)
                 },
                 onFailure = { err ->
