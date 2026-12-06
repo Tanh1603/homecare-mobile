@@ -30,7 +30,10 @@ class CommerceCheckoutViewModel(
         shippingAddress: String,
         shippingAddressId: String? = null,
         installOfferingId: String? = null,
-        serviceAddressId: String? = null
+        serviceAddressId: String? = null,
+        installProviderId: String? = null,
+        installConsentAccepted: Boolean? = null,
+        acknowledgeUnknownCompatibility: Boolean = false
     ) {
         val currentItems = cartManager.items.value
         if (currentItems.isEmpty()) {
@@ -47,7 +50,10 @@ class CommerceCheckoutViewModel(
             OrderLineRequest(
                 productId = it.product.id,
                 quantity = it.quantity,
-                targetDeviceId = it.targetDeviceId
+                targetDeviceId = it.targetDeviceId,
+                acknowledgeUnknownCompatibility = if (
+                    it.targetDeviceId != null && it.compatibilityStatus != "VERIFIED_COMPATIBLE"
+                ) acknowledgeUnknownCompatibility else null
             )
         }
 
@@ -60,7 +66,10 @@ class CommerceCheckoutViewModel(
                 shippingAddress = shippingAddress.trim().ifBlank { null },
                 shippingAddressId = shippingAddressId?.takeIf { it.isNotBlank() },
                 installOfferingId = installOfferingId?.takeIf { it.isNotBlank() },
-                serviceAddressId = serviceAddressId?.takeIf { it.isNotBlank() }
+                serviceAddressId = serviceAddressId?.takeIf { it.isNotBlank() },
+                installProviderId = installProviderId?.takeIf { it.isNotBlank() },
+                installConsentAccepted = installConsentAccepted,
+                installConsentVersion = if (installOfferingId != null) "v0.2-d01" else null
             )
             orderRes.fold(
                 onSuccess = { order ->

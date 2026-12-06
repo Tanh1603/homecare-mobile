@@ -335,7 +335,11 @@ private fun OrderSummaryCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${line.quantity}x ${line.productName}",
+                        text = if (line.deliveredQuantity in 1 until line.quantity) {
+                            "${line.quantity}x ${line.productName} (đã giao ${line.deliveredQuantity}/${line.quantity})"
+                        } else {
+                            "${line.quantity}x ${line.productName}"
+                        },
                         fontSize = 13.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -344,7 +348,12 @@ private fun OrderSummaryCard(
                     Spacer(Modifier.width(HcSpacing.sm))
                     Text(text = line.formattedLineTotal, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
-                    if (order.status == "DELIVERED" && order.isPaid) {
+                    if ((order.status == "DELIVERED" ||
+                            order.status == "PARTIALLY_DELIVERED" ||
+                            line.fulfillmentStatus == "DELIVERED" ||
+                            line.fulfillmentStatus == "PARTIALLY_DELIVERED" ||
+                            line.deliveredQuantity > 0) && order.isPaid
+                    ) {
                         Spacer(Modifier.width(HcSpacing.sm))
                         OutlinedButton(
                             onClick = { onReturnLine(line.id) },

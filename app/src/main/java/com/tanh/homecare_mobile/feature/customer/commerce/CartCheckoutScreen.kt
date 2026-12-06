@@ -70,6 +70,7 @@ fun CartCheckoutScreen(
     savedAddresses: List<UserAddressDto> = emptyList(),
     onManageAddressesClick: () -> Unit = {},
     installationOfferingId: String? = null,
+    installationOffering: ServiceOfferingItemDto? = null,
     modifier: Modifier = Modifier
 ) {
     val cartItems by viewModel.cartManager.items.collectAsState()
@@ -83,9 +84,17 @@ fun CartCheckoutScreen(
 
     var shippingAddress by remember { mutableStateOf("") }
     var orderNotes by remember { mutableStateOf("") }
-    var installationSelected by remember { mutableStateOf(false) }
+    var installationSelected by remember(installationOfferingId) { mutableStateOf(installationOfferingId != null) }
+    var installConsentAccepted by remember(installationOfferingId) { mutableStateOf(false) }
+    var unknownCompatAcknowledged by remember(cartItems) { mutableStateOf(false) }
     var serviceAddressId by remember(selectedAddressId) { mutableStateOf(selectedAddressId) }
     var showInstallationFallback by remember { mutableStateOf(false) }
+    val totalInstallableQty = cartItems.filter { it.product.installable }.sumOf { it.quantity }
+    val canAttachInstall = installationOfferingId != null && totalInstallableQty == 1
+    val hasIncompatiblePart = cartItems.any { it.targetDeviceId != null && it.compatibilityStatus == "INCOMPATIBLE" }
+    val requiresUnknownCompatAck = cartItems.any {
+        it.targetDeviceId != null && it.compatibilityStatus != "VERIFIED_COMPATIBLE" && it.compatibilityStatus != "INCOMPATIBLE"
+    }
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
@@ -188,13 +197,20 @@ fun CartCheckoutScreen(
                                 .fillMaxWidth()
                                 .height(50.dp),
                             shape = RoundedCornerShape(12.dp),
-                            enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable,
+                            enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable &&
+                                    !hasIncompatiblePart &&
+                                    (!requiresUnknownCompatAck || unknownCompatAcknowledged) &&
+                                    (!installationSelected || !canAttachInstall || installConsentAccepted),
                             onClick = {
+                                val attachInstall = installationSelected && canAttachInstall
                                 viewModel.checkout(
-                                    shippingAddress,
-                                    selectedAddressId,
-                                    if (installationSelected) installationOfferingId else null,
-                                    if (installationSelected) serviceAddressId else null
+                                    shippingAddress = shippingAddress,
+                                    shippingAddressId = selectedAddressId,
+                                    installOfferingId = if (attachInstall) installationOfferingId else null,
+                                    serviceAddressId = if (attachInstall) serviceAddressId else null,
+                                    installProviderId = if (attachInstall) installationOffering?.providerId else null,
+                                    installConsentAccepted = if (attachInstall) installConsentAccepted else null,
+                                    acknowledgeUnknownCompatibility = unknownCompatAcknowledged
                                 )
                             }
                         ) {
@@ -328,15 +344,71 @@ fun CartCheckoutScreen(
                     if (installationOfferingId != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
-                                checked = installationSelected,
-                                onCheckedChange = { installationSelected = it }
+                                checked = installationSelected && canAttachInstall,
+                                enabled = canAttachInstall,
+                                onCheckedChange = {
+                                    installationSelected = it
+                                    if (!it) installConsentAccepted = false
+                                }
                             )
-                            Text("Thêm dịch vụ lắp đặt")
+                            Column {
+                                Text(
+                                    text = installationOffering?.let {
+                                        "Thêm lắp đặt: ${it.name} (${it.formattedPrice})"
+                                    } ?: "Thêm dịch vụ lắp đặt",
+                                    fontWeight = FontWeight.Medium
+                                )
+                                installationOffering?.providerName?.let { provider ->
+                                    Text(
+                                        text = "Đơn vị thực hiện: $provider",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (!canAttachInstall) {
+                                    Text(
+                                        text = "Lắp đặt kèm chỉ áp dụng khi số lượng sản phẩm lắp đặt là 1.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
                     }
-                    if (installationSelected && installationOfferingId != null) {
+                    if (hasIncompatiblePart) {
                         Text(
-                            "Chọn địa chỉ lắp đặt riêng. Dịch vụ chỉ được tính phí khi có coverage.",
+                            text = "Giỏ hàng có linh kiện không tương thích với thiết bị đã chọn. Vui lòng xóa hoặc chọn linh kiện phù hợp.",
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (requiresUnknownCompatAck) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = unknownCompatAcknowledged,
+                                onCheckedChange = { unknownCompatAcknowledged = it }
+                            )
+                            Text(
+                                text = "Linh kiện này chưa được xác minh tương thích 100% với thiết bị đã chọn. Tôi đã kiểm tra thông số và chấp nhận rủi ro đặt hàng.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    if (installationSelected && canAttachInstall) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = installConsentAccepted,
+                                onCheckedChange = { installConsentAccepted = it }
+                            )
+                            Text(
+                                text = "Tôi đồng ý để ${installationOffering?.providerName ?: "đơn vị được chỉ định"} thực hiện lắp đặt (${installationOffering?.formattedPrice ?: "theo giá niêm yết"}) tại địa chỉ đã chọn.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            "Khung giờ mong muốn được giữ làm ưu tiên; lịch kỹ thuật viên sẽ được xác nhận sau khi đơn hàng giao thành công.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp
                         )

@@ -29,9 +29,11 @@ import com.tanh.homecare_mobile.feature.customer.activity.OrderReturnRequestScre
 import com.tanh.homecare_mobile.feature.customer.activity.ReviewSubmitScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
+import com.tanh.homecare_mobile.feature.customer.commerce.CheckoutUiState
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDetailScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductSearchCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScreen
+import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentWebViewScreen
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddApplianceScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddressBookScreen
@@ -55,6 +57,31 @@ internal fun NavGraphBuilder.customerNavGraph(
     roleDestination(navController, session, AppRoutes.CUSTOMER_HOME) { backStackEntry ->
         val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val checkoutUiState by checkoutViewModel.uiState.collectAsState()
+        LaunchedEffect(checkoutUiState) {
+            when (val state = checkoutUiState) {
+                is CheckoutUiState.PaymentSuccess -> {
+                    checkoutViewModel.resetState()
+                    navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=${state.orderId}&status=00")
+                }
+                is CheckoutUiState.PaymentFailed -> {
+                    checkoutViewModel.resetState()
+                    navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=${state.orderId}&status=${state.responseCode}")
+                }
+                else -> {}
+            }
+        }
+        val launchingPayment = checkoutUiState as? CheckoutUiState.LaunchingPayment
+        if (launchingPayment != null) {
+            VnpayPaymentWebViewScreen(
+                paymentUrl = launchingPayment.paymentUrl,
+                onPaymentFinished = { isSuccess, responseCode ->
+                    checkoutViewModel.handlePaymentResult(isSuccess, launchingPayment.orderId, responseCode)
+                },
+                onCancel = { checkoutViewModel.resetState() }
+            )
+            return@roleDestination
+        }
         val navScope = rememberCoroutineScope()
         LifecycleResumeEffect(notificationSession.value) {
             val repo = notificationSession.value
@@ -227,11 +254,14 @@ internal fun NavGraphBuilder.customerNavGraph(
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
         val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val hhState by householdViewModel.uiState.collectAsState()
+        val selectedInstallation by cartManager.selectedInstallation.collectAsState()
         LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
         CartCheckoutScreen(
             viewModel = checkoutViewModel,
             savedAddresses = hhState.addresses,
             onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
+            installationOfferingId = selectedInstallation?.id,
+            installationOffering = selectedInstallation,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onPaymentResult = { orderId, status ->
                 navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=$status") {
@@ -330,7 +360,11 @@ internal fun NavGraphBuilder.customerNavGraph(
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?deviceId=$devId")
             }
         ) { product, devId ->
-            checkoutViewModel.cartManager.clearAndAdd(product, 1, targetDeviceId = devId)
+            val compatStatus = householdViewModel.uiState.value.compatibleParts
+                .firstOrNull { it.product.id == product.id }?.compatibilityStatus ?: "UNKNOWN"
+            checkoutViewModel.cartManager.clearAndAdd(
+                product, 1, targetDeviceId = devId, compatibilityStatus = compatStatus
+            )
             navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
         }
     }
