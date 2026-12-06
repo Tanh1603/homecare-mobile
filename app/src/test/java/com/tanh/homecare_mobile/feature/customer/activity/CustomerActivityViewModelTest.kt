@@ -8,6 +8,7 @@ import com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPartsUsageDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
@@ -15,6 +16,8 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationItemDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.SubmitWarrantyClaimRequest
+import com.tanh.homecare_mobile.feature.customer.service_booking.WarrantyClaimDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -26,6 +29,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -141,6 +146,81 @@ class CustomerActivityViewModelTest {
         assertEquals("CUSTOMER", viewModel.uiState.value.selectedBooking?.pendingRescheduleBy)
     }
 
+    @Test
+    fun loadsActualPartsUsageForPendingAcceptanceAndAcceptedAndSurfacesWarrantyClaims() = runTest {
+        val pendingBooking = sampleBooking.copy(id = "bk-pending", status = "COMPLETED_PENDING_ACCEPTANCE")
+        val acceptedBooking = sampleBooking.copy(id = "bk-accepted", status = "ACCEPTED")
+        fakeBookingRepo.bookings.addAll(listOf(pendingBooking, acceptedBooking))
+        fakeBookingRepo.partsByBooking["bk-pending"] = listOf(
+            BookingPartsUsageDto(
+                id = "part-1",
+                bookingId = "bk-pending",
+                partName = "Tụ đề 35uF",
+                quantity = 1,
+                partSource = "PROVIDER_INVENTORY",
+                partsWarrantyStatus = "AVAILABLE",
+                warrantyIssuer = "PROVIDER"
+            )
+        )
+        fakeBookingRepo.partsByBooking["bk-accepted"] = listOf(
+            BookingPartsUsageDto(
+                id = "part-2",
+                bookingId = "bk-accepted",
+                partName = "Cảm biến nhiệt",
+                quantity = 1,
+                partSource = "EXTERNAL_SUPPLIER",
+                partsWarrantyStatus = "NONE"
+            )
+        )
+        fakeBookingRepo.claimsByBooking["bk-accepted"] = mutableListOf(
+            WarrantyClaimDto(
+                id = "wc-1",
+                bookingId = "bk-accepted",
+                warrantyCategory = "WORKMANSHIP",
+                warrantyIssuer = "PROVIDER",
+                claimStatus = "SUBMITTED",
+                issueDescription = "Máy vẫn rò nước"
+            )
+        )
+
+        viewModel.loadBookingDetail("bk-pending")
+        advanceUntilIdle()
+        assertEquals(listOf("Tụ đề 35uF"), viewModel.uiState.value.partsUsage.map { it.partName })
+        assertTrue(viewModel.uiState.value.warrantyClaims.isEmpty())
+        assertNull(viewModel.uiState.value.partsUsageError)
+
+        viewModel.loadBookingDetail("bk-accepted")
+        advanceUntilIdle()
+        assertEquals(listOf("Cảm biến nhiệt"), viewModel.uiState.value.partsUsage.map { it.partName })
+        assertEquals(listOf("SUBMITTED"), viewModel.uiState.value.warrantyClaims.map { it.claimStatus })
+    }
+
+    @Test
+    fun submitWarrantyClaimRefreshesClaimsAndRecordsErrorWhenRepositoryFails() = runTest {
+        val acceptedBooking = sampleBooking.copy(id = "bk-accepted-claim", status = "ACCEPTED")
+        fakeBookingRepo.bookings.add(acceptedBooking)
+
+        var submittedCalled = false
+        viewModel.submitWarrantyClaim(
+            bookingId = "bk-accepted-claim",
+            warrantyCategory = "WORKMANSHIP",
+            issueDescription = "Kêu to sau sửa"
+        ) { submittedCalled = true }
+        advanceUntilIdle()
+
+        assertTrue(submittedCalled)
+        assertEquals(1, viewModel.uiState.value.warrantyClaims.size)
+
+        fakeBookingRepo.failNextWarrantyClaim = true
+        viewModel.submitWarrantyClaim(
+            bookingId = "bk-accepted-claim",
+            warrantyCategory = "WORKMANSHIP",
+            issueDescription = "Lần 2"
+        )
+        advanceUntilIdle()
+        assertEquals("Đã tồn tại yêu cầu bảo hành", viewModel.uiState.value.errorMessage)
+    }
+
     private class FakeCommerceRepo(val orders: List<OrderResponse>) : CommerceRepository {
         override suspend fun getProducts(query: String?, category: String?, minPrice: Long?, maxPrice: Long?, inStock: Boolean?, page: Int, size: Int, sort: String?): Result<List<ProductDto>> = Result.success(emptyList())
         override suspend fun getFeaturedServices(): Result<List<ServiceOfferingItemDto>> = Result.success(emptyList())
@@ -168,6 +248,9 @@ class CustomerActivityViewModelTest {
             )
         )
         var lastRejectReason: String? = null
+        val partsByBooking = mutableMapOf<String, List<BookingPartsUsageDto>>()
+        val claimsByBooking = mutableMapOf<String, MutableList<WarrantyClaimDto>>()
+        var failNextWarrantyClaim: Boolean = false
 
         fun seedSecondRevisedQuotation() {
             revised.add(
@@ -225,6 +308,30 @@ class CustomerActivityViewModelTest {
             )
             bookings[bIdx] = updated
             return Result.success(updated)
+        }
+
+        override suspend fun listPartsUsage(bookingId: String): Result<List<BookingPartsUsageDto>> =
+            Result.success(partsByBooking[bookingId].orEmpty())
+
+        override suspend fun listWarrantyClaims(bookingId: String): Result<List<WarrantyClaimDto>> =
+            Result.success(claimsByBooking[bookingId]?.toList().orEmpty())
+
+        override suspend fun submitWarrantyClaim(request: SubmitWarrantyClaimRequest): Result<WarrantyClaimDto> {
+            if (failNextWarrantyClaim) {
+                failNextWarrantyClaim = false
+                return Result.failure(IllegalStateException("Đã tồn tại yêu cầu bảo hành"))
+            }
+            val created = WarrantyClaimDto(
+                id = "wc-${(claimsByBooking[request.bookingId]?.size ?: 0) + 1}",
+                bookingId = request.bookingId,
+                warrantyCategory = request.warrantyCategory,
+                warrantyIssuer = request.warrantyIssuer,
+                claimStatus = "SUBMITTED",
+                issueDescription = request.issueDescription
+            )
+            val list = claimsByBooking.getOrPut(request.bookingId ?: "") { mutableListOf() }
+            list.add(created)
+            return Result.success(created)
         }
     }
 }

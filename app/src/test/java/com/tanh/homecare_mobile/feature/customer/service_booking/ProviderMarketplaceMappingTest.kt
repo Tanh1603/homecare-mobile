@@ -104,4 +104,30 @@ class ProviderMarketplaceMappingTest {
         assertEquals(listOf("Daikin", "Panasonic"), dto.deviceCompatibility?.supportedBrands)
         assertEquals("capacity_btu", dto.deviceCompatibility?.attributeRules?.first()?.linkedFieldCode)
     }
+
+    @Test
+    fun serviceOfferingDtoCoercesNullCompatibilityListsFromLiveBackend() {
+        val raw = """
+            {
+              "id": "92e592b6-054c-4fba-9618-e0b1d00126b3",
+              "providerId": "cca44bb6-c9ab-43ca-9a49-7b806f6cea93",
+              "providerName": "Org Test2",
+              "name": "Bảo dưỡng máy lạnh 2",
+              "category": "AC_CLEANING_MAINTENANCE",
+              "basePrice": 300000,
+              "compatibilityMode": "NOT_APPLICABLE",
+              "deviceCompatibility": {
+                "supportedDeviceTypes": null,
+                "supportedBrands": null,
+                "attributeRules": null
+              }
+            }
+        """.trimIndent()
+
+        val dto = com.tanh.homecare_mobile.core.network.HomeCareApiClient.json
+            .decodeFromString(ServiceOfferingDto.serializer(), raw)
+        assertTrue(dto.deviceCompatibility?.supportedDeviceTypes.isNullOrEmpty())
+        assertTrue(dto.deviceCompatibility?.supportedBrands.isNullOrEmpty())
+        assertTrue(dto.deviceCompatibility?.attributeRules.isNullOrEmpty())
+    }
 }

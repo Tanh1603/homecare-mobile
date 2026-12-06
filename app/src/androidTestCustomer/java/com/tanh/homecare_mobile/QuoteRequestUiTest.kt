@@ -7,7 +7,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.tanh.homecare_mobile.core.media.MediaUploadApiService
+import com.tanh.homecare_mobile.core.media.MediaUploadRepository
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
+import okhttp3.OkHttpClient
+import java.lang.reflect.Proxy
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel
@@ -34,6 +38,13 @@ class QuoteRequestUiTest {
                     onBackClick = {},
                     onBookingCreated = { error("Expected a service request") },
                     onQuoteRequestSent = { openedRequest = it },
+                    mediaUploadRepository = MediaUploadRepository(
+                        apiService = Proxy.newProxyInstance(
+                            MediaUploadApiService::class.java.classLoader,
+                            arrayOf(MediaUploadApiService::class.java)
+                        ) { _, _, _ -> error("Unexpected media upload") } as MediaUploadApiService,
+                        directUploadClient = OkHttpClient()
+                    ),
                     savedAddresses = listOf(
                         UserAddressDto("address-1", "Nhà", "Khách", "0900000000", "123",
                             "001", "Phường A", "01", "Hà Nội", "123, Phường A, Hà Nội")

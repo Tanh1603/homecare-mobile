@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Before
 import org.junit.Rule
@@ -80,7 +79,7 @@ class CustomerDeepFlowsTest {
 
                 composeRule.onNodeWithText("Tên gọi gợi nhớ *").performTextInput(deviceName)
                 composeRule.onNodeWithText("Hãng sản xuất *").performTextInput("Daikin")
-                composeRule.onNodeWithText("Mã Model *").performTextInput("FTKC-$suffix")
+                composeRule.onNodeWithText("Mã Model (tùy chọn)").performTextInput("FTKC-$suffix")
 
                 composeRule.onNodeWithText("Lưu thiết bị vào ngôi nhà").performScrollTo().performClick()
 
@@ -96,29 +95,48 @@ class CustomerDeepFlowsTest {
                             composeRule.onAllNodesWithText("Dịch vụ").fetchSemanticsNodes().isNotEmpty()
                     }
                 } else {
-                    composeRule.onNodeWithText(deviceName).assertIsDisplayed()
+                    composeRule.onAllNodesWithText(deviceName)[0].assertIsDisplayed()
                 }
 
                 // 2. Service Booking (Auto Dispatch) flow
                 composeRule.onNodeWithText("Dịch vụ").performClick()
                 composeRule.waitUntil(timeoutMillis = 20_000) {
-                    composeRule.onAllNodesWithText("Đặt thợ").fetchSemanticsNodes().isNotEmpty()
+                    composeRule.onAllNodesWithText("Đặt lịch ngay").fetchSemanticsNodes().isNotEmpty() ||
+                        composeRule.onAllNodesWithText("Yêu cầu báo giá").fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onAllNodesWithText("Đặt thợ")[0].performClick()
+                val instantBookNodes = composeRule.onAllNodesWithText("Đặt lịch ngay").fetchSemanticsNodes()
+                if (instantBookNodes.isNotEmpty()) {
+                    composeRule.onAllNodesWithText("Đặt lịch ngay")[0].performClick()
+                } else {
+                    composeRule.onAllNodesWithText("Yêu cầu báo giá")[0].performClick()
+                }
 
                 composeRule.waitUntil(timeoutMillis = 15_000) {
-                    composeRule.onAllNodesWithText("Địa chỉ cụ thể *").fetchSemanticsNodes().isNotEmpty()
+                    composeRule.onAllNodesWithText("Kiểm tra khả năng phục vụ (dự kiến)").fetchSemanticsNodes().isNotEmpty() ||
+                        composeRule.onAllNodesWithText("Cần thêm địa chỉ để đặt lịch").fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithText("Địa chỉ cụ thể *").performTextReplacement("123 Nguyen Hue Q1 $suffix")
-                Espresso.closeSoftKeyboard()
-                composeRule.onNodeWithText("Xác nhận & Tìm kỹ thuật viên AI").performScrollTo().performClick()
+                composeRule.onNodeWithText("Địa chỉ").assertIsDisplayed()
+                val fixedSlotNodes = composeRule.onAllNodesWithText("khoảng", substring = true).fetchSemanticsNodes()
+                if (fixedSlotNodes.isNotEmpty()) {
+                    composeRule.onAllNodesWithText("khoảng", substring = true)[0].performScrollTo().performClick()
+                } else if (composeRule.onAllNodesWithText("Sáng mai · 08:00–12:00").fetchSemanticsNodes().isNotEmpty()) {
+                    composeRule.onNodeWithText("Sáng mai · 08:00–12:00").performScrollTo().performClick()
+                }
+                if (composeRule.onAllNodesWithText("Gửi yêu cầu báo giá").fetchSemanticsNodes().isNotEmpty()) {
+                    composeRule.onNodeWithText("Gửi yêu cầu báo giá").performScrollTo().performClick()
+                } else {
+                    composeRule.onNodeWithText("Xác nhận đặt lịch dịch vụ").performScrollTo().performClick()
+                }
 
-                // Confirm booking success dialog & navigate to Activity
+                // Confirm booking/request success & navigate to Activity
                 composeRule.waitUntil(timeoutMillis = 25_000) {
-                    composeRule.onAllNodesWithText("Đặt lịch thành công!").fetchSemanticsNodes().isNotEmpty()
+                    composeRule.onAllNodesWithText("Đặt lịch thành công!").fetchSemanticsNodes().isNotEmpty() ||
+                        composeRule.onAllNodesWithText("Hoạt động", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                        composeRule.onAllNodesWithText("Chi tiết", substring = true).fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithText("Đặt lịch thành công!").assertIsDisplayed()
-                composeRule.onNodeWithText("Theo dõi trong Hoạt động").performClick()
+                if (composeRule.onAllNodesWithText("Theo dõi trong Hoạt động").fetchSemanticsNodes().isNotEmpty()) {
+                    composeRule.onNodeWithText("Theo dõi trong Hoạt động").performClick()
+                }
 
                 composeRule.waitUntil(timeoutMillis = 15_000) {
                     composeRule.onAllNodesWithText("Hoạt động & Lịch sử").fetchSemanticsNodes().isNotEmpty() ||

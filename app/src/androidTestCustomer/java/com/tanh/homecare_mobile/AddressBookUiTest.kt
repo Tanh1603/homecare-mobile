@@ -48,7 +48,7 @@ class AddressBookUiTest {
 
         composeRule.onNodeWithText("Sổ địa chỉ").assertIsDisplayed()
         composeRule.onNodeWithText("Chưa có địa chỉ nào").assertIsDisplayed()
-        composeRule.onNodeWithTag("fab_add_address").performClick()
+        composeRule.onNodeWithText("Thêm địa chỉ mới").performClick()
         composeRule.onNodeWithText("Nhãn gợi nhớ *").assertIsDisplayed()
         composeRule.onNodeWithText("Lưu địa chỉ").assertIsDisplayed()
     }
