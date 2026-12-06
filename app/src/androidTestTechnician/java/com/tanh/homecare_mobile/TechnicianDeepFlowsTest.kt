@@ -9,8 +9,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import java.time.LocalDate
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
@@ -48,19 +49,25 @@ class TechnicianDeepFlowsTest {
                     expectedHomeNodeText = "Điều phối"
                 )
 
-                // 1. Navigate to Schedule tab & open Schedule Editor
+                // 1. Navigate to Schedule tab & submit a schedule adjustment request (Feature 005)
                 composeRule.onNodeWithText("Ca trực").performClick()
                 composeRule.waitUntil(timeoutMillis = 15_000) {
-                    composeRule.onAllNodesWithText("Đăng ký ca trực").fetchSemanticsNodes().isNotEmpty()
+                    composeRule.onAllNodesWithText("Yêu cầu điều chỉnh lịch").fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithText("Đăng ký ca trực").performClick()
+                composeRule.onNodeWithText("Yêu cầu điều chỉnh lịch").performClick()
 
                 composeRule.waitUntil(timeoutMillis = 10_000) {
-                    composeRule.onAllNodesWithText("Lưu ca trực").fetchSemanticsNodes().isNotEmpty()
+                    composeRule.onAllNodesWithText("Gửi yêu cầu điều chỉnh lịch").fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithText("Ghi chú ca trực").performTextInput("E2E Shift $suffix")
-                Espresso.closeSoftKeyboard()
-                composeRule.onNodeWithText("Lưu ca trực").performClick()
+                val futureDate = LocalDate.now().plusDays(1 + ((System.currentTimeMillis() / 1000L) % 300)).toString()
+                composeRule.onNodeWithText("Từ ngày (YYYY-MM-DD)").performTextReplacement(futureDate)
+                composeRule.onNodeWithText("Đến ngày (tùy chọn)").performTextReplacement(futureDate)
+                composeRule.onNodeWithText("Lý do gửi quản lý").performTextInput("E2E Leave $suffix")
+                composeRule.onNodeWithText("Gửi yêu cầu").performScrollTo().performClick()
+
+                composeRule.waitUntil(timeoutMillis = 15_000) {
+                    composeRule.onAllNodesWithText("Gửi yêu cầu điều chỉnh lịch").fetchSemanticsNodes().isEmpty()
+                }
 
                 // 2. Return to Dispatch tab & verify dashboard metrics
                 composeRule.onNodeWithText("Điều phối").performClick()

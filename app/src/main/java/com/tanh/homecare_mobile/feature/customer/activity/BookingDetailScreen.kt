@@ -497,7 +497,7 @@ fun BookingDetailScreen(
                     }
                 }
 
-                if (booking.status == "COMPLETED") {
+                if (booking.status in PARTS_VISIBLE_BOOKING_STATUSES) {
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Linh kiện đã sử dụng", style = MaterialTheme.typography.titleSmall)

@@ -13,10 +13,11 @@ import java.util.concurrent.TimeUnit
 
 object HomeCareApiClient {
 
-    private val json = Json {
+    internal val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
         encodeDefaults = true
+        coerceInputValues = true
     }
 
     private var retrofit: Retrofit? = null

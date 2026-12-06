@@ -22,6 +22,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+internal val PARTS_VISIBLE_BOOKING_STATUSES = setOf(
+    "COMPLETED_PENDING_ACCEPTANCE",
+    "REVISION_REQUESTED",
+    "DISPUTED",
+    "ACCEPTED",
+    "COMPLETED"
+)
+
 data class ActivityUiState(
     val isLoading: Boolean = false,
     val orders: List<OrderResponse> = emptyList(),
@@ -36,6 +44,7 @@ data class ActivityUiState(
     val warrantyClaims: List<WarrantyClaimDto> = emptyList(),
     val isLoadingWarrantyClaims: Boolean = false,
     val warrantyClaimsError: String? = null,
+    val isSubmittingWarrantyClaim: Boolean = false,
     val revisedQuotations: List<QuotationDto> = emptyList(),
     val isSubmittingRevisedQuote: Boolean = false,
     val errorMessage: String? = null
@@ -98,7 +107,7 @@ class CustomerActivityViewModel(
                             warrantySnapshots = null,
                             payment = null,
                             partsUsage = emptyList(),
-                            isLoadingPartsUsage = b.status == "COMPLETED",
+                            isLoadingPartsUsage = b.status in PARTS_VISIBLE_BOOKING_STATUSES,
                             partsUsageError = null,
                             warrantyClaims = emptyList(),
                             isLoadingWarrantyClaims = b.status in listOf("ACCEPTED", "COMPLETED"),
@@ -110,7 +119,7 @@ class CustomerActivityViewModel(
                     val payment = async { bookingRepository.getBookingPayments(bookingId).getOrNull() }
                     val revised = async { bookingRepository.listRevisedQuotations(bookingId).getOrDefault(emptyList()) }
                     val parts = async {
-                        if (b.status == "COMPLETED") bookingRepository.listPartsUsage(bookingId)
+                        if (b.status in PARTS_VISIBLE_BOOKING_STATUSES) bookingRepository.listPartsUsage(bookingId)
                         else Result.success(emptyList<BookingPartsUsageDto>())
                     }
                     val claims = async {
@@ -353,6 +362,8 @@ class CustomerActivityViewModel(
         issueDescription: String,
         onSubmitted: () -> Unit = {}
     ) {
+        if (_uiState.value.isSubmittingWarrantyClaim) return
+        _uiState.update { it.copy(isSubmittingWarrantyClaim = true, errorMessage = null) }
         viewModelScope.launch {
             bookingRepository.submitWarrantyClaim(
                 SubmitWarrantyClaimRequest(
@@ -363,11 +374,12 @@ class CustomerActivityViewModel(
                 )
             ).fold(
                 onSuccess = {
+                    _uiState.update { it.copy(isSubmittingWarrantyClaim = false) }
                     loadBookingDetail(bookingId)
                     onSubmitted()
                 },
                 onFailure = { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    _uiState.update { it.copy(isSubmittingWarrantyClaim = false, errorMessage = err.message) }
                 }
             )
         }

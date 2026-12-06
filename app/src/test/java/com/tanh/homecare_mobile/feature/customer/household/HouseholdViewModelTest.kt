@@ -159,6 +159,56 @@ class HouseholdViewModelTest {
         assertEquals(listOf("pending", "accepted"), vmWithBookings.uiState.value.completionBookings.map { it.id })
     }
 
+    @Test
+    fun completeMaintenanceScheduleSendsExplicitModeAndPreventsDuplicateInFlightSubmission() = runTest {
+        advanceUntilIdle()
+        var successCount = 0
+        viewModel.completeMaintenanceSchedule(
+            deviceId = "dev-1",
+            scheduleId = "sch-1",
+            occurrenceDueOn = "2026-12-10",
+            mode = "SELF_REPORTED",
+            bookingId = null
+        ) { successCount++ }
+        // Second tap while request is in-flight must be ignored
+        viewModel.completeMaintenanceSchedule(
+            deviceId = "dev-1",
+            scheduleId = "sch-1",
+            occurrenceDueOn = "2026-12-10",
+            mode = "SELF_REPORTED",
+            bookingId = null
+        ) { successCount++ }
+        advanceUntilIdle()
+
+        assertEquals(1, fakeRepo.completeCalls.size)
+        assertEquals("SELF_REPORTED", fakeRepo.completeCalls[0].second.mode)
+        assertTrue(fakeRepo.completeCalls[0].second.confirmed)
+        assertEquals("2026-12-10", fakeRepo.completeCalls[0].second.occurrenceDueOn)
+        assertEquals(1, successCount)
+        assertFalse(viewModel.uiState.value.isCompletingMaintenance)
+        assertEquals("2027-06-06", viewModel.uiState.value.maintenanceSchedules.first().dueOn)
+        assertEquals("SELF_REPORTED", viewModel.uiState.value.careRecords.first().source)
+    }
+
+    @Test
+    fun completeMaintenanceSchedulePreservesErrorOnConflictWithoutFabricatingCareRecord() = runTest {
+        advanceUntilIdle()
+        fakeRepo.failNextComplete = true
+
+        viewModel.completeMaintenanceSchedule(
+            deviceId = "dev-1",
+            scheduleId = "sch-1",
+            occurrenceDueOn = "2026-12-10",
+            mode = "BOOKING_VERIFIED",
+            bookingId = "bk-pending"
+        )
+        advanceUntilIdle()
+
+        assertEquals("Booking chưa được nghiệm thu", viewModel.uiState.value.errorMessage)
+        assertTrue(viewModel.uiState.value.careRecords.isEmpty())
+        assertFalse(viewModel.uiState.value.isCompletingMaintenance)
+    }
+
     private fun completionBooking(id: String, deviceId: String, status: String) =
         com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto(
             id = id,
@@ -250,6 +300,21 @@ class HouseholdViewModelTest {
     ) : HouseholdRepository {
         val households = initialHouseholds.toMutableList()
         val devices = initialDevices.toMutableList()
+        val schedules = mutableListOf(
+            MaintenanceScheduleDto(
+                id = "sch-1",
+                deviceId = "dev-1",
+                title = "Vệ sinh định kỳ",
+                cadenceMonths = 6,
+                dueOn = "2026-12-10",
+                status = "SCHEDULED",
+                reminderEnabled = true,
+                reminderLeadTimeDays = 7
+            )
+        )
+        val careRecords = mutableListOf<CareRecordDto>()
+        val completeCalls = mutableListOf<Pair<String, CompleteMaintenanceScheduleRequest>>()
+        var failNextComplete: Boolean = false
 
         override suspend fun listHouseholds(): Result<List<HouseholdDto>> =
             Result.success(households)
@@ -298,10 +363,44 @@ class HouseholdViewModelTest {
             Result.success(initialWarranties.filter { it.deviceId == deviceId })
 
         override suspend fun getDeviceCareRecords(deviceId: String): Result<List<CareRecordDto>> =
-            Result.success(emptyList())
+            Result.success(careRecords.filter { it.deviceId == deviceId })
 
         override suspend fun getDeviceMaintenanceSchedules(deviceId: String): Result<List<MaintenanceScheduleDto>> =
-            Result.success(emptyList())
+            Result.success(schedules.filter { it.deviceId == deviceId })
+
+        override suspend fun completeMaintenanceSchedule(
+            scheduleId: String,
+            request: CompleteMaintenanceScheduleRequest
+        ): Result<MaintenanceCompletionDto> {
+            completeCalls.add(scheduleId to request)
+            if (failNextComplete) {
+                failNextComplete = false
+                return Result.failure(IllegalStateException("Booking chưa được nghiệm thu"))
+            }
+            val updatedSchedule = MaintenanceScheduleDto(
+                id = scheduleId,
+                deviceId = "dev-1",
+                title = "Vệ sinh định kỳ",
+                cadenceMonths = 6,
+                dueOn = "2027-06-06",
+                status = "SCHEDULED",
+                reminderEnabled = true,
+                reminderLeadTimeDays = 7
+            )
+            schedules.clear()
+            schedules.add(updatedSchedule)
+            val record = CareRecordDto(
+                id = "cr-1",
+                deviceId = "dev-1",
+                kind = "MAINTENANCE",
+                title = "Vệ sinh định kỳ",
+                bookingId = request.bookingId,
+                source = request.mode,
+                selfReportedAt = if (request.mode == "SELF_REPORTED") "2026-12-06T08:00:00Z" else null
+            )
+            careRecords.add(record)
+            return Result.success(MaintenanceCompletionDto(updatedSchedule, record))
+        }
 
         override suspend fun getDeviceLifecycle(deviceId: String): Result<DeviceLifecycleDto> =
             Result.success(
