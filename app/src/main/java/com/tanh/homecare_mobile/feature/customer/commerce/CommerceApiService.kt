@@ -5,6 +5,7 @@ import com.tanh.homecare_mobile.core.network.PageResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -42,9 +43,15 @@ interface CommerceApiService {
         @Query("size") size: Int = 6
     ): Response<ApiEnvelope<PageResponse<ServiceOfferingItemDto>>>
 
+    @GET("services/affiliated")
+    suspend fun getAffiliatedServices(
+        @Query("merchantOrgId") merchantOrgId: String
+    ): Response<ApiEnvelope<List<ServiceOfferingItemDto>>>
+
     @POST("orders")
     suspend fun createOrder(
-        @Body request: CreateOrderRequest
+        @Body request: CreateOrderRequest,
+        @Header("Idempotency-Key") idempotencyKey: String? = null
     ): Response<ApiEnvelope<OrderResponse>>
 
     @GET("orders")
@@ -66,7 +73,8 @@ interface CommerceApiService {
     @POST("orders/{orderId}/payment-attempts")
     suspend fun createPaymentAttempt(
         @Path("orderId") orderId: String,
-        @Body request: CreatePaymentAttemptRequest = CreatePaymentAttemptRequest()
+        @Body request: CreatePaymentAttemptRequest = CreatePaymentAttemptRequest(),
+        @Header("Idempotency-Key") idempotencyKey: String? = null
     ): Response<ApiEnvelope<PaymentAttemptResponse>>
 
     @POST("orders/{orderId}/lines/{lineId}/returns")

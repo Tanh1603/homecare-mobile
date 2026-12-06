@@ -46,12 +46,16 @@ data class ServiceOfferingItemDto(
     val providerName: String? = null,
     val name: String,
     val category: String,
+    val basePrice: Long? = null,
     val referencePrice: Double? = null,
     val estimatedDurationMinutes: Int? = null
 ) {
+    val effectivePrice: Long?
+        get() = basePrice ?: referencePrice?.toLong()
+
     val formattedPrice: String
-        get() = referencePrice?.let {
-            String.format(java.util.Locale.GERMANY, "%,.0f ₫", it)
+        get() = effectivePrice?.let {
+            String.format(java.util.Locale.GERMANY, "%,d ₫", it)
         } ?: "Liên hệ báo giá"
 }
 
@@ -111,7 +115,9 @@ data class OrderLineResponse(
     val fulfillmentStatus: String = "PENDING",
     val targetDeviceId: String? = null,
     val deliveredQuantity: Int = 0,
-    val deliveredUnitKeys: List<String> = emptyList()
+    val deliveredUnitKeys: List<String> = emptyList(),
+    val compatibilityStatus: String? = null,
+    val compatibilityAcknowledged: Boolean = false
 ) {
     val formattedLineTotal: String
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", lineTotal)
@@ -145,10 +151,20 @@ data class OrderResponse(
     val status: String, // AWAITING_PAYMENT, CONFIRMED, PAYMENT_FAILED, DELIVERED
     val paymentStatus: String, // UNPAID, PAID, FAILED
     val lines: List<OrderLineResponse> = emptyList(),
-    val paymentAttempts: List<PaymentAttemptResponse> = emptyList()
+    val paymentAttempts: List<PaymentAttemptResponse> = emptyList(),
+    val installOfferingId: String? = null,
+    val installProviderId: String? = null,
+    val installAmount: Long = 0L,
+    val installConsentAccepted: Boolean = false,
+    val installProductReady: Boolean = false,
+    val installEntitlementStatus: String? = null,
+    val installBookingId: String? = null
 ) {
     val formattedTotalAmount: String
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", totalAmount)
+
+    val formattedInstallAmount: String
+        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", installAmount)
 
     val isPendingPayment: Boolean
         get() = status == "AWAITING_PAYMENT" || status == "PENDING_PAYMENT" ||
@@ -158,14 +174,15 @@ data class OrderResponse(
         get() = status in setOf("PENDING", "AWAITING_PAYMENT") && paymentStatus != "PAID"
 
     val isPaid: Boolean
-        get() = paymentStatus == "PAID" || status == "CONFIRMED" || status == "DELIVERED"
+        get() = paymentStatus == "PAID" || status in setOf("CONFIRMED", "DELIVERED", "PARTIALLY_DELIVERED", "PARTIALLY_RETURNED")
 }
 
 @Serializable
 data class CreateOrderReturnRequest(
     val returnType: String, // REFUND, EXCHANGE
     val quantity: Int,
-    val reason: String
+    val reason: String,
+    val unitKeys: List<String>? = null
 )
 
 @Serializable
@@ -179,5 +196,6 @@ data class OrderReturnResponse(
     val reason: String,
     val status: String, // REQUESTED, APPROVED, REJECTED, COMPLETED
     val resolutionNote: String? = null,
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    val unitKeys: List<String> = emptyList()
 )

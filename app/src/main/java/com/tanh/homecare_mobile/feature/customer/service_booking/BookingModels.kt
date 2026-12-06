@@ -179,7 +179,10 @@ data class CreateBookingRequest(
     val warrantyId: String? = null,
     val preferredProviderId: String? = null,
     val serviceAddressId: String? = null,
-    val issueMediaIds: List<String> = emptyList()
+    val issueMediaIds: List<String> = emptyList(),
+    val orderId: String? = null,
+    val orderLineId: String? = null,
+    val purpose: String? = null
 )
 
 @Serializable

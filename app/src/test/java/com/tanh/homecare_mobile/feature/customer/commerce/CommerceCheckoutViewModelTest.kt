@@ -111,7 +111,42 @@ class CommerceCheckoutViewModelTest {
         assertTrue(state.paymentUrl.contains("vnpayment"))
     }
 
+    @Test
+    fun checkoutSendsPerDeviceUnknownAckAndReusesIdempotencyKeyAcrossFailureRetries() = runTest {
+        cartManager.addProduct(sampleProduct, 1, targetDeviceId = "dev-1", compatibilityStatus = "UNKNOWN")
+        cartManager.addProduct(sampleProduct, 1, targetDeviceId = "dev-2", compatibilityStatus = "UNKNOWN")
+        val items = cartManager.items.value
+        val ackMap = mapOf(
+            items[0].selectionKey to true,
+            items[1].selectionKey to false
+        )
+
+        fakeRepository.failNextOrderCreate = true
+        viewModel.checkout(
+            shippingAddress = "10 Lê Lợi",
+            acknowledgeUnknownCompatibility = false,
+            acknowledgeUnknownCompatibilityMap = ackMap
+        )
+        advanceUntilIdle()
+        val firstKey = fakeRepository.lastOrderIdempotencyKey
+
+        fakeRepository.failNextOrderCreate = false
+        viewModel.checkout(
+            shippingAddress = "10 Lê Lợi",
+            acknowledgeUnknownCompatibility = false,
+            acknowledgeUnknownCompatibilityMap = ackMap
+        )
+        advanceUntilIdle()
+
+        assertEquals(firstKey, fakeRepository.lastOrderIdempotencyKey)
+        assertEquals(true, fakeRepository.lastOrderLines?.get(0)?.acknowledgeUnknownCompatibility)
+        assertEquals(false, fakeRepository.lastOrderLines?.get(1)?.acknowledgeUnknownCompatibility)
+    }
+
     private class FakeCommerceRepository : CommerceRepository {
+        var failNextOrderCreate: Boolean = false
+        var lastOrderIdempotencyKey: String? = null
+        var lastOrderLines: List<OrderLineRequest>? = null
         override suspend fun getProducts(
             query: String?, category: String?, minPrice: Long?, maxPrice: Long?,
             inStock: Boolean?, page: Int, size: Int, sort: String?
@@ -136,6 +171,26 @@ class CommerceCheckoutViewModelTest {
                     paymentStatus = "UNPAID"
                 )
             )
+        }
+
+        override suspend fun createOrderWithAddress(
+            items: List<OrderLineRequest>,
+            shippingAddress: String?,
+            shippingAddressId: String?,
+            installOfferingId: String?,
+            serviceAddressId: String?,
+            preferredInstallStart: String?,
+            installProviderId: String?,
+            installConsentAccepted: Boolean?,
+            installConsentVersion: String?,
+            idempotencyKey: String?
+        ): Result<OrderResponse> {
+            lastOrderLines = items
+            lastOrderIdempotencyKey = idempotencyKey
+            if (failNextOrderCreate) {
+                return Result.failure(IllegalStateException("Network timeout"))
+            }
+            return createOrder(items, shippingAddress ?: "")
         }
 
         override suspend fun listOrders(page: Int, size: Int): Result<List<OrderResponse>> =

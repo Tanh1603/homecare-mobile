@@ -14,6 +14,9 @@ interface CommerceRepository {
 
     suspend fun getFeaturedServices(): Result<List<ServiceOfferingItemDto>>
 
+    suspend fun getAffiliatedServices(merchantOrgId: String): Result<List<ServiceOfferingItemDto>> =
+        getFeaturedServices().map { list -> list.filter { it.providerId == merchantOrgId } }
+
     suspend fun getProductDetail(productId: String): Result<ProductDto>
 
     suspend fun getPartCompatibility(
@@ -36,7 +39,8 @@ interface CommerceRepository {
         preferredInstallStart: String? = null,
         installProviderId: String? = null,
         installConsentAccepted: Boolean? = null,
-        installConsentVersion: String? = null
+        installConsentVersion: String? = null,
+        idempotencyKey: String? = null
     ): Result<OrderResponse> = createOrder(items, shippingAddress ?: "")
 
     suspend fun listOrders(page: Int = 1, size: Int = 20): Result<List<OrderResponse>>
@@ -45,6 +49,12 @@ interface CommerceRepository {
 
     suspend fun cancelOrder(orderId: String): Result<OrderResponse> =
         Result.failure(UnsupportedOperationException("Not implemented"))
+
+    suspend fun createPaymentAttempt(
+        orderId: String,
+        returnUrl: String = "homecare://payment-result",
+        idempotencyKey: String? = null
+    ): Result<PaymentAttemptResponse> = createPaymentAttempt(orderId, returnUrl)
 
     suspend fun createPaymentAttempt(orderId: String, returnUrl: String = "homecare://payment-result"): Result<PaymentAttemptResponse>
 
@@ -102,6 +112,19 @@ class DefaultCommerceRepository(
         }
     }
 
+    override suspend fun getAffiliatedServices(merchantOrgId: String): Result<List<ServiceOfferingItemDto>> {
+        return try {
+            val response = apiService.getAffiliatedServices(merchantOrgId)
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                Result.success(emptyList())
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun getProductDetail(productId: String): Result<ProductDto> {
         return try {
             val response = apiService.getProductDetail(productId)
@@ -152,7 +175,8 @@ class DefaultCommerceRepository(
         preferredInstallStart: String?,
         installProviderId: String?,
         installConsentAccepted: Boolean?,
-        installConsentVersion: String?
+        installConsentVersion: String?,
+        idempotencyKey: String?
     ): Result<OrderResponse> {
         return try {
             val response = apiService.createOrder(
@@ -166,7 +190,8 @@ class DefaultCommerceRepository(
                     installProviderId = installProviderId,
                     installConsentAccepted = installConsentAccepted,
                     installConsentVersion = installConsentVersion
-                )
+                ),
+                idempotencyKey = idempotencyKey
             )
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)
@@ -207,9 +232,19 @@ class DefaultCommerceRepository(
     override suspend fun createPaymentAttempt(
         orderId: String,
         returnUrl: String
+    ): Result<PaymentAttemptResponse> = createPaymentAttempt(orderId, returnUrl, null)
+
+    override suspend fun createPaymentAttempt(
+        orderId: String,
+        returnUrl: String,
+        idempotencyKey: String?
     ): Result<PaymentAttemptResponse> {
         return try {
-            val response = apiService.createPaymentAttempt(orderId, CreatePaymentAttemptRequest(returnUrl))
+            val response = apiService.createPaymentAttempt(
+                orderId = orderId,
+                request = CreatePaymentAttemptRequest(returnUrl),
+                idempotencyKey = idempotencyKey
+            )
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)
             } else {
