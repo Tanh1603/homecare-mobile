@@ -108,8 +108,8 @@ fun ProductDetailScreen(
                 product = loaded
                 isLoading = false
                 if (loaded.installable) {
-                    repository.getFeaturedServices().onSuccess { list ->
-                        installOfferings = list.filter { it.providerId == loaded.merchantId }.ifEmpty { list }
+                    repository.getAffiliatedServices(loaded.merchantId).onSuccess { list ->
+                        installOfferings = list
                     }
                 }
             },

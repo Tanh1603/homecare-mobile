@@ -319,7 +319,10 @@ class BookingViewModel(
         notes: String?,
         addressId: String,
         window: BookingTimeWindow,
-        issueMediaIds: List<String> = emptyList()
+        issueMediaIds: List<String> = emptyList(),
+        orderId: String? = null,
+        orderLineId: String? = null,
+        purpose: String? = null
     ) {
         if (_createState.value is BookingCreateUiState.Submitting) return
         when {
@@ -356,12 +359,14 @@ class BookingViewModel(
             preferredProviderId != null -> createPreferredProviderBooking(
                 serviceId = service.id, providerId = preferredProviderId, deviceId = deviceId,
                 address = address, notes = notes, serviceAddressId = addressId,
-                scheduledAt = window.start, scheduledEnd = window.end
+                scheduledAt = window.start, scheduledEnd = window.end,
+                orderId = orderId, orderLineId = orderLineId, purpose = purpose
             )
             else -> createStandardMarketplaceBooking(
                 serviceId = service.id, deviceId = deviceId, address = address, notes = notes,
                 serviceAddressId = addressId, scheduledAt = window.start, scheduledEnd = window.end,
-                issueMediaIds = issueMediaIds
+                issueMediaIds = issueMediaIds,
+                orderId = orderId, orderLineId = orderLineId, purpose = purpose
             )
         }
     }
@@ -418,7 +423,10 @@ class BookingViewModel(
         notes: String? = null,
         scheduledAt: String? = null,
         serviceAddressId: String? = null,
-        scheduledEnd: String? = null
+        scheduledEnd: String? = null,
+        orderId: String? = null,
+        orderLineId: String? = null,
+        purpose: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -430,7 +438,10 @@ class BookingViewModel(
                 notes = notes,
                 preferredStart = scheduledAt,
                 preferredEnd = scheduledEnd,
-                serviceAddressId = serviceAddressId
+                serviceAddressId = serviceAddressId,
+                orderId = orderId,
+                orderLineId = orderLineId,
+                purpose = purpose
             )
         )
     }
@@ -444,7 +455,10 @@ class BookingViewModel(
         scheduledAt: String? = null,
         serviceAddressId: String? = null,
         scheduledEnd: String? = null,
-        issueMediaIds: List<String> = emptyList()
+        issueMediaIds: List<String> = emptyList(),
+        orderId: String? = null,
+        orderLineId: String? = null,
+        purpose: String? = null
     ) {
         submitBooking(
             CreateBookingRequest(
@@ -456,7 +470,10 @@ class BookingViewModel(
                 preferredStart = scheduledAt,
                 preferredEnd = scheduledEnd,
                 serviceAddressId = serviceAddressId,
-                issueMediaIds = issueMediaIds
+                issueMediaIds = issueMediaIds,
+                orderId = orderId,
+                orderLineId = orderLineId,
+                purpose = purpose
             )
         )
     }

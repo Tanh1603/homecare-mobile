@@ -95,4 +95,18 @@ class CartManagerTest {
 
         assertEquals(10, cartManager.items.value[0].quantity)
     }
+
+    @Test
+    fun sameProductForDistinctTargetDevicesKeepsSeparateCartItemsAndKeys() {
+        cartManager.addProduct(productMerchantA1, 1, targetDeviceId = "dev-A", compatibilityStatus = "VERIFIED_COMPATIBLE")
+        cartManager.addProduct(productMerchantA1, 2, targetDeviceId = "dev-B", compatibilityStatus = "UNKNOWN")
+
+        assertEquals(2, cartManager.items.value.size)
+        assertEquals(370000L + 185000L, cartManager.totalAmount)
+        val itemA = cartManager.items.value.first { it.targetDeviceId == "dev-A" }
+        val itemB = cartManager.items.value.first { it.targetDeviceId == "dev-B" }
+        cartManager.updateQuantity(itemB.selectionKey, 3)
+        assertEquals(1, cartManager.items.value.first { it.targetDeviceId == "dev-A" }.quantity)
+        assertEquals(3, cartManager.items.value.first { it.targetDeviceId == "dev-B" }.quantity)
+    }
 }

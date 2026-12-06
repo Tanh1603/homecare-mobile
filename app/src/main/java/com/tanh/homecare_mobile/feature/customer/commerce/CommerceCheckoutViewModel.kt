@@ -25,6 +25,8 @@ class CommerceCheckoutViewModel(
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Idle)
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
     private var lastInstallationRequest: InstallationRequest? = null
+    private var draftOrderIdempotencyKey: String? = null
+    private var draftOrderFingerprint: String? = null
 
     fun checkout(
         shippingAddress: String,
@@ -33,7 +35,8 @@ class CommerceCheckoutViewModel(
         serviceAddressId: String? = null,
         installProviderId: String? = null,
         installConsentAccepted: Boolean? = null,
-        acknowledgeUnknownCompatibility: Boolean = false
+        acknowledgeUnknownCompatibility: Boolean = false,
+        acknowledgeUnknownCompatibilityMap: Map<String, Boolean> = emptyMap()
     ) {
         val currentItems = cartManager.items.value
         if (currentItems.isEmpty()) {
@@ -47,14 +50,27 @@ class CommerceCheckoutViewModel(
         }
 
         val orderLines = currentItems.map {
+            val itemAck = if (it.targetDeviceId != null && it.compatibilityStatus != "VERIFIED_COMPATIBLE") {
+                acknowledgeUnknownCompatibilityMap[it.selectionKey] ?: acknowledgeUnknownCompatibility
+            } else {
+                null
+            }
             OrderLineRequest(
                 productId = it.product.id,
                 quantity = it.quantity,
                 targetDeviceId = it.targetDeviceId,
-                acknowledgeUnknownCompatibility = if (
-                    it.targetDeviceId != null && it.compatibilityStatus != "VERIFIED_COMPATIBLE"
-                ) acknowledgeUnknownCompatibility else null
+                acknowledgeUnknownCompatibility = itemAck
             )
+        }
+
+        val fingerprint = "$orderLines|$shippingAddressId|$installOfferingId|$serviceAddressId"
+        val orderIdempotencyKey = if (draftOrderFingerprint == fingerprint && draftOrderIdempotencyKey != null) {
+            draftOrderIdempotencyKey!!
+        } else {
+            java.util.UUID.randomUUID().toString().also {
+                draftOrderFingerprint = fingerprint
+                draftOrderIdempotencyKey = it
+            }
         }
 
         _uiState.value = CheckoutUiState.CreatingOrder
@@ -69,11 +85,14 @@ class CommerceCheckoutViewModel(
                 serviceAddressId = serviceAddressId?.takeIf { it.isNotBlank() },
                 installProviderId = installProviderId?.takeIf { it.isNotBlank() },
                 installConsentAccepted = installConsentAccepted,
-                installConsentVersion = if (installOfferingId != null) "v0.2-d01" else null
+                installConsentVersion = if (installOfferingId != null) "v0.2-d01" else null,
+                idempotencyKey = orderIdempotencyKey
             )
             orderRes.fold(
                 onSuccess = { order ->
-                    // Order is already persisted and stock reserved; clear cart so payment-init retry cannot duplicate orders.
+                    // Order is already persisted and stock reserved; clear cart & draft key so payment-init retry cannot duplicate orders.
+                    draftOrderIdempotencyKey = null
+                    draftOrderFingerprint = null
                     cartManager.clearCart()
                     _uiState.value = CheckoutUiState.OrderCreated(order)
                     launchPaymentForOrder(order.id, orderTotalAmount = order.totalAmount)
@@ -101,7 +120,8 @@ class CommerceCheckoutViewModel(
     private suspend fun launchPaymentForOrder(orderId: String, orderTotalAmount: Long? = null) {
         val paymentRes = repository.createPaymentAttempt(
             orderId = orderId,
-            returnUrl = "homecare://payment-result"
+            returnUrl = "homecare://payment-result",
+            idempotencyKey = "pay-$orderId-${java.util.UUID.randomUUID()}"
         )
         paymentRes.fold(
             onSuccess = { attempt ->

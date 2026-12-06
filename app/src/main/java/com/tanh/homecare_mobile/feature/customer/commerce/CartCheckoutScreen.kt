@@ -86,15 +86,20 @@ fun CartCheckoutScreen(
     var orderNotes by remember { mutableStateOf("") }
     var installationSelected by remember(installationOfferingId) { mutableStateOf(installationOfferingId != null) }
     var installConsentAccepted by remember(installationOfferingId) { mutableStateOf(false) }
-    var unknownCompatAcknowledged by remember(cartItems) { mutableStateOf(false) }
+    var unknownCompatAckByKey by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var serviceAddressId by remember(selectedAddressId) { mutableStateOf(selectedAddressId) }
     var showInstallationFallback by remember { mutableStateOf(false) }
     val totalInstallableQty = cartItems.filter { it.product.installable }.sumOf { it.quantity }
     val canAttachInstall = installationOfferingId != null && totalInstallableQty == 1
     val hasIncompatiblePart = cartItems.any { it.targetDeviceId != null && it.compatibilityStatus == "INCOMPATIBLE" }
-    val requiresUnknownCompatAck = cartItems.any {
+    val unknownCompatItems = cartItems.filter {
         it.targetDeviceId != null && it.compatibilityStatus != "VERIFIED_COMPATIBLE" && it.compatibilityStatus != "INCOMPATIBLE"
     }
+    val requiresUnknownCompatAck = unknownCompatItems.isNotEmpty()
+    val allUnknownCompatAcknowledged = unknownCompatItems.all { unknownCompatAckByKey[it.selectionKey] == true }
+    val attachInstallNow = installationSelected && canAttachInstall
+    val installFee = if (attachInstallNow) (installationOffering?.effectivePrice ?: 0L) else 0L
+    val grandTotal = viewModel.cartManager.totalAmount + installFee
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
@@ -181,9 +186,18 @@ fun CartCheckoutScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Tổng thanh toán:", fontSize = 15.sp)
+                            Column {
+                                Text("Tổng thanh toán:", fontSize = 15.sp)
+                                if (attachInstallNow) {
+                                    Text(
+                                        text = "Sản phẩm: ${String.format(java.util.Locale.GERMANY, "%,d ₫", viewModel.cartManager.totalAmount)} + Lắp đặt: ${String.format(java.util.Locale.GERMANY, "%,d ₫", installFee)}",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             Text(
-                                text = String.format(java.util.Locale.GERMANY, "%,d ₫", viewModel.cartManager.totalAmount),
+                                text = String.format(java.util.Locale.GERMANY, "%,d ₫", grandTotal),
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -199,7 +213,7 @@ fun CartCheckoutScreen(
                             shape = RoundedCornerShape(12.dp),
                             enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable &&
                                     !hasIncompatiblePart &&
-                                    (!requiresUnknownCompatAck || unknownCompatAcknowledged) &&
+                                    (!requiresUnknownCompatAck || allUnknownCompatAcknowledged) &&
                                     (!installationSelected || !canAttachInstall || installConsentAccepted),
                             onClick = {
                                 val attachInstall = installationSelected && canAttachInstall
@@ -210,7 +224,8 @@ fun CartCheckoutScreen(
                                     serviceAddressId = if (attachInstall) serviceAddressId else null,
                                     installProviderId = if (attachInstall) installationOffering?.providerId else null,
                                     installConsentAccepted = if (attachInstall) installConsentAccepted else null,
-                                    acknowledgeUnknownCompatibility = unknownCompatAcknowledged
+                                    acknowledgeUnknownCompatibility = allUnknownCompatAcknowledged,
+                                    acknowledgeUnknownCompatibilityMap = unknownCompatAckByKey
                                 )
                             }
                         ) {
@@ -276,61 +291,92 @@ fun CartCheckoutScreen(
                 }
 
                 // Danh sách sản phẩm trong giỏ
-                items(cartItems, key = { it.product.id }) { item ->
+                items(cartItems, key = { it.selectionKey }) { item ->
                     Card(
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(12.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.product.name,
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 14.sp
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = item.product.formattedPrice,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontSize = 14.sp
-                                )
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { viewModel.cartManager.updateQuantity(item.product.id, item.quantity - 1) },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        if (item.quantity == 1) Icons.Default.Delete else Icons.Default.Remove,
-                                        contentDescription = "Giảm số lượng",
-                                        modifier = Modifier.size(18.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.product.name,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 14.sp
+                                    )
+                                    if (item.targetDeviceId != null) {
+                                        Text(
+                                            text = "Thiết bị gắn kết: #${item.targetDeviceId.take(8)} (${item.compatibilityStatus ?: "UNKNOWN"})",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = item.product.formattedPrice,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 14.sp
                                     )
                                 }
 
-                                Text(
-                                    text = "${item.quantity}",
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp)
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { viewModel.cartManager.updateQuantity(item.selectionKey, item.quantity - 1) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            if (item.quantity == 1) Icons.Default.Delete else Icons.Default.Remove,
+                                            contentDescription = "Giảm số lượng",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
 
-                                IconButton(
-                                    onClick = { viewModel.cartManager.updateQuantity(item.product.id, item.quantity + 1) },
-                                    enabled = item.quantity < item.product.availableQty,
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = "Tăng số lượng",
-                                        modifier = Modifier.size(18.dp)
+                                    Text(
+                                        text = "${item.quantity}",
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp)
+                                    )
+
+                                    IconButton(
+                                        onClick = { viewModel.cartManager.updateQuantity(item.selectionKey, item.quantity + 1) },
+                                        enabled = item.quantity < item.product.availableQty,
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Add,
+                                            contentDescription = "Tăng số lượng",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (item.targetDeviceId != null
+                                && item.compatibilityStatus != "VERIFIED_COMPATIBLE"
+                                && item.compatibilityStatus != "INCOMPATIBLE"
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = unknownCompatAckByKey[item.selectionKey] == true,
+                                        onCheckedChange = { checked ->
+                                            unknownCompatAckByKey = unknownCompatAckByKey.toMutableMap().apply {
+                                                put(item.selectionKey, checked)
+                                            }
+                                        }
+                                    )
+                                    Text(
+                                        text = "Xác nhận chấp nhận rủi ro tương thích cho thiết bị #${item.targetDeviceId.take(8)}.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -382,18 +428,12 @@ fun CartCheckoutScreen(
                             fontSize = 12.sp
                         )
                     }
-                    if (requiresUnknownCompatAck) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = unknownCompatAcknowledged,
-                                onCheckedChange = { unknownCompatAcknowledged = it }
-                            )
-                            Text(
-                                text = "Linh kiện này chưa được xác minh tương thích 100% với thiết bị đã chọn. Tôi đã kiểm tra thông số và chấp nhận rủi ro đặt hàng.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                    if (requiresUnknownCompatAck && !allUnknownCompatAcknowledged) {
+                        Text(
+                            text = "Vui lòng tick xác nhận rủi ro tương thích trên từng dòng linh kiện gắn thiết bị chưa xác minh.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                     if (installationSelected && canAttachInstall) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

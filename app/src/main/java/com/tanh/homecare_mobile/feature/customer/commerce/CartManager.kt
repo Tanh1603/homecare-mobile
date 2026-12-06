@@ -11,6 +11,9 @@ data class CartItem(
     val targetDeviceId: String? = null,
     val compatibilityStatus: String? = null
 ) {
+    val selectionKey: String
+        get() = "${product.id}:${targetDeviceId ?: "none"}"
+
     val subtotal: Long
         get() = product.resolvedUnitPrice * quantity
 }
@@ -63,13 +66,14 @@ class CartManager {
         var updatedItem: CartItem? = null
 
         _items.update { currentList ->
-            val existingIndex = currentList.indexOfFirst { it.product.id == product.id }
+            val existingIndex = currentList.indexOfFirst {
+                it.product.id == product.id && it.targetDeviceId == targetDeviceId
+            }
             if (existingIndex >= 0) {
                 val existing = currentList[existingIndex]
                 val newQty = (existing.quantity + clampedQty).coerceAtMost(product.availableQty)
                 val newItem = existing.copy(
                     quantity = newQty,
-                    targetDeviceId = targetDeviceId ?: existing.targetDeviceId,
                     compatibilityStatus = compatibilityStatus ?: existing.compatibilityStatus
                 )
                 updatedItem = newItem
@@ -99,15 +103,15 @@ class CartManager {
         return addProduct(product, quantity, targetDeviceId, compatibilityStatus)
     }
 
-    fun updateQuantity(productId: String, newQuantity: Int) {
+    fun updateQuantity(productIdOrKey: String, newQuantity: Int) {
         if (newQuantity <= 0) {
-            removeItem(productId)
+            removeItem(productIdOrKey)
             return
         }
 
         _items.update { currentList ->
             currentList.map { item ->
-                if (item.product.id == productId) {
+                if (item.selectionKey == productIdOrKey || item.product.id == productIdOrKey) {
                     val maxQty = item.product.availableQty
                     item.copy(quantity = newQuantity.coerceIn(1, maxQty))
                 } else {
@@ -117,9 +121,9 @@ class CartManager {
         }
     }
 
-    fun removeItem(productId: String) {
+    fun removeItem(productIdOrKey: String) {
         _items.update { currentList ->
-            currentList.filterNot { it.product.id == productId }
+            currentList.filterNot { it.selectionKey == productIdOrKey || it.product.id == productIdOrKey }
         }
     }
 

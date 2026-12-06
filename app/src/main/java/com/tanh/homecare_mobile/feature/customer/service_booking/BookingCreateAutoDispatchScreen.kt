@@ -80,6 +80,9 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     warrantyId: String? = null,
     preferredProviderId: String? = null,
     initialAddress: String? = null,
+    orderId: String? = null,
+    orderLineId: String? = null,
+    purpose: String? = null,
     viewModel: BookingViewModel,
     onBackClick: () -> Unit,
     onBookingCreated: (bookingId: String) -> Unit,
@@ -611,7 +614,10 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         notes = notes.trim().ifEmpty { null },
                         addressId = addressId,
                         window = window,
-                        issueMediaIds = issueMediaIds
+                        issueMediaIds = issueMediaIds,
+                        orderId = orderId?.trim()?.takeIf { it.isNotEmpty() },
+                        orderLineId = orderLineId?.trim()?.takeIf { it.isNotEmpty() },
+                        purpose = purpose?.trim()?.takeIf { it.isNotEmpty() }
                     )
                 },
                 enabled = selectedTimeSlot != null && selectedService != null &&

@@ -189,9 +189,15 @@ internal fun NavGraphBuilder.customerNavGraph(
                         },
                         onNavigateToPayOrder = { orderId ->
                             checkoutViewModel.payExistingOrder(orderId)
+                            navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=FAILED")
                         },
                         onNavigateToQuotationReview = { requestId ->
                             navController.navigate("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$requestId")
+                        },
+                        onNavigateToInstallBooking = { srvId, ordId, lineId ->
+                            navController.navigate(
+                                "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$srvId&orderId=$ordId&orderLineId=$lineId&purpose=INSTALLATION"
+                            )
                         }
                     )
                 }
@@ -292,9 +298,33 @@ internal fun NavGraphBuilder.customerNavGraph(
             navDeepLink { uriPattern = "homecare://payment-result" }
         )
     ) { backStackEntry ->
+        val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val checkoutUiState by checkoutViewModel.uiState.collectAsState()
         val orderId = backStackEntry.arguments?.getString("orderId") ?: "ord-current"
         val status = backStackEntry.arguments?.getString("status") ?: "00"
         val isSuccess = status == "00" || status.equals("PAID", ignoreCase = true)
+
+        val launchingPayment = checkoutUiState as? CheckoutUiState.LaunchingPayment
+        if (launchingPayment != null) {
+            VnpayPaymentWebViewScreen(
+                paymentUrl = launchingPayment.paymentUrl,
+                onPaymentFinished = { paidOk, responseCode ->
+                    checkoutViewModel.handlePaymentResult(paidOk, launchingPayment.orderId, responseCode)
+                    checkoutViewModel.resetState()
+                    val nextStatus = if (paidOk) "00" else responseCode
+                    navController.navigate(
+                        "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=${launchingPayment.orderId}&status=$nextStatus"
+                    ) {
+                        popUpTo("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId={orderId}&status={status}") {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                    }
+                },
+                onCancel = { checkoutViewModel.resetState() }
+            )
+            return@roleDestination
+        }
 
         Modifier.VnpayPaymentResultScreen(
             orderId = orderId,
@@ -315,7 +345,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                 }
             }
         ) {
-            navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
+            checkoutViewModel.payExistingOrder(orderId)
         }
     }
 
@@ -429,7 +459,7 @@ internal fun NavGraphBuilder.customerNavGraph(
     roleDestination(
         navController,
         session,
-        route = "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId={serviceId}&deviceId={deviceId}&warrantyId={warrantyId}&preferredProviderId={preferredProviderId}",
+        route = "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId={serviceId}&deviceId={deviceId}&warrantyId={warrantyId}&preferredProviderId={preferredProviderId}&orderId={orderId}&orderLineId={orderLineId}&purpose={purpose}",
         arguments = listOf(
             navArgument("serviceId") {
                 type = NavType.StringType
@@ -449,6 +479,21 @@ internal fun NavGraphBuilder.customerNavGraph(
                 type = NavType.StringType
                 nullable = true
                 defaultValue = null
+            },
+            navArgument("orderId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+            navArgument("orderLineId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+            navArgument("purpose") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
             }
         )
     ) { backStackEntry ->
@@ -458,6 +503,9 @@ internal fun NavGraphBuilder.customerNavGraph(
         val deviceId = backStackEntry.arguments?.getString("deviceId")?.takeIf { it.isNotBlank() }
         val warrantyId = backStackEntry.arguments?.getString("warrantyId")?.takeIf { it.isNotBlank() }
         val preferredProviderId = backStackEntry.arguments?.getString("preferredProviderId")?.takeIf { it.isNotBlank() }
+        val orderId = backStackEntry.arguments?.getString("orderId")?.takeIf { it.isNotBlank() }
+        val orderLineId = backStackEntry.arguments?.getString("orderLineId")?.takeIf { it.isNotBlank() }
+        val purpose = backStackEntry.arguments?.getString("purpose")?.takeIf { it.isNotBlank() }
 
         val hhState by householdViewModel.uiState.collectAsState()
         LaunchedEffect(Unit) {
@@ -470,13 +518,16 @@ internal fun NavGraphBuilder.customerNavGraph(
             deviceId = deviceId,
             warrantyId = warrantyId,
             preferredProviderId = preferredProviderId,
+            orderId = orderId,
+            orderLineId = orderLineId,
+            purpose = purpose,
             viewModel = bookingViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onBookingCreated = { bookingId ->
                 model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
                     popUpTo(
-                        "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId={serviceId}&deviceId={deviceId}&warrantyId={warrantyId}&preferredProviderId={preferredProviderId}"
+                        "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId={serviceId}&deviceId={deviceId}&warrantyId={warrantyId}&preferredProviderId={preferredProviderId}&orderId={orderId}&orderLineId={orderLineId}&purpose={purpose}"
                     ) { inclusive = true }
                     launchSingleTop = true
                 }

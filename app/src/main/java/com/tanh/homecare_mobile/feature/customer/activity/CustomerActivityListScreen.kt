@@ -78,6 +78,7 @@ fun CustomerActivityListScreen(
     onNavigateToOrderReturn: (orderId: String, lineId: String) -> Unit,
     onNavigateToPayOrder: (orderId: String) -> Unit,
     onNavigateToQuotationReview: (requestId: String) -> Unit = {},
+    onNavigateToInstallBooking: (serviceId: String, orderId: String, orderLineId: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -291,7 +292,10 @@ fun CustomerActivityListScreen(
                                         order = ord,
                                         onPay = { onNavigateToPayOrder(ord.id) },
                                         onCancel = { orderIdToCancel = ord.id },
-                                        onReturnLine = { lineId -> onNavigateToOrderReturn(ord.id, lineId) }
+                                        onReturnLine = { lineId -> onNavigateToOrderReturn(ord.id, lineId) },
+                                        onBookInstall = { srvId, lineId ->
+                                            onNavigateToInstallBooking(srvId, ord.id, lineId)
+                                        }
                                     )
                                 }
                             }
@@ -308,7 +312,8 @@ private fun OrderSummaryCard(
     order: OrderResponse,
     onPay: () -> Unit,
     onCancel: () -> Unit,
-    onReturnLine: (lineId: String) -> Unit
+    onReturnLine: (lineId: String) -> Unit,
+    onBookInstall: (serviceId: String, lineId: String) -> Unit = { _, _ -> }
 ) {
     Card(
         shape = RoundedCornerShape(HcRadius.md),
@@ -350,8 +355,10 @@ private fun OrderSummaryCard(
 
                     if ((order.status == "DELIVERED" ||
                             order.status == "PARTIALLY_DELIVERED" ||
+                            order.status == "PARTIALLY_RETURNED" ||
                             line.fulfillmentStatus == "DELIVERED" ||
                             line.fulfillmentStatus == "PARTIALLY_DELIVERED" ||
+                            line.fulfillmentStatus == "PARTIALLY_RETURNED" ||
                             line.deliveredQuantity > 0) && order.isPaid
                     ) {
                         Spacer(Modifier.width(HcSpacing.sm))
@@ -389,6 +396,42 @@ private fun OrderSummaryCard(
                             Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Thanh toán VNPAY", fontSize = 12.sp)
+                        }
+                    }
+                } else if (order.isPaid && order.installOfferingId != null) {
+                    val installLineId = order.lines.firstOrNull()?.id
+                    when {
+                        order.installEntitlementStatus == "BOOKED" || order.installBookingId != null -> {
+                            Text(
+                                text = "Đã đặt lịch lắp đặt",
+                                fontSize = 12.sp,
+                                color = HcStatusSuccess,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        order.installEntitlementStatus == "SERVICE_COMPLETED" -> {
+                            Text(
+                                text = "Đã hoàn tất lắp đặt",
+                                fontSize = 12.sp,
+                                color = HcStatusSuccess,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        order.installProductReady && order.installConsentAccepted && installLineId != null &&
+                            (order.installEntitlementStatus == null || order.installEntitlementStatus == "ACTIVE") -> {
+                            Button(
+                                onClick = { onBookInstall(order.installOfferingId, installLineId) },
+                                shape = RoundedCornerShape(HcRadius.sm)
+                            ) {
+                                Text("Đặt lịch lắp đặt", fontSize = 12.sp)
+                            }
+                        }
+                        !order.installProductReady -> {
+                            Text(
+                                text = "Chờ nhận hàng để đặt lắp đặt",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
