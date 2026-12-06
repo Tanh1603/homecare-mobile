@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.update
 data class CartItem(
     val product: ProductDto,
     val quantity: Int,
-    val targetDeviceId: String? = null
+    val targetDeviceId: String? = null,
+    val compatibilityStatus: String? = null
 ) {
     val subtotal: Long
         get() = product.resolvedUnitPrice * quantity
@@ -27,6 +28,13 @@ class CartManager {
     private val _items = MutableStateFlow<List<CartItem>>(emptyList())
     val items: StateFlow<List<CartItem>> = _items.asStateFlow()
 
+    private val _selectedInstallation = MutableStateFlow<ServiceOfferingItemDto?>(null)
+    val selectedInstallation: StateFlow<ServiceOfferingItemDto?> = _selectedInstallation.asStateFlow()
+
+    fun setInstallationOffering(offering: ServiceOfferingItemDto?) {
+        _selectedInstallation.value = offering
+    }
+
     val currentMerchantId: String?
         get() = _items.value.firstOrNull()?.product?.merchantId
 
@@ -36,7 +44,12 @@ class CartManager {
     val totalAmount: Long
         get() = _items.value.sumOf { it.subtotal }
 
-    fun addProduct(product: ProductDto, quantity: Int = 1, targetDeviceId: String? = null): AddCartResult {
+    fun addProduct(
+        product: ProductDto,
+        quantity: Int = 1,
+        targetDeviceId: String? = null,
+        compatibilityStatus: String? = null
+    ): AddCartResult {
         val currentMerchant = currentMerchantId
         if (currentMerchant != null && currentMerchant != product.merchantId) {
             return AddCartResult.DifferentMerchantConflict(
@@ -56,23 +69,34 @@ class CartManager {
                 val newQty = (existing.quantity + clampedQty).coerceAtMost(product.availableQty)
                 val newItem = existing.copy(
                     quantity = newQty,
-                    targetDeviceId = targetDeviceId ?: existing.targetDeviceId
+                    targetDeviceId = targetDeviceId ?: existing.targetDeviceId,
+                    compatibilityStatus = compatibilityStatus ?: existing.compatibilityStatus
                 )
                 updatedItem = newItem
                 currentList.toMutableList().apply { set(existingIndex, newItem) }
             } else {
-                val newItem = CartItem(product = product, quantity = clampedQty, targetDeviceId = targetDeviceId)
+                val newItem = CartItem(
+                    product = product,
+                    quantity = clampedQty,
+                    targetDeviceId = targetDeviceId,
+                    compatibilityStatus = compatibilityStatus
+                )
                 updatedItem = newItem
                 currentList + newItem
             }
         }
 
-        return AddCartResult.Success(updatedItem ?: CartItem(product, clampedQty, targetDeviceId))
+        return AddCartResult.Success(updatedItem ?: CartItem(product, clampedQty, targetDeviceId, compatibilityStatus))
     }
 
-    fun clearAndAdd(product: ProductDto, quantity: Int = 1, targetDeviceId: String? = null): AddCartResult {
+    fun clearAndAdd(
+        product: ProductDto,
+        quantity: Int = 1,
+        targetDeviceId: String? = null,
+        compatibilityStatus: String? = null
+    ): AddCartResult {
         clearCart()
-        return addProduct(product, quantity, targetDeviceId)
+        return addProduct(product, quantity, targetDeviceId, compatibilityStatus)
     }
 
     fun updateQuantity(productId: String, newQuantity: Int) {
@@ -101,5 +125,6 @@ class CartManager {
 
     fun clearCart() {
         _items.value = emptyList()
+        _selectedInstallation.value = null
     }
 }

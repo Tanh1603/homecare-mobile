@@ -96,15 +96,22 @@ fun ProductDetailScreen(
     var selectedQuantity by remember { mutableIntStateOf(1) }
     var conflictProduct by remember { mutableStateOf<ProductDto?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    var installOfferings by remember { mutableStateOf<List<ServiceOfferingItemDto>>(emptyList()) }
+    var selectedInstallOffering by remember { mutableStateOf<ServiceOfferingItemDto?>(null) }
 
     LaunchedEffect(productId, reloadKey) {
         isLoading = true
         errorMessage = null
         val res = repository.getProductDetail(productId)
         res.fold(
-            onSuccess = {
-                product = it
+            onSuccess = { loaded ->
+                product = loaded
                 isLoading = false
+                if (loaded.installable) {
+                    repository.getFeaturedServices().onSuccess { list ->
+                        installOfferings = list.filter { it.providerId == loaded.merchantId }.ifEmpty { list }
+                    }
+                }
             },
             onFailure = {
                 errorMessage = it.message ?: "Không thể tải chi tiết sản phẩm"
@@ -192,6 +199,9 @@ fun ProductDetailScreen(
                             onClick = {
                                 when (val result = cartManager.addProduct(prd, selectedQuantity)) {
                                     is AddCartResult.Success -> {
+                                        if (prd.installable && selectedQuantity == 1) {
+                                            cartManager.setInstallationOffering(selectedInstallOffering)
+                                        }
                                         scope.launch {
                                             snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
                                         }
@@ -213,6 +223,9 @@ fun ProductDetailScreen(
                             onClick = {
                                 when (val result = cartManager.addProduct(prd, selectedQuantity)) {
                                     is AddCartResult.Success -> {
+                                        if (prd.installable && selectedQuantity == 1) {
+                                            cartManager.setInstallationOffering(selectedInstallOffering)
+                                        }
                                         onNavigateToCart()
                                     }
                                     is AddCartResult.DifferentMerchantConflict -> {
@@ -447,6 +460,52 @@ fun ProductDetailScreen(
                             fontSize = 12.sp,
                             color = Color.Gray
                         )
+
+                        if (prd.installable && installOfferings.isNotEmpty()) {
+                            Spacer(Modifier.height(16.dp))
+                            Text("Gói lắp đặt kèm theo (tùy chọn, SL = 1)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Spacer(Modifier.height(8.dp))
+                            if (selectedQuantity > 1) {
+                                Text(
+                                    text = "Lắp đặt kèm chỉ hỗ trợ khi chọn số lượng 1.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    installOfferings.take(3).forEach { offering ->
+                                        val isPicked = selectedInstallOffering?.id == offering.id
+                                        Surface(
+                                            shape = RoundedCornerShape(HcRadius.md),
+                                            color = if (isPicked) HcWarrantyGreenBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(offering.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                                    Text(
+                                                        "${offering.providerName ?: "Đơn vị lắp đặt"} • ${offering.formattedPrice}",
+                                                        fontSize = 12.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                TextButton(onClick = {
+                                                    selectedInstallOffering = if (isPicked) null else offering
+                                                }) {
+                                                    Text(if (isPicked) "Bỏ chọn" else "Chọn")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         Spacer(Modifier.height(24.dp))
 

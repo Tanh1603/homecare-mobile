@@ -25,7 +25,9 @@ data class ProductDto(
     val ratingAvg: Double? = null,
     val productType: String? = null, // MAJOR_PART, SMALL_PART, TOOL, SUPPLY
     val warrantyMonths: Int = 0,
-    val returnWindowDays: Int = 0
+    val returnWindowDays: Int = 0,
+    val installable: Boolean = false,
+    val defaultInstallCategory: String? = null
 ) {
     val hasWarranty: Boolean get() = warrantyMonths > 0
     val isReturnable: Boolean get() = returnWindowDays > 0
@@ -57,7 +59,8 @@ data class ServiceOfferingItemDto(
 data class OrderLineRequest(
     val productId: String,
     val quantity: Int,
-    val targetDeviceId: String? = null
+    val targetDeviceId: String? = null,
+    val acknowledgeUnknownCompatibility: Boolean? = null
 )
 
 @Serializable
@@ -75,7 +78,11 @@ data class CreateOrderRequest(
     val shippingAddressId: String? = null,
     val installOfferingId: String? = null,
     val serviceAddressId: String? = null,
-    val preferredInstallStart: String? = null
+    val preferredInstallStart: String? = null,
+    val installProviderId: String? = null,
+    val installConsentAccepted: Boolean? = null,
+    val installConsentVersion: String? = null,
+    val bookingId: String? = null
 )
 
 @Serializable
@@ -101,7 +108,10 @@ data class OrderLineResponse(
     val quantity: Int,
     val unitPrice: Long,
     val lineTotal: Long,
-    val fulfillmentStatus: String = "PENDING"
+    val fulfillmentStatus: String = "PENDING",
+    val targetDeviceId: String? = null,
+    val deliveredQuantity: Int = 0,
+    val deliveredUnitKeys: List<String> = emptyList()
 ) {
     val formattedLineTotal: String
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", lineTotal)

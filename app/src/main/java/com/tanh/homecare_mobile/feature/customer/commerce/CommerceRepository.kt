@@ -21,12 +21,8 @@ interface CommerceRepository {
         deviceType: String,
         deviceBrand: String,
         deviceModel: String
-    ): Result<PartCompatibilityResultDto> = Result.success(
-        PartCompatibilityResultDto(
-            partProductId = partProductId,
-            status = "UNKNOWN",
-            source = "UNMAPPED"
-        )
+    ): Result<PartCompatibilityResultDto> = Result.failure(
+        IllegalStateException("Compatibility service unavailable")
     )
 
     suspend fun createOrder(items: List<OrderLineRequest>, shippingAddress: String): Result<OrderResponse>
@@ -37,7 +33,10 @@ interface CommerceRepository {
         shippingAddressId: String? = null,
         installOfferingId: String? = null,
         serviceAddressId: String? = null,
-        preferredInstallStart: String? = null
+        preferredInstallStart: String? = null,
+        installProviderId: String? = null,
+        installConsentAccepted: Boolean? = null,
+        installConsentVersion: String? = null
     ): Result<OrderResponse> = createOrder(items, shippingAddress ?: "")
 
     suspend fun listOrders(page: Int = 1, size: Int = 20): Result<List<OrderResponse>>
@@ -150,17 +149,23 @@ class DefaultCommerceRepository(
         shippingAddressId: String?,
         installOfferingId: String?,
         serviceAddressId: String?,
-        preferredInstallStart: String?
+        preferredInstallStart: String?,
+        installProviderId: String?,
+        installConsentAccepted: Boolean?,
+        installConsentVersion: String?
     ): Result<OrderResponse> {
         return try {
             val response = apiService.createOrder(
                 CreateOrderRequest(
-                    items,
-                    shippingAddress,
-                    shippingAddressId,
-                    installOfferingId,
-                    serviceAddressId,
-                    preferredInstallStart
+                    items = items,
+                    shippingAddress = shippingAddress,
+                    shippingAddressId = shippingAddressId,
+                    installOfferingId = installOfferingId,
+                    serviceAddressId = serviceAddressId,
+                    preferredInstallStart = preferredInstallStart,
+                    installProviderId = installProviderId,
+                    installConsentAccepted = installConsentAccepted,
+                    installConsentVersion = installConsentVersion
                 )
             )
             if (response.isSuccessful && response.body()?.data != null) {
