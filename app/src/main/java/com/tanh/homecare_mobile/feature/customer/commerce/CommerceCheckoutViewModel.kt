@@ -63,7 +63,8 @@ class CommerceCheckoutViewModel(
             )
         }
 
-        val fingerprint = "$orderLines|$shippingAddressId|$installOfferingId|$serviceAddressId"
+        val fingerprint =
+            "$orderLines|${shippingAddress.trim()}|$shippingAddressId|$installOfferingId|$serviceAddressId|$installProviderId|$installConsentAccepted"
         val orderIdempotencyKey = if (draftOrderFingerprint == fingerprint && draftOrderIdempotencyKey != null) {
             draftOrderIdempotencyKey!!
         } else {

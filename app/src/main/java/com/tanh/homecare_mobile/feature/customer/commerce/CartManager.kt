@@ -33,9 +33,23 @@ class CartManager {
 
     private val _selectedInstallation = MutableStateFlow<ServiceOfferingItemDto?>(null)
     val selectedInstallation: StateFlow<ServiceOfferingItemDto?> = _selectedInstallation.asStateFlow()
+    private var selectedInstallProductId: String? = null
 
-    fun setInstallationOffering(offering: ServiceOfferingItemDto?) {
+    fun setInstallationOffering(offering: ServiceOfferingItemDto?, productId: String? = null) {
         _selectedInstallation.value = offering
+        selectedInstallProductId = if (offering != null) productId else null
+    }
+
+    private fun syncSelectedInstallation() {
+        val currentOffering = _selectedInstallation.value ?: return
+        val installableItems = _items.value.filter { it.product.installable }
+        val totalInstallableQty = installableItems.sumOf { it.quantity }
+        val targetStillValid = selectedInstallProductId == null ||
+            installableItems.any { it.product.id == selectedInstallProductId }
+        if (totalInstallableQty != 1 || !targetStillValid) {
+            _selectedInstallation.value = null
+            selectedInstallProductId = null
+        }
     }
 
     val currentMerchantId: String?
@@ -90,6 +104,7 @@ class CartManager {
             }
         }
 
+        syncSelectedInstallation()
         return AddCartResult.Success(updatedItem ?: CartItem(product, clampedQty, targetDeviceId, compatibilityStatus))
     }
 
@@ -119,16 +134,19 @@ class CartManager {
                 }
             }
         }
+        syncSelectedInstallation()
     }
 
     fun removeItem(productIdOrKey: String) {
         _items.update { currentList ->
             currentList.filterNot { it.selectionKey == productIdOrKey || it.product.id == productIdOrKey }
         }
+        syncSelectedInstallation()
     }
 
     fun clearCart() {
         _items.value = emptyList()
         _selectedInstallation.value = null
+        selectedInstallProductId = null
     }
 }

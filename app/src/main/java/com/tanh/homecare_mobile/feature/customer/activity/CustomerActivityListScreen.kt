@@ -353,10 +353,7 @@ private fun OrderSummaryCard(
                     Spacer(Modifier.width(HcSpacing.sm))
                     Text(text = line.formattedLineTotal, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
-                    if ((order.status == "DELIVERED" ||
-                            order.status == "PARTIALLY_DELIVERED" ||
-                            order.status == "PARTIALLY_RETURNED" ||
-                            line.fulfillmentStatus == "DELIVERED" ||
+                    if ((line.fulfillmentStatus == "DELIVERED" ||
                             line.fulfillmentStatus == "PARTIALLY_DELIVERED" ||
                             line.fulfillmentStatus == "PARTIALLY_RETURNED" ||
                             line.deliveredQuantity > 0) && order.isPaid
@@ -399,7 +396,7 @@ private fun OrderSummaryCard(
                         }
                     }
                 } else if (order.isPaid && order.installOfferingId != null) {
-                    val installLineId = order.lines.firstOrNull()?.id
+                    val installLineId = order.installOrderLineId ?: order.lines.firstOrNull()?.id
                     when {
                         order.installEntitlementStatus == "BOOKED" || order.installBookingId != null -> {
                             Text(

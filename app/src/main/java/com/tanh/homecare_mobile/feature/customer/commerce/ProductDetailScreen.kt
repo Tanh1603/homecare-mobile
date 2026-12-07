@@ -200,7 +200,7 @@ fun ProductDetailScreen(
                                 when (val result = cartManager.addProduct(prd, selectedQuantity)) {
                                     is AddCartResult.Success -> {
                                         if (prd.installable && selectedQuantity == 1) {
-                                            cartManager.setInstallationOffering(selectedInstallOffering)
+                                            cartManager.setInstallationOffering(selectedInstallOffering, prd.id)
                                         }
                                         scope.launch {
                                             snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
@@ -224,7 +224,7 @@ fun ProductDetailScreen(
                                 when (val result = cartManager.addProduct(prd, selectedQuantity)) {
                                     is AddCartResult.Success -> {
                                         if (prd.installable && selectedQuantity == 1) {
-                                            cartManager.setInstallationOffering(selectedInstallOffering)
+                                            cartManager.setInstallationOffering(selectedInstallOffering, prd.id)
                                         }
                                         onNavigateToCart()
                                     }
