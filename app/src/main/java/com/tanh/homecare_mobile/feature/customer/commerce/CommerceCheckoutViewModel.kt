@@ -112,6 +112,9 @@ class CommerceCheckoutViewModel(
     fun hasInstallationRequest(): Boolean = lastInstallationRequest?.offeringId != null
 
     fun payExistingOrder(orderId: String) {
+        if (_uiState.value is CheckoutUiState.CreatingOrder || _uiState.value is CheckoutUiState.LaunchingPayment) {
+            return
+        }
         _uiState.value = CheckoutUiState.CreatingOrder
         viewModelScope.launch {
             launchPaymentForOrder(orderId)
