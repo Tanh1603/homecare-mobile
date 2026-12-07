@@ -109,6 +109,41 @@ internal fun resolveOrderReturnData(
     )
 }
 
+internal fun toggleUnitKeySelection(
+    current: List<String>,
+    key: String,
+    maxAllowed: Int
+): List<String> {
+    if (key in current) return current - key
+    if (maxAllowed <= 0 || current.size >= maxAllowed) return current
+    return current + key
+}
+
+internal fun validateAndBuildReturnSubmission(
+    data: OrderReturnResolvedData?,
+    selectedUnitKeys: List<String>,
+    quantity: Int,
+    reason: String
+): Result<Pair<Int, List<String>?>> {
+    if (data == null || !data.canSubmit) {
+        return Result.failure(IllegalArgumentException("Không thể xác định dòng sản phẩm hợp lệ để hoàn trả"))
+    }
+    if (data.availableUnitKeys.size > 1 && selectedUnitKeys.isEmpty()) {
+        return Result.failure(IllegalArgumentException("Vui lòng chọn ít nhất một đơn vị sản phẩm cần hoàn trả"))
+    }
+    if (reason.isBlank()) {
+        return Result.failure(IllegalArgumentException("Vui lòng chọn hoặc nhập lý do đổi trả"))
+    }
+    val submitUnitKeys = if (data.availableUnitKeys.isNotEmpty()) selectedUnitKeys else null
+    if (submitUnitKeys != null && submitUnitKeys.size > data.remainingQuantity) {
+        return Result.failure(
+            IllegalArgumentException("Số đơn vị được chọn vượt quá số lượng có thể hoàn trả (${data.remainingQuantity})")
+        )
+    }
+    val submitQty = submitUnitKeys?.size ?: quantity.coerceIn(1, data.remainingQuantity)
+    return Result.success(submitQty to submitUnitKeys)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OrderReturnRequestScreen(
@@ -257,9 +292,11 @@ fun OrderReturnRequestScreen(
             }
 
             if (availableUnitKeys.isNotEmpty()) {
+                val maxSelectableUnits = (resolvedData?.remainingQuantity ?: availableUnitKeys.size)
+                    .coerceAtMost(availableUnitKeys.size)
                 Text(
                     text = if (requiresUnitSelection) {
-                        "Chọn đơn vị sản phẩm cần hoàn trả (${selectedUnitKeys.size}/${availableUnitKeys.size})"
+                        "Chọn đơn vị sản phẩm cần hoàn trả (${selectedUnitKeys.size}/$maxSelectableUnits)"
                     } else {
                         "Đơn vị sản phẩm hoàn trả"
                     },
@@ -273,15 +310,17 @@ fun OrderReturnRequestScreen(
                     availableUnitKeys.forEach { key ->
                         val unitSuffix = key.substringAfterLast(':', missingDelimiterValue = key)
                         val selected = key in selectedUnitKeys
+                        val canToggle = !requiresUnitSelection || selected || selectedUnitKeys.size < maxSelectableUnits
                         FilterChip(
                             selected = selected,
+                            enabled = canToggle,
                             onClick = {
                                 if (requiresUnitSelection) {
-                                    selectedUnitKeys = if (selected) {
-                                        selectedUnitKeys - key
-                                    } else {
-                                        selectedUnitKeys + key
-                                    }
+                                    selectedUnitKeys = toggleUnitKeySelection(
+                                        current = selectedUnitKeys,
+                                        key = key,
+                                        maxAllowed = maxSelectableUnits
+                                    )
                                 }
                             },
                             label = { Text("Đơn vị #$unitSuffix", fontSize = 13.sp) }
@@ -317,28 +356,18 @@ fun OrderReturnRequestScreen(
 
             Button(
                 onClick = {
-                    val data = resolvedData
-                    if (data == null || !data.canSubmit) {
+                    val submission = validateAndBuildReturnSubmission(
+                        data = resolvedData,
+                        selectedUnitKeys = selectedUnitKeys,
+                        quantity = quantity,
+                        reason = reason
+                    ).getOrElse { err ->
                         scope.launch {
-                            snackbarHostState.showSnackbar("Không thể xác định dòng sản phẩm hợp lệ để hoàn trả")
+                            snackbarHostState.showSnackbar(err.message ?: "Dữ liệu hoàn trả không hợp lệ")
                         }
                         return@Button
                     }
-                    if (requiresUnitSelection && selectedUnitKeys.isEmpty()) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Vui lòng chọn ít nhất một đơn vị sản phẩm cần hoàn trả")
-                        }
-                        return@Button
-                    }
-                    if (reason.isBlank()) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Vui lòng chọn hoặc nhập lý do đổi trả")
-                        }
-                        return@Button
-                    }
-
-                    val submitUnitKeys = if (availableUnitKeys.isNotEmpty()) selectedUnitKeys else null
-                    val submitQty = (submitUnitKeys?.size ?: quantity).coerceIn(1, data.remainingQuantity)
+                    val (submitQty, submitUnitKeys) = submission
 
                     isSubmitting = true
                     scope.launch {
