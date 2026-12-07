@@ -60,6 +60,15 @@ interface CommerceRepository {
 
     suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String): Result<OrderReturnResponse>
 
+    suspend fun createOrderReturnWithUnits(
+        orderId: String,
+        lineId: String,
+        returnType: String,
+        quantity: Int,
+        reason: String,
+        unitKeys: List<String>? = null
+    ): Result<OrderReturnResponse> = createOrderReturn(orderId, lineId, returnType, quantity, reason)
+
     suspend fun listOrderReturns(orderId: String): Result<List<OrderReturnResponse>> =
         Result.success(emptyList())
 }
@@ -261,12 +270,21 @@ class DefaultCommerceRepository(
         returnType: String,
         quantity: Int,
         reason: String
+    ): Result<OrderReturnResponse> = createOrderReturnWithUnits(orderId, lineId, returnType, quantity, reason, null)
+
+    override suspend fun createOrderReturnWithUnits(
+        orderId: String,
+        lineId: String,
+        returnType: String,
+        quantity: Int,
+        reason: String,
+        unitKeys: List<String>?
     ): Result<OrderReturnResponse> {
         return try {
             val response = apiService.createOrderReturn(
                 orderId = orderId,
                 lineId = lineId,
-                request = CreateOrderReturnRequest(returnType, quantity, reason)
+                request = CreateOrderReturnRequest(returnType, quantity, reason, unitKeys)
             )
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)

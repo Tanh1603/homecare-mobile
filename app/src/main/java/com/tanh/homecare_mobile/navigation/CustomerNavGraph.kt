@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.navigation
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import androidx.navigation.NavGraphBuilder
@@ -58,6 +60,7 @@ internal fun NavGraphBuilder.customerNavGraph(
         val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
         val checkoutUiState by checkoutViewModel.uiState.collectAsState()
+        val homeContext = LocalContext.current
         LaunchedEffect(checkoutUiState) {
             when (val state = checkoutUiState) {
                 is CheckoutUiState.PaymentSuccess -> {
@@ -67,6 +70,10 @@ internal fun NavGraphBuilder.customerNavGraph(
                 is CheckoutUiState.PaymentFailed -> {
                     checkoutViewModel.resetState()
                     navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=${state.orderId}&status=${state.responseCode}")
+                }
+                is CheckoutUiState.Error -> {
+                    Toast.makeText(homeContext, state.message, Toast.LENGTH_SHORT).show()
+                    checkoutViewModel.resetState()
                 }
                 else -> {}
             }
@@ -189,7 +196,6 @@ internal fun NavGraphBuilder.customerNavGraph(
                         },
                         onNavigateToPayOrder = { orderId ->
                             checkoutViewModel.payExistingOrder(orderId)
-                            navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=FAILED")
                         },
                         onNavigateToQuotationReview = { requestId ->
                             navController.navigate("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$requestId")
@@ -300,6 +306,12 @@ internal fun NavGraphBuilder.customerNavGraph(
     ) { backStackEntry ->
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
         val checkoutUiState by checkoutViewModel.uiState.collectAsState()
+        val resultContext = LocalContext.current
+        LaunchedEffect(checkoutUiState) {
+            val errorState = checkoutUiState as? CheckoutUiState.Error ?: return@LaunchedEffect
+            Toast.makeText(resultContext, errorState.message, Toast.LENGTH_SHORT).show()
+            checkoutViewModel.resetState()
+        }
         val orderId = backStackEntry.arguments?.getString("orderId") ?: "ord-current"
         val status = backStackEntry.arguments?.getString("status") ?: "00"
         val isSuccess = status == "00" || status.equals("PAID", ignoreCase = true)

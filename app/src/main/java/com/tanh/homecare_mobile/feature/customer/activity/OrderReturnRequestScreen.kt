@@ -2,6 +2,8 @@ package com.tanh.homecare_mobile.feature.customer.activity
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,7 +57,7 @@ import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OrderReturnRequestScreen(
     orderId: String,
@@ -74,11 +76,26 @@ fun OrderReturnRequestScreen(
     var isSubmitting by remember { mutableStateOf(false) }
     var orderDetail by remember { mutableStateOf<OrderResponse?>(null) }
     var existingReturns by remember { mutableStateOf<List<OrderReturnResponse>>(emptyList()) }
+    var orderLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(orderId) {
         commerceRepository.getOrder(orderId).onSuccess { orderDetail = it }
         commerceRepository.listOrderReturns(orderId).onSuccess { existingReturns = it }
+        orderLoaded = true
     }
+
+    val targetLine = orderDetail?.lines?.firstOrNull { it.id == lineId }
+    val claimedUnitKeys = existingReturns
+        .filter { it.orderLineId == lineId && !it.status.equals("REJECTED", ignoreCase = true) }
+        .flatMap { it.unitKeys }
+        .toSet()
+    val availableUnitKeys = targetLine?.deliveredUnitKeys
+        .orEmpty()
+        .filterNot { it in claimedUnitKeys }
+    var selectedUnitKeys by remember(lineId, availableUnitKeys) {
+        mutableStateOf(if (availableUnitKeys.size == 1) availableUnitKeys else emptyList())
+    }
+    val requiresUnitSelection = availableUnitKeys.size > 1
 
     val reasonOptions = listOf(
         "Sản phẩm bị lỗi kỹ thuật / không hoạt động",
@@ -144,6 +161,40 @@ fun OrderReturnRequestScreen(
                 )
             }
 
+            if (availableUnitKeys.isNotEmpty()) {
+                Text(
+                    text = if (requiresUnitSelection) {
+                        "Chọn đơn vị sản phẩm cần hoàn trả (${selectedUnitKeys.size}/${availableUnitKeys.size})"
+                    } else {
+                        "Đơn vị sản phẩm hoàn trả"
+                    },
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    availableUnitKeys.forEach { key ->
+                        val unitSuffix = key.substringAfterLast(':', missingDelimiterValue = key)
+                        val selected = key in selectedUnitKeys
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                if (requiresUnitSelection) {
+                                    selectedUnitKeys = if (selected) {
+                                        selectedUnitKeys - key
+                                    } else {
+                                        selectedUnitKeys + key
+                                    }
+                                }
+                            },
+                            label = { Text("Đơn vị #$unitSuffix", fontSize = 13.sp) }
+                        )
+                    }
+                }
+            }
+
             Text("Lý do hoàn tiền", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 reasonOptions.forEach { r ->
@@ -171,6 +222,12 @@ fun OrderReturnRequestScreen(
 
             Button(
                 onClick = {
+                    if (requiresUnitSelection && selectedUnitKeys.isEmpty()) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Vui lòng chọn ít nhất một đơn vị sản phẩm cần hoàn trả")
+                        }
+                        return@Button
+                    }
                     if (reason.isBlank()) {
                         scope.launch {
                             snackbarHostState.showSnackbar("Vui lòng chọn hoặc nhập lý do đổi trả")
@@ -178,14 +235,18 @@ fun OrderReturnRequestScreen(
                         return@Button
                     }
 
+                    val submitUnitKeys = if (availableUnitKeys.isNotEmpty()) selectedUnitKeys else null
+                    val submitQty = submitUnitKeys?.size ?: quantity
+
                     isSubmitting = true
                     scope.launch {
-                        val res = commerceRepository.createOrderReturn(
+                        val res = commerceRepository.createOrderReturnWithUnits(
                             orderId = orderId,
                             lineId = lineId,
                             returnType = returnType,
-                            quantity = quantity,
-                            reason = reason.trim()
+                            quantity = submitQty,
+                            reason = reason.trim(),
+                            unitKeys = submitUnitKeys
                         )
                         isSubmitting = false
                         res.fold(
@@ -198,7 +259,7 @@ fun OrderReturnRequestScreen(
                         )
                     }
                 },
-                enabled = !isSubmitting,
+                enabled = !isSubmitting && orderLoaded && (!requiresUnitSelection || selectedUnitKeys.isNotEmpty()),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {

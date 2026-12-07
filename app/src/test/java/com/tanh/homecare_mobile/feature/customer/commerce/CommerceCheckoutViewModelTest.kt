@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -143,10 +145,39 @@ class CommerceCheckoutViewModelTest {
         assertEquals(false, fakeRepository.lastOrderLines?.get(1)?.acknowledgeUnknownCompatibility)
     }
 
+    @Test
+    fun retryAfterChangingFreeTextShippingAddressGeneratesNewIdempotencyKey() = runTest {
+        cartManager.addProduct(sampleProduct, quantity = 1)
+        fakeRepository.failNextOrderCreate = true
+
+        viewModel.checkout(shippingAddress = "10 Lê Lợi, Q1")
+        advanceUntilIdle()
+        val firstKey = fakeRepository.lastOrderIdempotencyKey
+
+        viewModel.checkout(shippingAddress = "99 Hai Bà Trưng, Q3")
+        advanceUntilIdle()
+        val secondKey = fakeRepository.lastOrderIdempotencyKey
+
+        assertNotNull(firstKey)
+        assertNotNull(secondKey)
+        assertNotEquals(firstKey, secondKey)
+    }
+
+    @Test
+    fun payExistingOrderGuardsAgainstDuplicateConcurrentSubmissions() = runTest {
+        viewModel.payExistingOrder("ord-unpaid-1")
+        viewModel.payExistingOrder("ord-unpaid-1")
+        advanceUntilIdle()
+
+        assertEquals(1, fakeRepository.paymentAttemptCount)
+        assertTrue(viewModel.uiState.value is CheckoutUiState.LaunchingPayment)
+    }
+
     private class FakeCommerceRepository : CommerceRepository {
         var failNextOrderCreate: Boolean = false
         var lastOrderIdempotencyKey: String? = null
         var lastOrderLines: List<OrderLineRequest>? = null
+        var paymentAttemptCount: Int = 0
         override suspend fun getProducts(
             query: String?, category: String?, minPrice: Long?, maxPrice: Long?,
             inStock: Boolean?, page: Int, size: Int, sort: String?
@@ -203,6 +234,7 @@ class CommerceCheckoutViewModelTest {
             orderId: String,
             returnUrl: String
         ): Result<PaymentAttemptResponse> {
+            paymentAttemptCount += 1
             return Result.success(
                 PaymentAttemptResponse(
                     id = "pay-01",
