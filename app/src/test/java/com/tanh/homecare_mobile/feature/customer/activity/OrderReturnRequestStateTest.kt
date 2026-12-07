@@ -122,4 +122,55 @@ class OrderReturnRequestStateTest {
         assertEquals(1, data.remainingQuantity)
         assertEquals(listOf("line-1:1"), data.availableUnitKeys)
     }
+
+    @Test
+    fun capsUnitSelectionAndRejectsOverSelectionAgainstLegacyPartialReturnRemainingQuantity() {
+        val legacyPartialReturnWithoutUnitKeys = listOf(
+            OrderReturnResponse(
+                id = "ret-legacy",
+                orderId = "ord-1",
+                orderLineId = "line-1",
+                buyerProfileId = "cust-1",
+                returnType = "REFUND",
+                quantity = 1,
+                reason = "Old partial return",
+                status = "REQUESTED",
+                unitKeys = emptyList()
+            )
+        )
+        val data = resolveOrderReturnData(
+            orderResult = Result.success(sampleOrder(listOf(sampleLine(qty = 2, deliveredQty = 2)))),
+            returnsResult = Result.success(legacyPartialReturnWithoutUnitKeys),
+            lineId = "line-1"
+        ).getOrThrow()
+
+        assertTrue(data.canSubmit)
+        assertEquals(1, data.remainingQuantity)
+        assertEquals(listOf("line-1:1", "line-1:2"), data.availableUnitKeys)
+
+        var selected = toggleUnitKeySelection(emptyList(), "line-1:1", data.remainingQuantity)
+        assertEquals(listOf("line-1:1"), selected)
+
+        // Second distinct unit exceeds remainingQuantity = 1 -> ignored by toggle helper
+        selected = toggleUnitKeySelection(selected, "line-1:2", data.remainingQuantity)
+        assertEquals(listOf("line-1:1"), selected)
+
+        // Even if over-selection reached submission validator, reject mismatch cleanly instead of clamping qty
+        val invalidSubmit = validateAndBuildReturnSubmission(
+            data = data,
+            selectedUnitKeys = listOf("line-1:1", "line-1:2"),
+            quantity = 1,
+            reason = "Broken"
+        )
+        assertTrue(invalidSubmit.isFailure)
+
+        val validSubmit = validateAndBuildReturnSubmission(
+            data = data,
+            selectedUnitKeys = selected,
+            quantity = 1,
+            reason = "Broken"
+        )
+        assertTrue(validSubmit.isSuccess)
+        assertEquals(1 to listOf("line-1:1"), validSubmit.getOrThrow())
+    }
 }
