@@ -158,7 +158,8 @@ data class OrderResponse(
     val installConsentAccepted: Boolean = false,
     val installProductReady: Boolean = false,
     val installEntitlementStatus: String? = null,
-    val installBookingId: String? = null
+    val installBookingId: String? = null,
+    val installOrderLineId: String? = null
 ) {
     val formattedTotalAmount: String
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", totalAmount)
