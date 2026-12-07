@@ -12,6 +12,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.tanh.homecare_mobile.feature.customer.activity.OrderReturnRequestScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceCheckoutViewModel
@@ -189,5 +190,24 @@ class CommerceCartCheckoutComposeTest {
         )
         consentCheckbox.performScrollTo().performClick()
         payButton.assertIsEnabled()
+    }
+
+    @Test
+    fun returnRequestScreenShowsErrorAndBlocksSubmissionWhenOrderLoadFails() {
+        composeRule.setContent {
+            MaterialTheme {
+                OrderReturnRequestScreen(
+                    orderId = "ord-err-1",
+                    lineId = "line-err-1",
+                    commerceRepository = FakeOfflineCommerceRepository(),
+                    onBackClick = {},
+                    onReturnSubmitted = {}
+                )
+            }
+        }
+
+        composeRule.onNode(hasText("Offline test", substring = true)).assertIsDisplayed()
+        composeRule.onNode(hasText("Thử lại", substring = true)).assertIsDisplayed()
+        composeRule.onNode(hasText("Gửi yêu cầu đổi trả")).assertDoesNotExist()
     }
 }

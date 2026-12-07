@@ -50,12 +50,64 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderLineResponse
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse
+import com.tanh.homecare_mobile.ui.components.HcErrorView
+import com.tanh.homecare_mobile.ui.components.HcLoadingView
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
+import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
 import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import kotlinx.coroutines.launch
+
+internal data class OrderReturnResolvedData(
+    val order: OrderResponse,
+    val targetLine: OrderLineResponse,
+    val existingReturns: List<OrderReturnResponse>,
+    val availableUnitKeys: List<String>,
+    val remainingQuantity: Int
+) {
+    val canSubmit: Boolean
+        get() = targetLine.fulfillmentStatus in RETURNABLE_LINE_STATUSES &&
+            remainingQuantity > 0 &&
+            (targetLine.deliveredUnitKeys.isEmpty() || availableUnitKeys.isNotEmpty())
+}
+
+private val RETURNABLE_LINE_STATUSES = setOf("DELIVERED", "PARTIALLY_DELIVERED", "PARTIALLY_RETURNED")
+
+internal fun resolveOrderReturnData(
+    orderResult: Result<OrderResponse>,
+    returnsResult: Result<List<OrderReturnResponse>>,
+    lineId: String
+): Result<OrderReturnResolvedData> {
+    val order = orderResult.getOrElse { err ->
+        return Result.failure(IllegalStateException(err.message ?: "Không thể tải thông tin đơn hàng.", err))
+    }
+    val existingReturns = returnsResult.getOrElse { err ->
+        return Result.failure(IllegalStateException(err.message ?: "Không thể tải lịch sử đổi trả.", err))
+    }
+    val targetLine = order.lines.firstOrNull { it.id == lineId }
+        ?: return Result.failure(IllegalStateException("Không tìm thấy dòng sản phẩm cần hoàn trả trong đơn hàng."))
+
+    val activeReturns = existingReturns.filter {
+        it.orderLineId == lineId && !it.status.equals("REJECTED", ignoreCase = true)
+    }
+    val claimedUnitKeys = activeReturns.flatMap { it.unitKeys }.toSet()
+    val availableUnitKeys = targetLine.deliveredUnitKeys.filterNot { it in claimedUnitKeys }
+    val deliveredLimit = if (targetLine.deliveredQuantity > 0) targetLine.deliveredQuantity else targetLine.quantity
+    val remainingQty = (deliveredLimit - activeReturns.sumOf { it.quantity }).coerceAtLeast(0)
+    return Result.success(
+        OrderReturnResolvedData(
+            order = order,
+            targetLine = targetLine,
+            existingReturns = existingReturns,
+            availableUnitKeys = availableUnitKeys,
+            remainingQuantity = remainingQty
+        )
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -74,24 +126,38 @@ fun OrderReturnRequestScreen(
     var quantity by remember { mutableIntStateOf(1) }
     var reason by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
-    var orderDetail by remember { mutableStateOf<OrderResponse?>(null) }
-    var existingReturns by remember { mutableStateOf<List<OrderReturnResponse>>(emptyList()) }
-    var orderLoaded by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var resolvedData by remember { mutableStateOf<OrderReturnResolvedData?>(null) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(orderId) {
-        commerceRepository.getOrder(orderId).onSuccess { orderDetail = it }
-        commerceRepository.listOrderReturns(orderId).onSuccess { existingReturns = it }
-        orderLoaded = true
+    LaunchedEffect(orderId, lineId, reloadNonce) {
+        isLoading = true
+        loadError = null
+        val orderRes = commerceRepository.getOrder(orderId)
+        val returnsRes = if (orderRes.isSuccess) {
+            commerceRepository.listOrderReturns(orderId)
+        } else {
+            Result.success(emptyList())
+        }
+        resolveOrderReturnData(orderRes, returnsRes, lineId).fold(
+            onSuccess = {
+                resolvedData = it
+                loadError = null
+            },
+            onFailure = { err ->
+                resolvedData = null
+                loadError = err.message ?: "Không thể tải thông tin đơn hàng."
+            }
+        )
+        isLoading = false
     }
 
-    val targetLine = orderDetail?.lines?.firstOrNull { it.id == lineId }
-    val claimedUnitKeys = existingReturns
-        .filter { it.orderLineId == lineId && !it.status.equals("REJECTED", ignoreCase = true) }
-        .flatMap { it.unitKeys }
-        .toSet()
-    val availableUnitKeys = targetLine?.deliveredUnitKeys
-        .orEmpty()
-        .filterNot { it in claimedUnitKeys }
+    val orderDetail = resolvedData?.order
+    val targetLine = resolvedData?.targetLine
+    val existingReturns = resolvedData?.existingReturns.orEmpty()
+    val availableUnitKeys = resolvedData?.availableUnitKeys.orEmpty()
+    val canSubmitLine = resolvedData?.canSubmit == true
     var selectedUnitKeys by remember(lineId, availableUnitKeys) {
         mutableStateOf(if (availableUnitKeys.size == 1) availableUnitKeys else emptyList())
     }
@@ -119,15 +185,44 @@ fun OrderReturnRequestScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
+        when {
+            isLoading -> {
+                HcLoadingView(
+                    message = "Đang tải thông tin đơn hàng...",
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
+            loadError != null -> {
+                HcErrorView(
+                    message = loadError!!,
+                    onRetry = { reloadNonce++ },
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
+            else -> {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
+                .padding(HcSpacing.base)
                 .imePadding()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.base)
         ) {
+            if (!canSubmitLine) {
+                Card(
+                    shape = RoundedCornerShape(HcRadius.md),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Không còn đơn vị sản phẩm nào đủ điều kiện gửi yêu cầu hoàn trả cho dòng hàng này.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(HcSpacing.md)
+                    )
+                }
+            }
             Card(
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = HcReturnBlueBg),
@@ -222,6 +317,13 @@ fun OrderReturnRequestScreen(
 
             Button(
                 onClick = {
+                    val data = resolvedData
+                    if (data == null || !data.canSubmit) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Không thể xác định dòng sản phẩm hợp lệ để hoàn trả")
+                        }
+                        return@Button
+                    }
                     if (requiresUnitSelection && selectedUnitKeys.isEmpty()) {
                         scope.launch {
                             snackbarHostState.showSnackbar("Vui lòng chọn ít nhất một đơn vị sản phẩm cần hoàn trả")
@@ -236,7 +338,7 @@ fun OrderReturnRequestScreen(
                     }
 
                     val submitUnitKeys = if (availableUnitKeys.isNotEmpty()) selectedUnitKeys else null
-                    val submitQty = submitUnitKeys?.size ?: quantity
+                    val submitQty = (submitUnitKeys?.size ?: quantity).coerceIn(1, data.remainingQuantity)
 
                     isSubmitting = true
                     scope.launch {
@@ -259,8 +361,8 @@ fun OrderReturnRequestScreen(
                         )
                     }
                 },
-                enabled = !isSubmitting && orderLoaded && (!requiresUnitSelection || selectedUnitKeys.isNotEmpty()),
-                shape = RoundedCornerShape(12.dp),
+                enabled = !isSubmitting && targetLine != null && canSubmitLine && (!requiresUnitSelection || selectedUnitKeys.isNotEmpty()),
+                shape = RoundedCornerShape(HcRadius.md),
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 if (isSubmitting) {
@@ -321,6 +423,8 @@ fun OrderReturnRequestScreen(
                         }
                     }
                 }
+            }
+        }
             }
         }
     }
