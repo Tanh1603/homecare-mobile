@@ -3,6 +3,7 @@ package com.tanh.homecare_mobile.feature.customer.home
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -297,7 +298,13 @@ fun SuperAppHomeScreen(
                                 .padding(horizontal = HcSpacing.base)
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text("Tìm kiếm sản phẩm & linh kiện", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                text = "Tìm kiếm sản phẩm & linh kiện",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
                         }
                     }
                 } else {
@@ -410,16 +417,16 @@ private fun HomeSearchPill(
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(HcRadius.md))
+            .clip(CircleShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.md),
+        shape = CircleShape,
         color = scheme.surfaceVariant,
         border = BorderStroke(1.dp, scheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HcSpacing.md, vertical = 12.dp),
+                .padding(horizontal = HcSpacing.base, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
         ) {
@@ -434,8 +441,8 @@ private fun HomeSearchPill(
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                softWrap = false,
+                modifier = Modifier.weight(1f).basicMarquee()
             )
         }
     }
@@ -554,8 +561,9 @@ private fun ServiceQuickShortcutsRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.fillMaxWidth().basicMarquee()
                 )
             }
         }
@@ -744,7 +752,13 @@ private fun ActiveServiceStatusSection(
                         shape = RoundedCornerShape(HcRadius.md),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Tìm dịch vụ đặt lịch", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "Tìm dịch vụ đặt lịch",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
+                        )
                     }
                 }
             }
@@ -787,7 +801,10 @@ private fun SectionHeaderRow(
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.basicMarquee()
             )
         }
     }

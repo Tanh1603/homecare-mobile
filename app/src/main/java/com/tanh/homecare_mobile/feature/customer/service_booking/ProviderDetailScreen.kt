@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -394,16 +395,17 @@ fun ProviderDetailScreen(
                                     shape = RoundedCornerShape(HcRadius.md),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     modifier = Modifier
-                                        .widthIn(min = 148.dp)
+                                        .widthIn(min = 112.dp)
                                         .heightIn(min = HcTouchTarget.minSize)
                                 ) {
                                     Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
-                                        fontSize = 12.sp,
+                                        text = "Đặt lịch",
+                                        fontSize = 13.sp,
                                         maxLines = 1,
-                                        softWrap = false
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
                                     )
                                 }
                             }

@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -113,7 +115,14 @@ fun ProductSearchCatalogScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Tên phụ tùng hoặc model") },
+                        placeholder = {
+                            Text(
+                                text = "Tìm phụ tùng, linh kiện...",
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                         trailingIcon = {
@@ -129,7 +138,7 @@ fun ProductSearchCatalogScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(20.dp),
+                        shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth().padding(end = 12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -169,7 +178,8 @@ fun ProductSearchCatalogScreen(
                             FilterChip(
                                 selected = inStockOnly,
                                 onClick = { inStockOnly = !inStockOnly },
-                                label = { Text("Còn hàng", fontSize = 12.sp) },
+                                shape = CircleShape,
+                                label = { Text("Còn hàng", fontSize = 12.sp, maxLines = 1, softWrap = false) },
                                 leadingIcon = {
                                     Icon(
                                         Icons.Filled.FilterList,
@@ -190,7 +200,8 @@ fun ProductSearchCatalogScreen(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { selectedCategory = catKey },
-                                label = { Text(catLabel, fontSize = 12.sp) },
+                                shape = CircleShape,
+                                label = { Text(catLabel, fontSize = 12.sp, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer

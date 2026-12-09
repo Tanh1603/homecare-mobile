@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.service_booking
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,16 +151,17 @@ fun ServiceDetailScreen(
                             shape = RoundedCornerShape(HcRadius.md),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
-                                .widthIn(min = 156.dp)
+                                .widthIn(min = 128.dp)
                                 .heightIn(min = HcTouchTarget.minSize)
                         ) {
                             Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
+                                text = "Đặt lịch",
                                 fontSize = 13.sp,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
                             )
                         }
                     }

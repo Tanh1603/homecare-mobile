@@ -198,7 +198,7 @@ class CustomerSecondaryScreensUiTest {
             composeRule.onAllNodesWithText("Giá trọn gói: 150.000 ₫").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Điện Lạnh Thành Tâm").assertIsDisplayed()
-        composeRule.onNodeWithText("Đặt lịch ngay")
+        composeRule.onNodeWithText("Đặt lịch")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
