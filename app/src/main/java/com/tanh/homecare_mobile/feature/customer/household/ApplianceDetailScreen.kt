@@ -705,9 +705,9 @@ private fun ApplianceWarrantyTab(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(60.dp), tint = Color.LightGray)
+                Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(60.dp), tint = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(16.dp))
-                Text("Chưa có hồ sơ bảo hành cho thiết bị này", color = Color.Gray, fontWeight = FontWeight.Medium)
+                Text("Chưa có hồ sơ bảo hành cho thiết bị này", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
             }
         }
     } else {
@@ -740,7 +740,7 @@ private fun ApplianceWarrantyTab(
                             Text(
                                 text = if (war.isActive) "CÒN HẠN BẢO HÀNH" else "HẾT HẠN",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = if (war.isActive) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -869,7 +869,7 @@ private fun ApplianceCareRecordsTab(
                                         cr.source.equals("SELF_REPORTED", ignoreCase = true) -> "Khách tự báo"
                                         else -> "Ghi chú thủ công"
                                     },
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (cr.isVerifiedFromBooking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -882,20 +882,20 @@ private fun ApplianceCareRecordsTab(
                                 )
                             }
                             Spacer(Modifier.height(2.dp))
-                            Text(cr.displayKindVi, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            Text(cr.displayKindVi, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                             listOfNotNull(cr.serviceCategoryName, cr.providerName)
                                 .filter { it.isNotBlank() }
                                 .takeIf { it.isNotEmpty() }
                                 ?.joinToString(" • ")
-                                ?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                ?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (!cr.notes.isNullOrBlank()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(cr.notes, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text("Ngày thực hiện: ${cr.occurredAt ?: "---"}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                            Text("Ngày thực hiện: ${cr.occurredAt ?: "---"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (cr.selfReportedAt != null) {
-                                Text("Ngày khách báo: ${cr.selfReportedAt}", fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
+                                Text("Ngày khách báo: ${cr.selfReportedAt}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -1076,7 +1076,7 @@ private fun InfoRow(label: String, value: String) {
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = Color.Gray)
+        Text(text = label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }

@@ -6,11 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import androidx.compose.ui.unit.sp
 
@@ -130,64 +136,106 @@ fun ApplianceInventoryListScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
+        val scheme = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(scheme.background)
                 .padding(paddingValues)
         ) {
-            // Header chọn nhà
-            val scheme = MaterialTheme.colorScheme
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(scheme.primary)
-                    .clickable { showHouseholdSheet = true }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
+            Surface(color = scheme.surface) {
+                Column(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(scheme.onPrimary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                 ) {
-                    Icon(
-                        Icons.Default.LocationOn,
-                        contentDescription = null,
-                        tint = scheme.onPrimary
-                    )
-                }
-
-                Spacer(Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = uiState.selectedHousehold?.name ?: "Chưa chọn ngôi nhà",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = scheme.onPrimary,
+                            text = "Thiết bị gia đình",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = scheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = HcSpacing.sm)
                         )
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Đổi nhà",
-                            tint = scheme.onPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        if (uiState.selectedHousehold != null) {
+                            Button(
+                                onClick = {
+                                    uiState.selectedHousehold?.let { onNavigateToAddAppliance(it.id) }
+                                },
+                                shape = RoundedCornerShape(HcRadius.md),
+                                contentPadding = PaddingValues(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                                modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Thêm thiết bị", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
-                    Text(
-                        text = uiState.selectedHousehold?.address ?: "Bấm vào để chọn hoặc thêm nhà mới",
-                        fontSize = 12.sp,
-                        color = scheme.onPrimary.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(HcRadius.md))
+                            .background(scheme.surfaceVariant.copy(alpha = 0.55f))
+                            .clickable { showHouseholdSheet = true }
+                            .heightIn(min = HcTouchTarget.minSize)
+                            .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(scheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = scheme.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(HcSpacing.sm))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = uiState.selectedHousehold?.name ?: "Chưa chọn ngôi nhà",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Đổi nhà",
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = uiState.selectedHousehold?.address ?: "Bấm vào để chọn hoặc thêm nhà mới",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
@@ -201,7 +249,6 @@ fun ApplianceInventoryListScreen(
                 matchesStatus && matchesCategory
             }
 
-            val showAddDeviceTopButton = filteredDevices.isNotEmpty()
             val statusOptions = listOf(
                 "ACTIVE" to "Đang sử dụng",
                 "ARCHIVED" to "Đã lưu trữ",
@@ -220,64 +267,26 @@ fun ApplianceInventoryListScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(scheme.background),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
             ) {
-                // Thanh tác vụ cùng màu header (cuộn theo danh sách)
-                item(key = "devices-actions-band") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(scheme.primary)
-                            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (showAddDeviceTopButton) {
-                            Button(
-                                onClick = {
-                                    uiState.selectedHousehold?.let { onNavigateToAddAppliance(it.id) }
-                                },
-                                enabled = uiState.selectedHousehold != null,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = scheme.surface,
-                                    contentColor = scheme.primary
-                                ),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Thêm thiết bị", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = { onNavigateToMaintenanceBooking(null) },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, scheme.onPrimary.copy(alpha = 0.7f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.onPrimary),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Bảo dưỡng định kỳ", fontSize = 13.sp)
-                        }
-                    }
-                }
-
-                // Dải bộ lọc nền surface phân tách rõ khối header xanh với danh sách
                 item(key = "devices-filters-band") {
+                    val chipColors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = scheme.primaryContainer,
+                        selectedLabelColor = scheme.onPrimaryContainer
+                    )
                     Surface(color = scheme.surface) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             LazyRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(horizontal = HcSpacing.base, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                             ) {
                                 items(statusOptions) { (key, label) ->
                                     FilterChip(
                                         selected = selectedStatusFilter == key,
                                         onClick = { selectedStatusFilter = key },
+                                        colors = chipColors,
                                         label = { Text(label, fontSize = 12.sp) }
                                     )
                                 }
@@ -286,15 +295,35 @@ fun ApplianceInventoryListScreen(
                             LazyRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(start = HcSpacing.base, end = HcSpacing.base, bottom = HcSpacing.sm),
+                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                             ) {
                                 items(filterOptions) { (key, label) ->
                                     FilterChip(
                                         selected = selectedCategoryFilter == key,
                                         onClick = { selectedCategoryFilter = key },
+                                        colors = chipColors,
                                         label = { Text(label, fontSize = 12.sp) }
                                     )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = HcSpacing.base, end = HcSpacing.base, bottom = HcSpacing.sm)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onNavigateToMaintenanceBooking(null) },
+                                    shape = RoundedCornerShape(HcRadius.md),
+                                    border = BorderStroke(1.dp, scheme.outlineVariant),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = HcTouchTarget.minSize)
+                                ) {
+                                    Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Bảo dưỡng định kỳ", style = MaterialTheme.typography.labelLarge)
                                 }
                             }
 
@@ -340,18 +369,19 @@ fun ApplianceInventoryListScreen(
                     else -> {
                         items(filteredDevices, key = { it.id }) { dev ->
                             Card(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(HcRadius.lg),
                                 colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                border = BorderStroke(1.dp, scheme.outlineVariant),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
+                                    .padding(horizontal = HcSpacing.base)
                                     .clickable { onNavigateToApplianceDetail(dev.id) }
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(14.dp),
+                                        .padding(HcSpacing.base),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
@@ -405,9 +435,8 @@ fun ApplianceInventoryListScreen(
                                             Spacer(Modifier.width(4.dp))
                                             Text(
                                                 text = badgeText,
-                                                fontSize = 11.sp,
-                                                color = badgeColor,
-                                                fontWeight = FontWeight.Medium
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = badgeColor
                                             )
                                         }
                                     }
