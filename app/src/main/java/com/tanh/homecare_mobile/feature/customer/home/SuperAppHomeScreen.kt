@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.home
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,13 +54,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -117,6 +126,30 @@ fun SuperAppHomeScreen(
     onNavigateToActivity: () -> Unit = { onQuickActionClick("activity") }
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var isHeaderCollapsed by rememberSaveable { mutableStateOf(false) }
+    var previousIndex by rememberSaveable { mutableIntStateOf(0) }
+    var previousOffset by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                if (index == 0 && offset <= 16) {
+                    isHeaderCollapsed = false
+                } else {
+                    val scrollingDown = index > previousIndex ||
+                        (index == previousIndex && offset > previousOffset + 12)
+                    val scrollingUp = index < previousIndex ||
+                        (index == previousIndex && offset < previousOffset - 12)
+                    if (scrollingDown) {
+                        isHeaderCollapsed = true
+                    } else if (scrollingUp) {
+                        isHeaderCollapsed = false
+                    }
+                }
+                previousIndex = index
+                previousOffset = offset
+            }
+    }
 
     LifecycleResumeEffect(viewModel) {
         val currentState = viewModel.uiState.value
@@ -126,35 +159,39 @@ fun SuperAppHomeScreen(
         onPauseOrDispose {}
     }
 
-    PullToRefreshBox(
-        isRefreshing = uiState.isRefreshing,
-        onRefresh = { viewModel.refresh() },
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = HcSpacing.xl),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.lg)
-        ) {
-            item(key = "home-emerald-header") {
-                ServiceHomeTopBar(
-                    cartItemCount = cartItemCount,
-                    notificationCount = notificationCount,
-                    onSearchClick = onNavigateToServiceSearch,
-                    onCartClick = onNavigateToCart,
-                    onNotificationsClick = onNavigateToNotifications
-                )
-            }
+        ServiceHomeHeader(
+            isCollapsed = isHeaderCollapsed,
+            cartItemCount = cartItemCount,
+            notificationCount = notificationCount,
+            onSearchClick = onNavigateToServiceSearch,
+            onCartClick = onNavigateToCart,
+            onNotificationsClick = onNavigateToNotifications
+        )
 
-            item(key = "service-search-and-shortcuts") {
-                ServiceQuickShortcutsRow(
-                    onShortcutClick = onNavigateToServices,
-                    modifier = Modifier.padding(horizontal = HcSpacing.base)
-                )
-            }
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = HcSpacing.base, bottom = HcSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(HcSpacing.xl)
+            ) {
+                item(key = "service-search-and-shortcuts") {
+                    ServiceQuickShortcutsRow(
+                        onShortcutClick = onNavigateToServices,
+                        modifier = Modifier.padding(horizontal = HcSpacing.base)
+                    )
+                }
 
                 item(key = "active-booking-section") {
                     ActiveServiceStatusSection(
@@ -285,9 +322,11 @@ fun SuperAppHomeScreen(
             }
         }
     }
+}
 
 @Composable
-private fun ServiceHomeTopBar(
+private fun ServiceHomeHeader(
+    isCollapsed: Boolean,
     cartItemCount: Int,
     notificationCount: Int,
     onSearchClick: () -> Unit,
@@ -296,109 +335,181 @@ private fun ServiceHomeTopBar(
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        color = scheme.primary,
-        shadowElevation = HcElevation.card
+        color = scheme.surface,
+        tonalElevation = if (isCollapsed) HcElevation.card else HcElevation.none
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "HomeCare",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onPrimary
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onNotificationsClick) {
-                        BadgedBox(
-                            badge = {
-                                if (notificationCount > 0) {
-                                    Badge(
-                                        containerColor = scheme.error,
-                                        contentColor = scheme.onError
-                                    ) {
-                                        Text(
-                                            text = if (notificationCount > 99) "99+" else "$notificationCount",
-                                            fontSize = 10.sp
-                                        )
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = "Thông báo",
-                                tint = scheme.onPrimary
-                            )
-                        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            AnimatedContent(
+                targetState = isCollapsed,
+                label = "CustomerHomeHeaderCollapse"
+            ) { collapsed ->
+                if (collapsed) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        HomeSearchPill(
+                            onClick = onSearchClick,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HomeHeaderActionIcons(
+                            cartItemCount = cartItemCount,
+                            notificationCount = notificationCount,
+                            onCartClick = onCartClick,
+                            onNotificationsClick = onNotificationsClick
+                        )
                     }
-                    IconButton(onClick = onCartClick) {
-                        BadgedBox(
-                            badge = {
-                                if (cartItemCount > 0) {
-                                    Badge(
-                                        containerColor = scheme.surface,
-                                        contentColor = scheme.primary
-                                    ) {
-                                        Text(
-                                            text = if (cartItemCount > 99) "99+" else "$cartItemCount",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.ShoppingCart,
-                                contentDescription = "Giỏ hàng",
-                                tint = scheme.onPrimary
+                            Text(
+                                text = "HomeCare",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.primary
+                            )
+                            HomeHeaderActionIcons(
+                                cartItemCount = cartItemCount,
+                                notificationCount = notificationCount,
+                                onCartClick = onCartClick,
+                                onNotificationsClick = onNotificationsClick
                             )
                         }
+                        HomeSearchPill(
+                            onClick = onSearchClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = HcSpacing.xs)
+                        )
                     }
                 }
             }
+            HorizontalDivider(color = scheme.outlineVariant)
+        }
+    }
+}
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = HcSpacing.xs)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(HcRadius.md))
-                    .clickable(onClick = onSearchClick),
-                shape = RoundedCornerShape(HcRadius.md),
-                color = scheme.surface
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HcSpacing.base, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = scheme.secondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "Tìm dịch vụ sửa chữa, bảo dưỡng...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+@Composable
+private fun HomeSearchPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(HcRadius.md))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(HcRadius.md),
+        color = scheme.surfaceVariant,
+        border = BorderStroke(1.dp, scheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HcSpacing.md, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = scheme.secondary,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "Bạn cần dịch vụ gì?",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeHeaderActionIcons(
+    cartItemCount: Int,
+    notificationCount: Int,
+    onCartClick: () -> Unit,
+    onNotificationsClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val notifLabel = if (notificationCount > 0) "Thông báo, $notificationCount chưa đọc" else "Thông báo"
+    val cartLabel = if (cartItemCount > 0) "Giỏ hàng, $cartItemCount sản phẩm" else "Giỏ hàng"
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = onNotificationsClick,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics(mergeDescendants = true) { contentDescription = notifLabel }
+        ) {
+            BadgedBox(
+                badge = {
+                    if (notificationCount > 0) {
+                        Badge(
+                            containerColor = scheme.error,
+                            contentColor = scheme.onError,
+                            modifier = Modifier.clearAndSetSemantics {}
+                        ) {
+                            Text(
+                                text = if (notificationCount > 99) "99+" else "$notificationCount",
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
                 }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Notifications,
+                    contentDescription = null,
+                    tint = scheme.onSurface
+                )
+            }
+        }
+        IconButton(
+            onClick = onCartClick,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics(mergeDescendants = true) { contentDescription = cartLabel }
+        ) {
+            BadgedBox(
+                badge = {
+                    if (cartItemCount > 0) {
+                        Badge(
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                            modifier = Modifier.clearAndSetSemantics {}
+                        ) {
+                            Text(
+                                text = if (cartItemCount > 99) "99+" else "$cartItemCount",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ShoppingCart,
+                    contentDescription = null,
+                    tint = scheme.onSurface
+                )
             }
         }
     }
@@ -414,46 +525,38 @@ private fun ServiceQuickShortcutsRow(
         horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
     ) {
         QUICK_SERVICE_SHORTCUTS.forEach { shortcut ->
-            Surface(
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 78.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(HcRadius.md))
-                    .clickable { onShortcutClick(shortcut.categoryHint) },
-                shape = RoundedCornerShape(HcRadius.md),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    .clickable { onShortcutClick(shortcut.categoryHint) }
+                    .padding(vertical = HcSpacing.xs, horizontal = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(HcRadius.md))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = shortcut.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = shortcut.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = shortcut.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
+                Text(
+                    text = shortcut.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -488,10 +591,16 @@ private fun ActiveServiceStatusSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenBooking(activeBooking.id) },
-                shape = RoundedCornerShape(HcRadius.md),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(HcRadius.lg),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (needsCustomerAction) {
+                        MaterialTheme.hcSemanticColors.warningContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    }
+                ),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.none)
             ) {
                 Column(
                     modifier = Modifier.padding(HcSpacing.base),
@@ -699,10 +808,10 @@ private fun FeaturedServiceHomeCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.md),
+        shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.none)
     ) {
         Row(
             modifier = Modifier.padding(HcSpacing.base),
@@ -831,7 +940,7 @@ private fun CompactHomeProductCard(
         modifier = Modifier
             .width(172.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.md),
+        shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {

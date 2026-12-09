@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 private val TERMINAL_BOOKING_STATUSES = setOf(
     "COMPLETED",
@@ -45,9 +48,26 @@ internal fun sortActiveBookingsForHome(bookings: List<BookingDto>): List<Booking
         )
     )
 
+private val BOOKING_TIME_FORMATS = listOf(
+    "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+    "yyyy-MM-dd'T'HH:mm:ssXXX",
+    "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+    "yyyy-MM-dd'T'HH:mm:ss'Z'",
+    "yyyy-MM-dd HH:mm:ss"
+)
+
 private fun parseBookingInstantMillis(value: String?): Long? {
     val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return runCatching { java.time.Instant.parse(trimmed).toEpochMilli() }.getOrNull()
+    for (pattern in BOOKING_TIME_FORMATS) {
+        val parsed = runCatching {
+            SimpleDateFormat(pattern, Locale.US).apply {
+                isLenient = false
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.parse(trimmed)?.time
+        }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    return null
 }
 
 class SuperAppHomeViewModel(
