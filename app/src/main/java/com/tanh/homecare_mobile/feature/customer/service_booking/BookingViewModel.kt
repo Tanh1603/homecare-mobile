@@ -55,10 +55,11 @@ data class ServiceCatalogUiState(
 )
 
 class BookingViewModel(
-    private val repository: BookingRepository
+    private val repository: BookingRepository,
+    private val loadInitialServices: Boolean = true
 ) : ViewModel() {
 
-    private val _catalogState = MutableStateFlow(ServiceCatalogUiState(isLoading = true))
+    private val _catalogState = MutableStateFlow(ServiceCatalogUiState(isLoading = loadInitialServices))
     val catalogState: StateFlow<ServiceCatalogUiState> = _catalogState.asStateFlow()
 
     private val _createState = MutableStateFlow<BookingCreateUiState>(BookingCreateUiState.Idle)
@@ -75,7 +76,9 @@ class BookingViewModel(
 
     init {
         loadCategories()
-        loadServices()
+        if (loadInitialServices) {
+            loadServices()
+        }
     }
 
     fun loadCategories() {
