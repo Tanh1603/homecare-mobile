@@ -107,6 +107,7 @@ internal fun NavGraphBuilder.customerNavGraph(
         var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
         val homeListState = rememberLazyListState()
         val servicesListState = rememberLazyListState()
+        val activityListState = rememberLazyListState()
         var pendingServiceCategoryHint by rememberSaveable { mutableStateOf<String?>(null) }
         var hasPendingServiceCategoryReset by rememberSaveable { mutableStateOf(false) }
         val pendingTab by backStackEntry.savedStateHandle
@@ -226,6 +227,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                 CustomerTab.ACTIVITY -> {
                     CustomerActivityListScreen(
                         viewModel = model(CustomerDependencies::provideActivityViewModel),
+                        listState = activityListState,
                         onNavigateToBookingDetail = { bookingId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId")
                         },

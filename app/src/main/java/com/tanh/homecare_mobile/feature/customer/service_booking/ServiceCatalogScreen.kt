@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +47,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,10 +57,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -154,6 +160,7 @@ fun ServiceCatalogScreen(
     }
 
     Scaffold(
+        contentWindowInsets = if (presentation == CatalogPresentation.Tab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             if (presentation == CatalogPresentation.Standalone) {
                 TopAppBar(
@@ -176,18 +183,20 @@ fun ServiceCatalogScreen(
                 .fillMaxSize()
                 .background(scheme.background)
                 .padding(paddingValues),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
         ) {
             item(key = "catalog-search-band") {
+                val useSurfaceHeader = presentation != CatalogPresentation.Standalone
+                val useTintedInput = presentation == CatalogPresentation.Tab
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (presentation == CatalogPresentation.Search) scheme.surface else scheme.primary)
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+                        .background(if (useSurfaceHeader) scheme.surface else scheme.primary)
+                        .padding(start = HcSpacing.base, end = HcSpacing.base, top = HcSpacing.sm, bottom = HcSpacing.sm)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (presentation == CatalogPresentation.Search) {
@@ -231,12 +240,16 @@ fun ServiceCatalogScreen(
                                     viewModel.updateSearchQuery(catalogState.searchQuery, debounced = false)
                                 }
                             ),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(HcRadius.md),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = scheme.surface,
-                                unfocusedContainerColor = scheme.surface,
-                                focusedBorderColor = if (presentation == CatalogPresentation.Search) scheme.primary else scheme.surface,
-                                unfocusedBorderColor = if (presentation == CatalogPresentation.Search) scheme.outline else scheme.surface
+                                focusedContainerColor = if (useTintedInput) scheme.surfaceVariant.copy(alpha = 0.55f) else scheme.surface,
+                                unfocusedContainerColor = if (useTintedInput) scheme.surfaceVariant.copy(alpha = 0.55f) else scheme.surface,
+                                focusedBorderColor = if (useSurfaceHeader) scheme.primary else scheme.surface,
+                                unfocusedBorderColor = when {
+                                    presentation == CatalogPresentation.Search -> scheme.outline
+                                    presentation == CatalogPresentation.Tab -> scheme.outlineVariant
+                                    else -> scheme.surface
+                                }
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -250,12 +263,22 @@ fun ServiceCatalogScreen(
                         )
 
                         if (presentation != CatalogPresentation.Search || !showSearchSuggestions) {
+                            val hasActiveFilters = activeFilterCount > 0
                             Button(
                                 onClick = { showFilterSheet = true },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(HcRadius.md),
+                                border = if (useSurfaceHeader && !hasActiveFilters) {
+                                    BorderStroke(1.dp, scheme.outlineVariant)
+                                } else {
+                                    null
+                                },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (presentation == CatalogPresentation.Search) scheme.surfaceVariant else scheme.surface,
-                                    contentColor = scheme.primary
+                                    containerColor = when {
+                                        hasActiveFilters -> scheme.primaryContainer
+                                        presentation == CatalogPresentation.Search -> scheme.surfaceVariant
+                                        else -> scheme.surface
+                                    },
+                                    contentColor = if (hasActiveFilters) scheme.onPrimaryContainer else scheme.onSurface
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier.heightIn(min = 52.dp)
@@ -277,16 +300,21 @@ fun ServiceCatalogScreen(
                 item(key = "catalog-categories-band") {
                 Surface(color = scheme.surface) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        val chipColors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = scheme.primaryContainer,
+                            selectedLabelColor = scheme.onPrimaryContainer
+                        )
                         LazyRow(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = HcSpacing.base, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                         ) {
                             item(key = "ALL") {
                                 FilterChip(
                                     selected = selectedCategory == null,
                                     onClick = { viewModel.loadServices(null) },
+                                    colors = chipColors,
                                     label = { Text("Tất cả", fontSize = 12.sp) }
                                 )
                             }
@@ -297,6 +325,7 @@ fun ServiceCatalogScreen(
                                 FilterChip(
                                     selected = selectedCategory == category.code,
                                     onClick = { viewModel.loadServices(category.code) },
+                                    colors = chipColors,
                                     leadingIcon = thumbUrl?.let { url ->
                                         {
                                             AsyncImage(
@@ -548,14 +577,15 @@ fun ServiceCatalogScreen(
                                     onServiceSelected(srv.id, srv.providerId)
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(HcRadius.lg),
                             colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            border = BorderStroke(1.dp, scheme.outlineVariant),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = HcSpacing.base)
                         ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
+                                Column(modifier = Modifier.padding(HcSpacing.base)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),

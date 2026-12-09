@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,11 +11,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
@@ -28,19 +33,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.core.tracking.HcTrackingProgressBar
@@ -71,6 +75,7 @@ import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
@@ -83,6 +88,7 @@ fun CustomerActivityListScreen(
     onNavigateToPayOrder: (orderId: String) -> Unit,
     onNavigateToQuotationReview: (requestId: String) -> Unit = {},
     onNavigateToInstallBooking: (serviceId: String, orderId: String, orderLineId: String) -> Unit = { _, _, _ -> },
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -119,88 +125,104 @@ fun CustomerActivityListScreen(
     val showServices = categoryFilter == 0 || categoryFilter == 1
     val showOrders = categoryFilter == 0 || categoryFilter == 2
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Hoạt động & Lịch sử") },
-                colors = hcPrimaryTopAppBarColors()
-            )
-        },
+    val scheme = MaterialTheme.colorScheme
+    Column(
         modifier = modifier
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(paddingValues)
-        ) {
-            val scheme = MaterialTheme.colorScheme
-            val selectedTabIndex = if (showHistory) 1 else 0
-            PrimaryTabRow(
-                selectedTabIndex = selectedTabIndex,
-                containerColor = scheme.primary,
-                contentColor = scheme.onPrimary,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex),
-                        color = scheme.onPrimary
+            .fillMaxSize()
+            .background(scheme.background)
+    ) {
+        Surface(color = scheme.surface) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = HcSpacing.base,
+                            end = HcSpacing.base,
+                            top = HcSpacing.md,
+                            bottom = HcSpacing.xs
+                        )
+                ) {
+                    val segmentColors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = scheme.primary,
+                        activeContentColor = scheme.onPrimary,
+                        activeBorderColor = scheme.primary,
+                        inactiveContainerColor = scheme.surfaceVariant.copy(alpha = 0.6f),
+                        inactiveContentColor = scheme.onSurfaceVariant,
+                        inactiveBorderColor = Color.Transparent
                     )
-                },
-                divider = {}
-            ) {
-                Tab(
-                    selected = !showHistory,
-                    onClick = { showHistory = false },
-                    selectedContentColor = scheme.onPrimary,
-                    unselectedContentColor = scheme.onPrimary.copy(alpha = 0.75f),
-                    text = {
-                        Text(
-                            text = "Đang xử lý",
-                            fontWeight = if (!showHistory) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                )
-                Tab(
-                    selected = showHistory,
-                    onClick = { showHistory = true },
-                    selectedContentColor = scheme.onPrimary,
-                    unselectedContentColor = scheme.onPrimary.copy(alpha = 0.75f),
-                    text = {
-                        Text(
-                            text = "Lịch sử",
-                            fontWeight = if (showHistory) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                )
-            }
+                    SegmentedButton(
+                        selected = !showHistory,
+                        onClick = { showHistory = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        colors = segmentColors,
+                        icon = {},
+                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize),
+                        label = {
+                            Text(
+                                text = "Đang xử lý",
+                                fontWeight = if (!showHistory) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                    SegmentedButton(
+                        selected = showHistory,
+                        onClick = { showHistory = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        colors = segmentColors,
+                        icon = {},
+                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize),
+                        label = {
+                            Text(
+                                text = "Lịch sử",
+                                fontWeight = if (showHistory) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
 
-            Surface(color = scheme.surface) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-                    ) {
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = scheme.primaryContainer,
+                    selectedLabelColor = scheme.onPrimaryContainer
+                )
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                ) {
+                    item(key = "filter-all") {
                         FilterChip(
                             selected = categoryFilter == 0,
                             onClick = { categoryFilter = 0 },
+                            colors = chipColors,
                             label = { Text("Tất cả") }
                         )
+                    }
+                    item(key = "filter-bookings") {
                         FilterChip(
                             selected = categoryFilter == 1,
                             onClick = { categoryFilter = 1 },
-                            label = { Text(stringResource(R.string.activity_bookings)) }
+                            colors = chipColors,
+                            label = { Text("Dịch vụ") }
                         )
+                    }
+                    item(key = "filter-orders") {
                         FilterChip(
                             selected = categoryFilter == 2,
                             onClick = { categoryFilter = 2 },
+                            colors = chipColors,
                             label = { Text(stringResource(R.string.activity_orders)) }
                         )
                     }
-                    HorizontalDivider(color = scheme.outlineVariant)
                 }
+                HorizontalDivider(color = scheme.outlineVariant)
             }
+        }
 
             if (uiState.errorMessage != null && !uiState.isLoading && uiState.bookings.isEmpty() && uiState.orders.isEmpty() && uiState.serviceRequests.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize().padding(HcSpacing.base), contentAlignment = Alignment.Center) {
@@ -245,6 +267,7 @@ fun CustomerActivityListScreen(
                         val noItems = (!showServices || (visibleRequests.isEmpty() && visibleBookings.isEmpty())) &&
                             (!showOrders || visibleOrders.isEmpty())
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier.fillMaxSize().padding(HcSpacing.base),
                             verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
                         ) {
@@ -279,9 +302,10 @@ fun CustomerActivityListScreen(
                                         pendingRescheduleBy = bk.pendingRescheduleBy
                                     )
                                     Card(
-                                        shape = RoundedCornerShape(HcRadius.md),
+                                        shape = RoundedCornerShape(HcRadius.lg),
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                         modifier = Modifier.fillMaxWidth().clickable { onNavigateToBookingDetail(bk.id) }
                                     ) {
                                         Column(modifier = Modifier.padding(HcSpacing.base), verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
@@ -353,7 +377,6 @@ fun CustomerActivityListScreen(
                                             onNavigateToInstallBooking(srvId, ord.id, lineId)
                                         }
                                     )
-                                }
                             }
                         }
                     }
@@ -372,9 +395,10 @@ private fun OrderSummaryCard(
     onBookInstall: (serviceId: String, lineId: String) -> Unit = { _, _ -> }
 ) {
     Card(
-        shape = RoundedCornerShape(HcRadius.md),
+        shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(HcSpacing.base)) {
@@ -383,7 +407,11 @@ private fun OrderSummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(stringResource(R.string.activity_orders), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    text = "${stringResource(R.string.activity_orders)} #${order.id.take(8).uppercase()}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
                 HcStatusBadge(status = order.status, domain = StatusDomain.ORDER)
             }
 
@@ -522,9 +550,10 @@ private fun ServiceRequestCard(
     )
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(HcRadius.md),
+        shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(HcSpacing.base),
