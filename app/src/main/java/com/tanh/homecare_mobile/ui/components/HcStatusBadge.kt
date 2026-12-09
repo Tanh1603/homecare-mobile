@@ -20,7 +20,7 @@ fun HcStatusBadge(
     domain: StatusDomain = StatusDomain.GENERAL,
     modifier: Modifier = Modifier
 ) {
-    val statusColor = HcStatusBadgeColors.forStatus(status, domain)
+    val statusColor = HcStatusBadgeColors.resolveColors(status, domain)
 
     Box(
         modifier = modifier

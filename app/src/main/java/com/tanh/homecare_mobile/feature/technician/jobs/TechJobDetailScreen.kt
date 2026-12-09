@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.technician.jobs
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,15 +61,9 @@ import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcBrandRail
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcRailPillSurface
-import com.tanh.homecare_mobile.ui.theme.HcRailTextSubtle
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
 import com.tanh.homecare_mobile.ui.theme.HcTypography
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import androidx.core.net.toUri
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,12 +107,14 @@ fun TechJobDetailScreen(
                 },
                 actions = {
                     IconButton(onClick = { onNavigateToTimeline(bookingId) }) {
-                        Icon(imageVector = Icons.Default.History, contentDescription = "Nhật ký audit", tint = HcBrandSecondary)
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Nhật ký audit",
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         bottomBar = {
@@ -158,12 +155,12 @@ fun TechJobDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(HcStatusSuccessContainer)
+                                    .background(MaterialTheme.hcSemanticColors.successContainer)
                                     .padding(14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = HcStatusSuccess)
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.hcSemanticColors.success)
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = when (job.status) {
@@ -173,7 +170,7 @@ fun TechJobDetailScreen(
                                             else -> "Đã nghiệm thu & Hoàn tất toàn bộ quy trình"
                                         },
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = HcStatusSuccess
+                                        color = MaterialTheme.hcSemanticColors.success
                                     )
                                 }
                             }
@@ -297,7 +294,7 @@ fun TechJobDetailScreen(
                                 Icon(
                                     imageVector = Icons.Default.Schedule,
                                     contentDescription = null,
-                                    tint = HcBrandSecondary,
+                                    tint = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -305,7 +302,7 @@ fun TechJobDetailScreen(
                                     text = "Khung giờ hẹn: ${com.tanh.homecare_mobile.core.format.formatLocalBookingTime(job.preferredStart) ?: job.preferredStart}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = HcBrandSecondary
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                             }
                         }
@@ -316,7 +313,7 @@ fun TechJobDetailScreen(
                             text = "Tổng thu dự kiến (gồm phát sinh): ${job.formattedPrice}",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = HcBrandPrimary
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
                 }
@@ -338,7 +335,7 @@ fun TechJobDetailScreen(
                         Spacer(modifier = Modifier.height(HcSpacing.sm))
 
                         Row(verticalAlignment = Alignment.Top) {
-                            Icon(Icons.Default.LocationOn, contentDescription = null, tint = HcBrandSecondary)
+                            Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = job.address,
@@ -409,14 +406,14 @@ fun TechJobDetailScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(HcBrandSecondary.copy(alpha = 0.1f))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = "Danh mục thiết bị: ${com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.deviceType)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = HcBrandSecondary
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -443,7 +440,7 @@ fun TechJobDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             TextButton(onClick = { onNavigateToTimeline(bookingId) }) {
-                                Text("Nhật ký Audit", color = HcBrandSecondary, fontWeight = FontWeight.ExtraBold)
+                                Text("Nhật ký Audit", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.ExtraBold)
                             }
                         }
 
@@ -461,7 +458,7 @@ fun TechJobDetailScreen(
                                         text = update.displayKindVi,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = HcBrandSecondary
+                                        color = MaterialTheme.colorScheme.secondary
                                     )
                                     if (!update.note.isNullOrBlank()) {
                                         Spacer(modifier = Modifier.height(2.dp))
@@ -501,16 +498,20 @@ private fun FieldWorkflowStepperCard(
         Triple("COMPLETED", "4. Nghiệm thu", "Bàn giao")
     )
 
+    val semantic = MaterialTheme.hcSemanticColors
+    val scheme = MaterialTheme.colorScheme
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = HcBrandRail),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(HcSpacing.md)) {
             Text(
                 text = stringResource(R.string.tech_workflow_4_step_title),
-                color = HcRailTextSubtle,
+                color = scheme.onSurfaceVariant,
                 style = HcTypography.badgeLabel
             )
             Spacer(modifier = Modifier.height(HcSpacing.sm))
@@ -533,9 +534,9 @@ private fun FieldWorkflowStepperCard(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isDone -> HcStatusSuccess
-                                        isCurrent -> HcBrandSecondary
-                                        else -> HcRailPillSurface
+                                        isDone -> semantic.success
+                                        isCurrent -> scheme.secondary
+                                        else -> scheme.surfaceVariant
                                     }
                                 ),
                             contentAlignment = Alignment.Center
@@ -544,13 +545,13 @@ private fun FieldWorkflowStepperCard(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = scheme.onSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             } else {
                                 Text(
                                     text = "${index + 1}",
-                                    color = Color.White,
+                                    color = if (isCurrent) scheme.onSecondary else scheme.onSurfaceVariant,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp
                                 )
@@ -561,14 +562,14 @@ private fun FieldWorkflowStepperCard(
 
                         Text(
                             text = title,
-                            color = if (isDone || isCurrent) Color.White else HcRailTextSubtle,
+                            color = if (isDone || isCurrent) scheme.onSurface else scheme.onSurfaceVariant,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center
                         )
                         Text(
                             text = subtitle,
-                            color = HcRailTextSubtle,
+                            color = scheme.onSurfaceVariant,
                             fontSize = 10.sp,
                             textAlign = TextAlign.Center
                         )

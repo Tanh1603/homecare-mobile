@@ -62,10 +62,7 @@ import androidx.core.net.toUri
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
-import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,13 +111,13 @@ fun Modifier.CustomerProfileScreen(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(HcBrandPrimary),
+                        .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(36.dp)
                     )
                 }
@@ -142,7 +139,7 @@ fun Modifier.CustomerProfileScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Surface(
-                        color = HcStatusWarningContainer,
+                        color = MaterialTheme.hcSemanticColors.warningContainer,
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Row(
@@ -152,7 +149,7 @@ fun Modifier.CustomerProfileScreen(
                             Icon(
                                 imageVector = Icons.Default.Star,
                                 contentDescription = null,
-                                tint = HcBrandAccent,
+                                tint = MaterialTheme.hcSemanticColors.warning,
                                 modifier = Modifier.size(12.dp)
                             )
                              Spacer(modifier = Modifier.width(4.dp))
@@ -160,7 +157,7 @@ fun Modifier.CustomerProfileScreen(
                                  text = stringResource(R.string.customer_profile_loyalty_badge),
                                  fontSize = 12.sp,
                                  fontWeight = FontWeight.SemiBold,
-                                 color = HcStatusWarning
+                                 color = MaterialTheme.hcSemanticColors.warning
                              )
                         }
                     }
@@ -405,7 +402,7 @@ private fun ProfileMenuItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = HcBrandPrimary,
+                tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(20.dp)
             )
         }

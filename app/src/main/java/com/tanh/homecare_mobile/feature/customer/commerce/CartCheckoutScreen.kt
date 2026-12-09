@@ -39,7 +39,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,9 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenLight
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,9 +163,7 @@ fun CartCheckoutScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         bottomBar = {
@@ -533,7 +529,7 @@ fun CartCheckoutScreen(
 
                     Card(
                         shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = HcWarrantyGreenBg),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -543,7 +539,7 @@ fun CartCheckoutScreen(
                             Icon(
                                 Icons.Default.Payment,
                                 contentDescription = null,
-                                tint = HcWarrantyGreenLight
+                                tint = MaterialTheme.hcSemanticColors.success
                             )
                             Spacer(Modifier.width(12.dp))
                             Column {
@@ -551,12 +547,12 @@ fun CartCheckoutScreen(
                                     text = "VNPAY QR / Thẻ ATM / Visa / Mastercard",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
-                                    color = HcWarrantyGreen
+                                    color = MaterialTheme.hcSemanticColors.success
                                 )
                                 Text(
                                     text = "Thanh toán an toàn qua cổng VNPAY Sandbox",
                                     fontSize = 12.sp,
-                                    color = HcWarrantyGreenLight
+                                    color = MaterialTheme.hcSemanticColors.success
                                 )
                             }
                         }

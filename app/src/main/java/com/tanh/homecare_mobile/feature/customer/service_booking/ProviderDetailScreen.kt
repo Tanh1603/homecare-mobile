@@ -39,7 +39,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +63,6 @@ import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
-import com.tanh.homecare_mobile.ui.theme.HcStarGold
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -117,7 +116,7 @@ fun ProviderDetailScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         modifier = modifier
@@ -231,7 +230,7 @@ fun ProviderDetailScreen(
                                             Icon(
                                                 Icons.Default.Star,
                                                 contentDescription = null,
-                                                tint = HcStarGold,
+                                                tint = MaterialTheme.colorScheme.tertiary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(Modifier.width(4.dp))
@@ -437,7 +436,7 @@ fun ProviderDetailScreen(
                                             Icon(
                                                 imageVector = Icons.Default.Star,
                                                 contentDescription = null,
-                                                tint = HcStarGold,
+                                                tint = MaterialTheme.colorScheme.tertiary,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }

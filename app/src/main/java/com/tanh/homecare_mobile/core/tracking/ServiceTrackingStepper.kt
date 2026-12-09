@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 enum class TrackingStepState { DONE, CURRENT, UPCOMING, TERMINATED }
 
@@ -194,8 +194,8 @@ fun HcTrackingProgressBar(
         ) {
             summary.steps.forEachIndexed { idx, step ->
                 val barColor = when (step.state) {
-                    TrackingStepState.DONE -> HcStatusSuccess
-                    TrackingStepState.CURRENT -> MaterialTheme.colorScheme.primary
+                    TrackingStepState.DONE -> MaterialTheme.hcSemanticColors.success
+                    TrackingStepState.CURRENT -> MaterialTheme.colorScheme.secondary
                     TrackingStepState.TERMINATED -> MaterialTheme.colorScheme.error
                     TrackingStepState.UPCOMING -> MaterialTheme.colorScheme.surfaceVariant
                 }
@@ -220,7 +220,7 @@ fun HcTrackingProgressBar(
                 text = summary.responsiblePartyLabel,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -284,8 +284,8 @@ fun HcTrackingTimelineCard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 summary.steps.forEach { step ->
                     val dotColor = when (step.state) {
-                        TrackingStepState.DONE -> HcStatusSuccess
-                        TrackingStepState.CURRENT -> MaterialTheme.colorScheme.primary
+                        TrackingStepState.DONE -> MaterialTheme.hcSemanticColors.success
+                        TrackingStepState.CURRENT -> MaterialTheme.colorScheme.secondary
                         TrackingStepState.TERMINATED -> MaterialTheme.colorScheme.error
                         TrackingStepState.UPCOMING -> MaterialTheme.colorScheme.outlineVariant
                     }

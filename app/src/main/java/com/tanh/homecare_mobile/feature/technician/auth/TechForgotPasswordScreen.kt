@@ -30,7 +30,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,8 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.feature.auth.AuthViewModel
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,10 +92,7 @@ fun TechForgotPasswordScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -140,7 +135,7 @@ fun TechForgotPasswordScreen(
                             "Nhập mã OTP từ email (hoặc mở liên kết đặt lại mật khẩu trong email) rồi đặt mật khẩu mới tối thiểu 8 ký tự."
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = HcLightTextSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(HcSpacing.lg))
@@ -155,7 +150,7 @@ fun TechForgotPasswordScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Email,
                                     contentDescription = null,
-                                    tint = HcBrandSecondary
+                                    tint = MaterialTheme.colorScheme.secondary
                                 )
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -180,7 +175,7 @@ fun TechForgotPasswordScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Pin,
                                     contentDescription = null,
-                                    tint = HcBrandSecondary
+                                    tint = MaterialTheme.colorScheme.secondary
                                 )
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -198,7 +193,7 @@ fun TechForgotPasswordScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Lock,
                                     contentDescription = null,
-                                    tint = HcBrandSecondary
+                                    tint = MaterialTheme.colorScheme.secondary
                                 )
                             },
                             trailingIcon = {
@@ -231,7 +226,7 @@ fun TechForgotPasswordScreen(
                         ) {
                             Text(
                                 text = "Đổi email / gửi lại mã",
-                                color = HcBrandSecondary,
+                                color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -244,7 +239,7 @@ fun TechForgotPasswordScreen(
             Text(
                 text = "Nếu bạn quên email hoặc số điện thoại đăng ký, vui lòng liên hệ trực tiếp Quản trị viên Trung tâm bảo hành / Service Provider của bạn để được cấp lại mật khẩu.",
                 style = MaterialTheme.typography.bodySmall,
-                color = HcLightTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = HcSpacing.md)
             )

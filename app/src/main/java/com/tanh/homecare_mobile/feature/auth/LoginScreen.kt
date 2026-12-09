@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.components.HcBrandLogo
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 @Composable
@@ -143,7 +142,7 @@ fun LoginScreen(
                     Text(
                         text = "Quên mật khẩu?",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = HcBrandPrimary
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 }
             }
@@ -165,7 +164,7 @@ fun LoginScreen(
                         Icon(
                             imageVector = Icons.Filled.ErrorOutline,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -199,7 +198,7 @@ fun LoginScreen(
                         text = "Đăng ký ngay",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = HcBrandPrimary
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 }
             }

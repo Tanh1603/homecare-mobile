@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,7 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,7 +59,6 @@ import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import kotlinx.coroutines.flow.collectLatest
@@ -157,7 +157,10 @@ fun TechNotificationInboxScreen(
                 actions = {
                     if (repository != null && hasUnread) {
                         TextButton(
-                            onClick = { coroutineScope.launch { repository.markAllAsRead() } }
+                            onClick = { coroutineScope.launch { repository.markAllAsRead() } },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
                         ) {
                             Text(
                                 text = stringResource(R.string.notif_mark_all_read),
@@ -176,7 +179,7 @@ fun TechNotificationInboxScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         }
     ) { paddingValues ->
@@ -235,7 +238,7 @@ fun TechNotificationInboxScreen(
                             shape = RoundedCornerShape(HcRadius.md),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (!notif.isRead) {
-                                    HcBrandSecondary.copy(alpha = 0.08f)
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
                                 } else {
                                     MaterialTheme.colorScheme.surface
                                 }
@@ -253,14 +256,14 @@ fun TechNotificationInboxScreen(
                                         .size(40.dp)
                                         .clip(CircleShape)
                                         .background(
-                                            if (!notif.isRead) HcBrandSecondary else MaterialTheme.colorScheme.surfaceVariant
+                                            if (!notif.isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Assignment,
                                         contentDescription = null,
-                                        tint = if (!notif.isRead) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = if (!notif.isRead) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }

@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,29 +14,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,23 +53,14 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcBrandRail
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
-import com.tanh.homecare_mobile.ui.theme.HcDarkSurfaceVariant
 import com.tanh.homecare_mobile.ui.theme.HcElevation
-import com.tanh.homecare_mobile.ui.theme.HcHeroMetricAssigned
-import com.tanh.homecare_mobile.ui.theme.HcHeroMetricCompleted
-import com.tanh.homecare_mobile.ui.theme.HcHeroMetricInProgress
 import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcRailControlSurface
-import com.tanh.homecare_mobile.ui.theme.HcRailStatusAmber
-import com.tanh.homecare_mobile.ui.theme.HcRailTextMuted
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import com.tanh.homecare_mobile.ui.theme.HcStatusInfoDark
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessDark
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningDark
 import com.tanh.homecare_mobile.ui.theme.HcTypography
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 internal fun openMapsForBooking(context: Context, job: BookingDto) {
     val targetAddress = job.displayAddress.ifBlank { job.address }
@@ -102,21 +96,20 @@ internal fun ShiftCommandHeroCard(
     completedCount: Int,
     onRefresh: () -> Unit
 ) {
-    val gradient = Brush.linearGradient(
-        colors = listOf(HcBrandRail, HcDarkSurfaceVariant)
-    )
-    val shiftStatusTint = if (isOnline) HcBrandSecondaryLight else HcRailStatusAmber
+    val semantic = MaterialTheme.hcSemanticColors
+    val shiftStatusTint = if (isOnline) HcStatusSuccessDark else HcStatusWarningDark
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.cardHover)
+        shape = RoundedCornerShape(HcRadius.lg),
+        border = BorderStroke(1.dp, semantic.onHeroContainer.copy(alpha = 0.14f)),
+        colors = CardDefaults.cardColors(containerColor = semantic.heroContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.card)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(gradient)
-                .padding(HcSpacing.md)
+                .padding(HcSpacing.base)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -143,7 +136,7 @@ internal fun ShiftCommandHeroCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = technicianTitle,
-                        color = Color.White,
+                        color = semantic.onHeroContainer,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -153,7 +146,7 @@ internal fun ShiftCommandHeroCard(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = stringResource(R.string.tech_action_refresh),
-                        tint = Color.White
+                        tint = semantic.onHeroContainer.copy(alpha = 0.85f)
                     )
                 }
             }
@@ -167,19 +160,22 @@ internal fun ShiftCommandHeroCard(
                 HeroMetricBox(
                     label = stringResource(R.string.tech_metric_in_progress),
                     count = inProgressCount,
-                    accentColor = HcHeroMetricInProgress,
+                    accentColor = HcStatusInfoDark,
+                    onHeroContainer = semantic.onHeroContainer,
                     modifier = Modifier.weight(1f)
                 )
                 HeroMetricBox(
                     label = stringResource(R.string.tech_metric_assigned),
                     count = assignedCount,
-                    accentColor = HcHeroMetricAssigned,
+                    accentColor = HcStatusWarningDark,
+                    onHeroContainer = semantic.onHeroContainer,
                     modifier = Modifier.weight(1f)
                 )
                 HeroMetricBox(
                     label = stringResource(R.string.tech_metric_completed),
                     count = completedCount,
-                    accentColor = HcHeroMetricCompleted,
+                    accentColor = HcStatusSuccessDark,
+                    onHeroContainer = semantic.onHeroContainer,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -192,25 +188,30 @@ private fun HeroMetricBox(
     label: String,
     count: Int,
     accentColor: Color,
+    onHeroContainer: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(HcRadius.md))
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(vertical = 10.dp, horizontal = HcSpacing.sm),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(HcRadius.md),
+        color = onHeroContainer.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, onHeroContainer.copy(alpha = 0.16f))
     ) {
-        Text(
-            text = count.toString(),
-            style = HcTypography.metricValue,
-            color = accentColor
-        )
-        Text(
-            text = label,
-            style = HcTypography.captionLabel,
-            color = HcRailTextMuted
-        )
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = HcSpacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count.toString(),
+                style = HcTypography.metricValue,
+                color = accentColor
+            )
+            Text(
+                text = label,
+                style = HcTypography.captionLabel,
+                color = onHeroContainer.copy(alpha = 0.88f)
+            )
+        }
     }
 }
 
@@ -268,13 +269,13 @@ internal fun ActiveJobCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(2.dp, HcBrandPrimary, RoundedCornerShape(HcRadius.lg))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.lg),
+        shape = RoundedCornerShape(HcRadius.md),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(HcSpacing.md)) {
+        Column(modifier = Modifier.padding(HcSpacing.base)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -283,7 +284,7 @@ internal fun ActiveJobCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(HcRadius.sm))
-                        .background(HcBrandPrimary)
+                        .background(MaterialTheme.colorScheme.primary)
                         .padding(horizontal = 10.dp, vertical = HcSpacing.xs)
                 ) {
                     Text(
@@ -296,7 +297,7 @@ internal fun ActiveJobCard(
                                 completedSteps
                             )
                         },
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         style = HcTypography.badgeLabel
                     )
                 }
@@ -326,8 +327,8 @@ internal fun ActiveJobCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
-                color = HcBrandSecondary,
-                trackColor = HcBrandSecondary.copy(alpha = 0.15f)
+                color = MaterialTheme.colorScheme.secondary,
+                trackColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
             )
 
             Spacer(modifier = Modifier.height(HcSpacing.sm))
@@ -336,7 +337,7 @@ internal fun ActiveJobCard(
                 Icon(
                     imageVector = Icons.Default.LocationOn,
                     contentDescription = null,
-                    tint = HcBrandPrimary,
+                    tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(HcSpacing.xs))
@@ -355,7 +356,7 @@ internal fun ActiveJobCard(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(HcRadius.md),
-                    color = HcStatusWarningContainer
+                    color = MaterialTheme.hcSemanticColors.warningContainer
                 ) {
                     Text(
                         text = nextLabel,
@@ -374,21 +375,48 @@ internal fun ActiveJobCard(
             }
             if (showFieldActions) {
                 Spacer(modifier = Modifier.height(HcSpacing.sm))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                 ) {
-                    HcOutlinedButton(
-                        text = "Dẫn đường",
+                    TextButton(
                         onClick = { openMapsForBooking(context, job) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HcOutlinedButton(
-                        text = "Gọi khách",
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Dẫn đường",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    TextButton(
                         onClick = { dialCustomerForBooking(context, job) },
                         enabled = customerPhone.isNotBlank(),
-                        modifier = Modifier.weight(1f)
-                    )
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Call,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Gọi khách",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }
@@ -408,11 +436,12 @@ internal fun AssignedJobCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.lg),
+        shape = RoundedCornerShape(HcRadius.md),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.card)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(HcSpacing.md)) {
+        Column(modifier = Modifier.padding(HcSpacing.base)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -425,12 +454,12 @@ internal fun AssignedJobCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(HcRadius.sm))
-                            .background(HcBrandSecondary.copy(alpha = 0.14f))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
                             .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
                     ) {
                         Text(
                             text = jobPurposeLabel(job.purpose).uppercase(),
-                            color = HcBrandSecondary,
+                            color = MaterialTheme.colorScheme.secondary,
                             style = HcTypography.badgeLabel
                         )
                     }
@@ -438,22 +467,22 @@ internal fun AssignedJobCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(HcRadius.sm))
-                                .background(HcStatusSuccess.copy(alpha = 0.14f))
+                                .background(MaterialTheme.hcSemanticColors.successContainer)
                                 .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Default.VerifiedUser,
                                     contentDescription = null,
-                                    tint = HcStatusSuccess,
+                                    tint = MaterialTheme.hcSemanticColors.success,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     text = stringResource(R.string.tech_badge_warranty),
-                                    color = HcStatusSuccess,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp
+                                    color = MaterialTheme.hcSemanticColors.success,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -461,8 +490,7 @@ internal fun AssignedJobCard(
                 }
                 Text(
                     text = "#${job.id.takeLast(6).uppercase()}",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
+                    style = HcTypography.monoCode,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -472,7 +500,6 @@ internal fun AssignedJobCard(
             Text(
                 text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -483,7 +510,7 @@ internal fun AssignedJobCard(
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = HcBrandSecondary,
+                        tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(HcSpacing.xs))
@@ -493,7 +520,7 @@ internal fun AssignedJobCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = HcBrandSecondary
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 }
             }
@@ -542,21 +569,48 @@ internal fun AssignedJobCard(
             }
             if (showFieldActions) {
                 Spacer(modifier = Modifier.height(HcSpacing.sm))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                 ) {
-                    HcOutlinedButton(
-                        text = "Dẫn đường",
+                    TextButton(
                         onClick = { openMapsForBooking(context, job) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HcOutlinedButton(
-                        text = "Gọi khách",
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Dẫn đường",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    TextButton(
                         onClick = { dialCustomerForBooking(context, job) },
                         enabled = customerPhone.isNotBlank(),
-                        modifier = Modifier.weight(1f)
-                    )
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Call,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Gọi khách",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }

@@ -54,8 +54,6 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.auth.AuthViewModel
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 @Composable
@@ -101,13 +99,13 @@ fun TechLoginScreen(
                 modifier = Modifier
                     .size(72.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(HcBrandSecondary),
+                    .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Build,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(38.dp)
                 )
             }
@@ -117,14 +115,14 @@ fun TechLoginScreen(
             Text(
                 text = "HomeCare Pro",
                 style = MaterialTheme.typography.headlineLarge,
-                color = HcBrandSecondary,
+                color = MaterialTheme.colorScheme.secondary,
                 fontWeight = FontWeight.ExtraBold
             )
             Spacer(modifier = Modifier.height(HcSpacing.xs))
             Text(
                 text = "Ứng dụng Kỹ thuật viên & Đối tác dịch vụ",
                 style = MaterialTheme.typography.bodyMedium,
-                color = HcLightTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
@@ -158,7 +156,7 @@ fun TechLoginScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Email,
                                 contentDescription = null,
-                                tint = HcBrandSecondary
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -176,7 +174,7 @@ fun TechLoginScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Lock,
                                 contentDescription = null,
-                                tint = HcBrandSecondary
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                         },
                         trailingIcon = {
@@ -202,7 +200,7 @@ fun TechLoginScreen(
                             Text(
                                 text = "Quên mật khẩu?",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = HcBrandSecondary,
+                                color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -225,7 +223,7 @@ fun TechLoginScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.size(8.dp))
@@ -252,7 +250,7 @@ fun TechLoginScreen(
             Text(
                 text = "Tài khoản Kỹ thuật viên được cấp và quản lý bởi Đơn vị đối tác dịch vụ (Service Provider). Liên hệ quản trị viên đơn vị nếu bạn chưa có tài khoản.",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                color = HcLightTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = HcSpacing.md)
             )

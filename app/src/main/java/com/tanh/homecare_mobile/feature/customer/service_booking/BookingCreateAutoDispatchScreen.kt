@@ -44,7 +44,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,7 +72,7 @@ import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -232,7 +232,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 Icon(
                     Icons.Default.CheckCircle,
                     contentDescription = null,
-                    tint = HcWarrantyGreen,
+                    tint = MaterialTheme.hcSemanticColors.success,
                     modifier = Modifier.size(48.dp)
                 )
             },
@@ -264,7 +264,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -652,8 +652,8 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = when (preview.status) {
-                                        "AVAILABLE" -> HcWarrantyGreen
-                                        "UNAVAILABLE" -> MaterialTheme.colorScheme.error
+                                        "AVAILABLE" -> MaterialTheme.hcSemanticColors.success
+                                        "UNAVAILABLE" -> MaterialTheme.colorScheme.onErrorContainer
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     }
                                 )
@@ -705,7 +705,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     },
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isWarrantyClaim) HcWarrantyGreen else MaterialTheme.colorScheme.primary
+                    color = if (isWarrantyClaim) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.secondary
                 )
             }
             if (!isWarrantyClaim && selectedService != null) {

@@ -43,8 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcLightBorder
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
@@ -66,12 +64,17 @@ fun HcFormBottomSheet(
     submittingLabel: String = "Đang lưu...",
     cancelLabel: String = "Hủy",
     confirmEnabled: Boolean = true,
-    confirmContainerColor: Color = HcBrandPrimary,
+    confirmContainerColor: Color = Color.Unspecified,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val resolvedConfirmContainer = if (confirmContainerColor != Color.Unspecified) {
+        confirmContainerColor
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
     val attemptDismiss: () -> Unit = {
@@ -151,7 +154,7 @@ fun HcFormBottomSheet(
                 }
             }
 
-            HorizontalDivider(color = HcLightBorder)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Scrollable Body
             Column(
@@ -164,7 +167,7 @@ fun HcFormBottomSheet(
                 content = content
             )
 
-            HorizontalDivider(color = HcLightBorder)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Sticky Action Footer
             Row(
@@ -187,14 +190,17 @@ fun HcFormBottomSheet(
                     enabled = confirmEnabled && !isSubmitting,
                     onClick = onConfirm,
                     shape = RoundedCornerShape(HcRadius.md),
-                    colors = ButtonDefaults.buttonColors(containerColor = confirmContainerColor),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = resolvedConfirmContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     modifier = Modifier
                         .weight(1.4f)
                         .height(HcTouchTarget.buttonHeight)
                 ) {
                     if (isSubmitting) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp
                         )

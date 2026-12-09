@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 @Composable
@@ -50,7 +49,7 @@ fun WebOnlyRoleGateScreen(
             Icon(
                 imageVector = Icons.Outlined.DesktopWindows,
                 contentDescription = null,
-                tint = HcBrandPrimary,
+                tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(80.dp)
             )
 
@@ -61,7 +60,7 @@ fun WebOnlyRoleGateScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                color = HcBrandPrimary
+                color = MaterialTheme.colorScheme.secondary
             )
 
             Spacer(modifier = Modifier.height(HcSpacing.base))

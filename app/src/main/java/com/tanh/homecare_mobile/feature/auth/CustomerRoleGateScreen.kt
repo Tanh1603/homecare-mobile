@@ -34,8 +34,7 @@ import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @Composable
 fun CustomerRoleGateScreen(
@@ -62,13 +61,13 @@ fun CustomerRoleGateScreen(
                 modifier = Modifier
                     .size(90.dp)
                     .clip(CircleShape)
-                    .background(HcStatusWarningContainer),
+                    .background(MaterialTheme.hcSemanticColors.warningContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isTechnician) Icons.Outlined.Engineering else Icons.Outlined.AdminPanelSettings,
                     contentDescription = null,
-                    tint = HcStatusWarning,
+                    tint = MaterialTheme.hcSemanticColors.warning,
                     modifier = Modifier.size(48.dp)
                 )
             }

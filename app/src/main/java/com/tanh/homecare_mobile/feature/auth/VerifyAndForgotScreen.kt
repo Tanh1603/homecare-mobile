@@ -37,7 +37,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 enum class VerifyMode {
@@ -94,7 +93,7 @@ fun VerifyAndForgotScreen(
                 text = if (mode == VerifyMode.VERIFY_EMAIL) "Xác thực Email" else "Quên mật khẩu",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = HcBrandPrimary
+                color = MaterialTheme.colorScheme.secondary
             )
             Spacer(modifier = Modifier.height(HcSpacing.xs))
             Text(
@@ -198,7 +197,7 @@ fun VerifyAndForgotScreen(
                     Text(
                         text = "Quay lại Đăng nhập",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = HcBrandPrimary
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 }
             }

@@ -36,7 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.feature.customer.review.ServiceReviewEligibilityDto
-import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -175,7 +174,7 @@ fun ReviewSubmitScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -274,7 +273,7 @@ fun ReviewSubmitScreen(
                             Icon(
                                 imageVector = if (i <= rating) Icons.Filled.Star else Icons.Outlined.Star,
                                 contentDescription = "Sao $i",
-                                tint = if (i <= rating) HcStarGold else MaterialTheme.colorScheme.outlineVariant,
+                                tint = if (i <= rating) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outlineVariant,
                                 modifier = Modifier.size(36.dp)
                             )
                         }

@@ -35,9 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimaryLight
-import com.tanh.homecare_mobile.ui.theme.HcBrandRail
+import com.tanh.homecare_mobile.ui.theme.HcBrandPrimaryDark
 import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
+import com.tanh.homecare_mobile.ui.theme.HcDarkSurfaceVariant
 
 data class HcBannerItem(
     val id: String,
@@ -60,7 +60,7 @@ object DefaultCustomerBanners {
             ctaText = "Đặt dịch vụ ngay",
             targetRoute = "customer_services",
             startColor = HcBrandPrimary,
-            endColor = HcBrandRail
+            endColor = HcDarkSurfaceVariant
         ),
         HcBannerItem(
             id = "BNR-CUS-02",
@@ -70,7 +70,7 @@ object DefaultCustomerBanners {
             ctaText = "Quản lý thiết bị",
             targetRoute = "customer_devices",
             startColor = HcBrandSecondary,
-            endColor = HcBrandRail
+            endColor = HcDarkSurfaceVariant
         ),
         HcBannerItem(
             id = "BNR-CUS-03",
@@ -79,7 +79,7 @@ object DefaultCustomerBanners {
             subtext = "Giao nhanh tận nhà — Minh bạch nguồn gốc sản phẩm",
             ctaText = "Khám phá ngay",
             targetRoute = "customer_marketplace",
-            startColor = HcBrandPrimaryLight,
+            startColor = HcBrandPrimaryDark,
             endColor = HcBrandSecondary
         )
     )
@@ -208,7 +208,7 @@ fun HcBannerCarousel(
                             .size(if (isSelected) 8.dp else 6.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isSelected) HcBrandPrimary
+                                if (isSelected) MaterialTheme.colorScheme.secondary
                                 else MaterialTheme.colorScheme.outlineVariant
                             )
                     )

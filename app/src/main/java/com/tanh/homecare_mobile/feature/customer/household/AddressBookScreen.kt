@@ -60,7 +60,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,15 +82,11 @@ import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcElevation
-import com.tanh.homecare_mobile.ui.theme.HcLightBorder
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusInfoContainer
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,7 +166,7 @@ fun AddressBookContent(
                             Text(
                                 text = "${addresses.size} địa chỉ đã lưu",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                             )
                         }
                     }
@@ -183,7 +179,7 @@ fun AddressBookContent(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         floatingActionButton = {
@@ -192,8 +188,8 @@ fun AddressBookContent(
                     onClick = { onToggleAddDialog(true) },
                     icon = { Icon(Icons.Default.Add, contentDescription = "Thêm địa chỉ") },
                     text = { Text("Thêm địa chỉ", fontWeight = FontWeight.SemiBold) },
-                    containerColor = HcBrandPrimary,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     shape = RoundedCornerShape(HcRadius.lg),
                     modifier = Modifier.semantics { testTag = "fab_add_address" }
                 )
@@ -319,9 +315,9 @@ private fun UserAddressCard(
         shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = if (address.defaultShipping) {
-            BorderStroke(1.5.dp, HcBrandPrimary)
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
         } else {
-            BorderStroke(1.dp, HcLightBorder)
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         },
         elevation = CardDefaults.cardElevation(defaultElevation = if (address.defaultShipping) HcElevation.card else HcElevation.none),
         modifier = Modifier.fillMaxWidth()
@@ -340,13 +336,13 @@ private fun UserAddressCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (address.defaultShipping) HcStatusInfoContainer else MaterialTheme.colorScheme.surfaceVariant),
+                            .background(if (address.defaultShipping) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = labelIcon,
                             contentDescription = null,
-                            tint = if (address.defaultShipping) HcBrandPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (address.defaultShipping) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -357,12 +353,12 @@ private fun UserAddressCard(
                             if (address.defaultShipping) {
                                 Spacer(Modifier.width(HcSpacing.sm))
                                 Surface(
-                                    color = HcStatusInfoContainer,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
                                     shape = RoundedCornerShape(HcRadius.full)
                                 ) {
                                     Text(
                                         text = "Mặc định",
-                                        color = HcBrandPrimary,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -408,7 +404,7 @@ private fun UserAddressCard(
                 ) {
                     if (hasGps) {
                         Surface(
-                            color = HcStatusSuccessContainer,
+                            color = MaterialTheme.hcSemanticColors.successContainer,
                             shape = RoundedCornerShape(HcRadius.full)
                         ) {
                             Row(
@@ -418,13 +414,13 @@ private fun UserAddressCard(
                                 Icon(
                                     Icons.Default.MyLocation,
                                     contentDescription = null,
-                                    tint = HcStatusSuccess,
+                                    tint = MaterialTheme.hcSemanticColors.success,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = "Đã gắn tọa độ GPS",
-                                    color = HcStatusSuccess,
+                                    color = MaterialTheme.hcSemanticColors.success,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -558,8 +554,8 @@ fun AddAddressBottomSheet(
                     onClick = { label = preset },
                     label = { Text(preset, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = HcStatusInfoContainer,
-                        selectedLabelColor = HcBrandPrimary
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 )
             }
@@ -593,7 +589,7 @@ fun AddAddressBottomSheet(
             )
         }
 
-        HorizontalDivider(color = HcLightBorder)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(
             text = "Khu vực hành chính",
             fontWeight = FontWeight.SemiBold,
@@ -767,10 +763,10 @@ fun SavedAddressSelector(
                 shape = RoundedCornerShape(HcRadius.md),
                 border = BorderStroke(
                     width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) HcBrandPrimary else HcLightBorder
+                    color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
                 ),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (selected) HcStatusInfoContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
+                    containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -783,7 +779,7 @@ fun SavedAddressSelector(
                     Icon(
                         imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.LocationOn,
                         contentDescription = null,
-                        tint = if (selected) HcBrandPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(HcSpacing.md))
@@ -798,7 +794,7 @@ fun SavedAddressSelector(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = "Mặc định",
-                                    color = HcBrandPrimary,
+                                    color = MaterialTheme.colorScheme.secondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )

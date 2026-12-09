@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.ui.theme
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,51 +48,81 @@ data class StatusColor(
 
 enum class StatusDomain { GENERAL, BOOKING, RETURN, ORDER }
 
+private enum class StatusTone { SUCCESS, WARNING, INFO, DANGER, NEUTRAL }
+
 object HcStatusBadgeColors {
-    fun forStatus(status: String, domain: StatusDomain = StatusDomain.GENERAL): StatusColor = when (status.uppercase()) {
-        "COMPLETED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Hoàn tất")
-        "ACCEPTED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã nghiệm thu")
-        "ARCHIVED" -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, "Đã lưu trữ")
-        "REFUNDED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã hoàn tiền")
-        "PAID" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã thanh toán")
-        "DELIVERED", "FULFILLED" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Đã giao hàng")
-        "ACTIVE" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Hoạt động")
-        "AVAILABLE" -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, "Sẵn sàng")
+    private fun classifyStatus(
+        status: String,
+        domain: StatusDomain = StatusDomain.GENERAL
+    ): Pair<StatusTone, String> = when (status.uppercase()) {
+        "COMPLETED" -> StatusTone.SUCCESS to "Hoàn tất"
+        "ACCEPTED" -> StatusTone.SUCCESS to "Đã nghiệm thu"
+        "ARCHIVED" -> StatusTone.NEUTRAL to "Đã lưu trữ"
+        "REFUNDED" -> StatusTone.SUCCESS to "Đã hoàn tiền"
+        "PAID" -> StatusTone.SUCCESS to "Đã thanh toán"
+        "DELIVERED", "FULFILLED" -> StatusTone.SUCCESS to "Đã giao hàng"
+        "ACTIVE" -> StatusTone.SUCCESS to "Hoạt động"
+        "AVAILABLE" -> StatusTone.SUCCESS to "Sẵn sàng"
 
         "REQUESTED" -> when (domain) {
-            StatusDomain.BOOKING -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang tìm thợ")
-            StatusDomain.RETURN -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ duyệt hoàn tiền")
-            else -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang chờ xử lý")
+            StatusDomain.BOOKING -> StatusTone.WARNING to "Đang tìm thợ"
+            StatusDomain.RETURN -> StatusTone.WARNING to "Chờ duyệt hoàn tiền"
+            else -> StatusTone.WARNING to "Đang chờ xử lý"
         }
-        "PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang tìm thợ")
-        "APPROVED_PENDING_MANUAL_REFUND" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ hoàn tiền thủ công")
-        "MANUAL_REVIEW" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Cần kiểm tra thủ công")
-        "REFUND_SUBMITTED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đang xử lý hoàn tiền")
-        "AWAITING_PAYMENT", "PAYMENT_PENDING", "UNPAID" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Chờ thanh toán")
-        "ALLOCATION_PENDING", "ASSIGNMENT_PENDING" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang điều phối")
-        "LOW_STOCK" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Sắp hết hàng")
+        "PENDING" -> StatusTone.WARNING to "Đang tìm thợ"
+        "APPROVED_PENDING_MANUAL_REFUND" -> StatusTone.WARNING to "Chờ hoàn tiền thủ công"
+        "MANUAL_REVIEW" -> StatusTone.WARNING to "Cần kiểm tra thủ công"
+        "REFUND_SUBMITTED" -> StatusTone.INFO to "Đang xử lý hoàn tiền"
+        "AWAITING_PAYMENT", "PAYMENT_PENDING", "UNPAID" -> StatusTone.WARNING to "Chờ thanh toán"
+        "ALLOCATION_PENDING", "ASSIGNMENT_PENDING" -> StatusTone.WARNING to "Đang điều phối"
+        "LOW_STOCK" -> StatusTone.WARNING to "Sắp hết hàng"
 
-        "REJECTED", "ALLOCATION_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Chưa có thợ")
-        "PAYMENT_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Thanh toán lỗi")
-        "REFUND_FAILED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Hoàn tiền thất bại")
-        "CANCELLED", "VOID" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Đã hủy")
-        "SUSPENDED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Tạm ngưng")
-        "OUT_OF_STOCK" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Hết hàng")
-        "OVERDUE", "EXPIRED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Quá hạn")
+        "REJECTED", "ALLOCATION_FAILED" -> StatusTone.DANGER to "Chưa có thợ"
+        "PAYMENT_FAILED" -> StatusTone.DANGER to "Thanh toán lỗi"
+        "REFUND_FAILED" -> StatusTone.DANGER to "Hoàn tiền thất bại"
+        "CANCELLED", "VOID" -> StatusTone.DANGER to "Đã hủy"
+        "SUSPENDED" -> StatusTone.DANGER to "Tạm ngưng"
+        "OUT_OF_STOCK" -> StatusTone.DANGER to "Hết hàng"
+        "OVERDUE", "EXPIRED" -> StatusTone.DANGER to "Quá hạn"
 
-        "CONFIRMED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã xác nhận")
-        "ASSIGNED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã phân công KTV")
-        "ALLOCATED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã gán đơn")
-        "SCHEDULED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã lên lịch")
-        "IN_PROGRESS" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đang thực hiện")
-        "WAITING_FOR_PARTS" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đang chờ linh kiện")
-        "CUSTOMER_NO_SHOW" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Khách vắng mặt")
-        "COMPLETED_PENDING_ACCEPTANCE" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Chờ nghiệm thu")
-        "REVISION_REQUESTED" -> StatusColor(HcStatusWarning, HcStatusWarningContainer, "Đã yêu cầu sửa lại")
-        "DISPUTED" -> StatusColor(HcStatusDanger, HcStatusDangerContainer, "Đang giải quyết tranh chấp")
-        "CLOSED_UNRESOLVED" -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, "Đã đóng, chưa giải quyết")
-        "STARTED" -> StatusColor(HcStatusInfo, HcStatusInfoContainer, "Đã bắt đầu")
+        "CONFIRMED" -> StatusTone.INFO to "Đã xác nhận"
+        "ASSIGNED" -> StatusTone.INFO to "Đã phân công KTV"
+        "ALLOCATED" -> StatusTone.INFO to "Đã gán đơn"
+        "SCHEDULED" -> StatusTone.INFO to "Đã lên lịch"
+        "IN_PROGRESS" -> StatusTone.INFO to "Đang thực hiện"
+        "WAITING_FOR_PARTS" -> StatusTone.WARNING to "Đang chờ linh kiện"
+        "CUSTOMER_NO_SHOW" -> StatusTone.WARNING to "Khách vắng mặt"
+        "COMPLETED_PENDING_ACCEPTANCE" -> StatusTone.INFO to "Chờ nghiệm thu"
+        "REVISION_REQUESTED" -> StatusTone.WARNING to "Đã yêu cầu sửa lại"
+        "DISPUTED" -> StatusTone.DANGER to "Đang giải quyết tranh chấp"
+        "CLOSED_UNRESOLVED" -> StatusTone.NEUTRAL to "Đã đóng, chưa giải quyết"
+        "STARTED" -> StatusTone.INFO to "Đã bắt đầu"
 
-        else -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, "Chưa cập nhật")
+        else -> StatusTone.NEUTRAL to "Chưa cập nhật"
+    }
+
+    fun forStatus(status: String, domain: StatusDomain = StatusDomain.GENERAL): StatusColor {
+        val (tone, labelVi) = classifyStatus(status, domain)
+        return when (tone) {
+            StatusTone.SUCCESS -> StatusColor(HcStatusSuccess, HcStatusSuccessContainer, labelVi)
+            StatusTone.WARNING -> StatusColor(HcStatusWarning, HcStatusWarningContainer, labelVi)
+            StatusTone.INFO -> StatusColor(HcStatusInfo, HcStatusInfoContainer, labelVi)
+            StatusTone.DANGER -> StatusColor(HcStatusDanger, HcStatusDangerContainer, labelVi)
+            StatusTone.NEUTRAL -> StatusColor(HcLightTextSecondary, HcLightSurfaceVariant, labelVi)
+        }
+    }
+
+    @Composable
+    fun resolveColors(status: String, domain: StatusDomain = StatusDomain.GENERAL): StatusColor {
+        val (tone, labelVi) = classifyStatus(status, domain)
+        val semantic = MaterialTheme.hcSemanticColors
+        val scheme = MaterialTheme.colorScheme
+        return when (tone) {
+            StatusTone.SUCCESS -> StatusColor(semantic.success, semantic.successContainer, labelVi)
+            StatusTone.WARNING -> StatusColor(semantic.warning, semantic.warningContainer, labelVi)
+            StatusTone.INFO -> StatusColor(semantic.info, semantic.infoContainer, labelVi)
+            StatusTone.DANGER -> StatusColor(scheme.onErrorContainer, scheme.errorContainer, labelVi)
+            StatusTone.NEUTRAL -> StatusColor(scheme.onSurfaceVariant, scheme.surfaceVariant, labelVi)
+        }
     }
 }

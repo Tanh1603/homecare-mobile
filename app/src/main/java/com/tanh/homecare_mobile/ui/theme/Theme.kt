@@ -2,16 +2,22 @@ package com.tanh.homecare_mobile.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     primary = HcBrandPrimaryDark,
     onPrimary = Color.White,
     primaryContainer = HcBrandPrimaryContainerDark,
@@ -28,7 +34,7 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = HcDarkTextPrimary,
     surfaceVariant = HcDarkSurfaceVariant,
     onSurfaceVariant = HcDarkTextSecondary,
-    error = HcStatusDangerDark,
+    error = HcStatusDangerBgDark,
     onError = Color.White,
     errorContainer = HcStatusDangerContainerDark,
     onErrorContainer = HcStatusDangerOnContainerDark,
@@ -36,7 +42,7 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = HcDarkBorder
 )
 
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     primary = HcBrandPrimary,
     onPrimary = Color.White,
     primaryContainer = HcBrandPrimaryContainer,
@@ -56,10 +62,62 @@ private val LightColorScheme = lightColorScheme(
     error = HcStatusDanger,
     onError = Color.White,
     errorContainer = HcStatusDangerContainer,
-    onErrorContainer = HcStatusDanger,
+    onErrorContainer = HcStatusDangerBgDark,
     outline = HcLightOutlineStrong,
     outlineVariant = HcLightBorder
 )
+
+@Immutable
+data class HcSemanticColors(
+    val success: Color,
+    val successContainer: Color,
+    val warning: Color,
+    val warningContainer: Color,
+    val info: Color,
+    val infoContainer: Color,
+    val heroContainer: Color,
+    val onHeroContainer: Color
+)
+
+internal val LightHcSemanticColors = HcSemanticColors(
+    success = HcStatusSuccess,
+    successContainer = HcStatusSuccessContainer,
+    warning = HcStatusWarning,
+    warningContainer = HcStatusWarningContainer,
+    info = HcStatusInfo,
+    infoContainer = HcStatusInfoContainer,
+    heroContainer = HcBrandHeroDark,
+    onHeroContainer = Color.White
+)
+
+internal val DarkHcSemanticColors = HcSemanticColors(
+    success = HcStatusSuccessDark,
+    successContainer = HcStatusSuccessContainerDark,
+    warning = HcStatusWarningDark,
+    warningContainer = HcStatusWarningContainerDark,
+    info = HcStatusInfoDark,
+    infoContainer = HcStatusInfoContainerDark,
+    heroContainer = HcBrandPrimaryContainerDark,
+    onHeroContainer = HcDarkTextPrimary
+)
+
+val LocalHcSemanticColors = staticCompositionLocalOf { LightHcSemanticColors }
+
+val MaterialTheme.hcSemanticColors: HcSemanticColors
+    @Composable get() = LocalHcSemanticColors.current
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun hcPrimaryTopAppBarColors(): TopAppBarColors {
+    val scheme = MaterialTheme.colorScheme
+    return TopAppBarDefaults.topAppBarColors(
+        containerColor = scheme.primary,
+        scrolledContainerColor = scheme.primary,
+        titleContentColor = scheme.onPrimary,
+        navigationIconContentColor = scheme.onPrimary,
+        actionIconContentColor = scheme.onPrimary
+    )
+}
 
 @Composable
 fun HomecaremobileTheme(
@@ -68,6 +126,7 @@ fun HomecaremobileTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val semanticColors = if (darkTheme) DarkHcSemanticColors else LightHcSemanticColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -81,9 +140,11 @@ fun HomecaremobileTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalHcSemanticColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }

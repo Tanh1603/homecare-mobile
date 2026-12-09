@@ -68,14 +68,14 @@ fun HcOutlinedButton(
         border = BorderStroke(
             width = 1.5.dp,
             color = if (enabled) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
             } else {
                 MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
             }
         ),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-            contentColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.secondary,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         )
@@ -101,7 +101,7 @@ fun HcGhostButton(
         shape = RoundedCornerShape(HcRadius.md),
         colors = ButtonDefaults.textButtonColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
-            contentColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.secondary,
             disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         )
     ) {

@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,11 +32,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -64,11 +69,10 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotation
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,7 +123,7 @@ fun CustomerActivityListScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Hoạt động & Lịch sử") },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         modifier = modifier
@@ -127,42 +131,75 @@ fun CustomerActivityListScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(paddingValues)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+            val scheme = MaterialTheme.colorScheme
+            val selectedTabIndex = if (showHistory) 1 else 0
+            PrimaryTabRow(
+                selectedTabIndex = selectedTabIndex,
+                containerColor = scheme.primary,
+                contentColor = scheme.onPrimary,
+                indicator = {
+                    TabRowDefaults.PrimaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex),
+                        color = scheme.onPrimary
+                    )
+                },
+                divider = {}
             ) {
-                FilterChip(
+                Tab(
                     selected = !showHistory,
                     onClick = { showHistory = false },
-                    label = { Text("Đang xử lý") }
+                    selectedContentColor = scheme.onPrimary,
+                    unselectedContentColor = scheme.onPrimary.copy(alpha = 0.75f),
+                    text = {
+                        Text(
+                            text = "Đang xử lý",
+                            fontWeight = if (!showHistory) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 )
-                FilterChip(
+                Tab(
                     selected = showHistory,
                     onClick = { showHistory = true },
-                    label = { Text("Lịch sử") }
+                    selectedContentColor = scheme.onPrimary,
+                    unselectedContentColor = scheme.onPrimary.copy(alpha = 0.75f),
+                    text = {
+                        Text(
+                            text = "Lịch sử",
+                            fontWeight = if (showHistory) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = HcSpacing.base),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-            ) {
-                FilterChip(
-                    selected = categoryFilter == 0,
-                    onClick = { categoryFilter = 0 },
-                    label = { Text("Tất cả") }
-                )
-                FilterChip(
-                    selected = categoryFilter == 1,
-                    onClick = { categoryFilter = 1 },
-                    label = { Text(stringResource(R.string.activity_bookings)) }
-                )
-                FilterChip(
-                    selected = categoryFilter == 2,
-                    onClick = { categoryFilter = 2 },
-                    label = { Text(stringResource(R.string.activity_orders)) }
-                )
+
+            Surface(color = scheme.surface) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        FilterChip(
+                            selected = categoryFilter == 0,
+                            onClick = { categoryFilter = 0 },
+                            label = { Text("Tất cả") }
+                        )
+                        FilterChip(
+                            selected = categoryFilter == 1,
+                            onClick = { categoryFilter = 1 },
+                            label = { Text(stringResource(R.string.activity_bookings)) }
+                        )
+                        FilterChip(
+                            selected = categoryFilter == 2,
+                            onClick = { categoryFilter = 2 },
+                            label = { Text(stringResource(R.string.activity_orders)) }
+                        )
+                    }
+                    HorizontalDivider(color = scheme.outlineVariant)
+                }
             }
 
             if (uiState.errorMessage != null && !uiState.isLoading && uiState.bookings.isEmpty() && uiState.orders.isEmpty() && uiState.serviceRequests.isEmpty()) {
@@ -421,7 +458,7 @@ private fun OrderSummaryCard(
                             Text(
                                 text = "Đã đặt lịch lắp đặt",
                                 fontSize = 12.sp,
-                                color = HcStatusSuccess,
+                                color = MaterialTheme.hcSemanticColors.success,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -429,7 +466,7 @@ private fun OrderSummaryCard(
                             Text(
                                 text = "Đã hoàn tất lắp đặt",
                                 fontSize = 12.sp,
-                                color = HcStatusSuccess,
+                                color = MaterialTheme.hcSemanticColors.success,
                                 fontWeight = FontWeight.Medium
                             )
                         }
