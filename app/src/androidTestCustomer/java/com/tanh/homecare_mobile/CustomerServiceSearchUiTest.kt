@@ -15,7 +15,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tanh.homecare_mobile.feature.customer.service_booking.RecentServiceSearchStore
+import java.io.File
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -217,5 +222,63 @@ class CustomerServiceSearchUiTest {
         composeRule.onNodeWithContentDescription("Quay lại").performClick()
         composeRule.onNodeWithText("HomeCare").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Quay lại").assertCountEquals(0)
+    }
+
+    @Test
+    fun searchInitialSuggestionsShowCategoriesRecordSubmitAndDeleteRecents() {
+        val bookingRepo = fakeBookingRepo()
+        val searchVm = BookingViewModel(bookingRepo, loadInitialServices = false)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val tempFile = File(context.cacheDir, "search_ui_recents_${System.nanoTime()}.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(produceFile = { tempFile })
+        val store = RecentServiceSearchStore(dataStore)
+
+        composeRule.setContent {
+            HomecaremobileTheme(darkTheme = false, dynamicColor = false) {
+                val listState = rememberLazyListState()
+                ServiceCatalogScreen(
+                    viewModel = searchVm,
+                    presentation = CatalogPresentation.Search,
+                    listState = listState,
+                    recentSearchStore = store,
+                    recentSearchSubject = "user-1",
+                    onBackClick = {},
+                    onServiceSelected = { _, _ -> },
+                    onProviderClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Tìm kiếm gần đây").assertIsDisplayed()
+        composeRule.onNodeWithText("Khám phá dịch vụ").assertIsDisplayed()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Máy lạnh").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Máy lạnh").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Vệ sinh máy lạnh").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNode(hasSetTextAction()).performTextInput("bơm gas")
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Kết quả: bơm gas").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithContentDescription("Xóa từ khóa").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Tất cả").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Tất cả").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("bơm gas").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("bơm gas").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Xóa bơm gas").performClick()
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Chưa có từ khóa tìm kiếm gần đây.").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }

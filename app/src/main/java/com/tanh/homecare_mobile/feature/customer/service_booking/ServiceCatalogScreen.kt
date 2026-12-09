@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
@@ -65,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +87,8 @@ import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 enum class CatalogPresentation { Tab, Standalone, Search }
 
@@ -105,6 +109,8 @@ fun ServiceCatalogScreen(
     onServiceDetailClick: ((serviceId: String) -> Unit)? = null,
     presentation: CatalogPresentation = CatalogPresentation.Standalone,
     listState: LazyListState = rememberLazyListState(),
+    recentSearchStore: RecentServiceSearchStore? = null,
+    recentSearchSubject: String = "",
     modifier: Modifier = Modifier
 ) {
     val catalogState by viewModel.catalogState.collectAsState()
@@ -113,6 +119,10 @@ fun ServiceCatalogScreen(
     var didRequestInitialFocus by rememberSaveable { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val coroutineScope = rememberCoroutineScope()
+    val recentSearches by remember(recentSearchStore, recentSearchSubject) {
+        recentSearchStore?.observe(recentSearchSubject) ?: flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
 
     LaunchedEffect(presentation) {
         if (presentation == CatalogPresentation.Search && !didRequestInitialFocus) {
@@ -128,6 +138,20 @@ fun ServiceCatalogScreen(
         catalogState.maxPrice,
         catalogState.minRating
     ).size + catalogState.attributeFilters.size + if (catalogState.sort != "rating") 1 else 0
+
+    val showSearchSuggestions = presentation == CatalogPresentation.Search &&
+        catalogState.searchQuery.isBlank() &&
+        catalogState.selectedCategory == null &&
+        activeFilterCount == 0
+
+    val recordCurrentSearchQuery: () -> Unit = {
+        if (presentation == CatalogPresentation.Search && recentSearchStore != null) {
+            val trimmed = catalogState.searchQuery.trim()
+            if (trimmed.isNotEmpty()) {
+                coroutineScope.launch { recentSearchStore.record(recentSearchSubject, trimmed) }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -203,6 +227,7 @@ fun ServiceCatalogScreen(
                             keyboardActions = KeyboardActions(
                                 onSearch = {
                                     keyboardController?.hide()
+                                    recordCurrentSearchQuery()
                                     viewModel.updateSearchQuery(catalogState.searchQuery, debounced = false)
                                 }
                             ),
@@ -224,29 +249,32 @@ fun ServiceCatalogScreen(
                                 )
                         )
 
-                        Button(
-                            onClick = { showFilterSheet = true },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (presentation == CatalogPresentation.Search) scheme.surfaceVariant else scheme.surface,
-                                contentColor = scheme.primary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.heightIn(min = 52.dp)
-                        ) {
-                            Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (activeFilterCount > 0) "Lọc ($activeFilterCount)" else "Lọc",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        if (presentation != CatalogPresentation.Search || !showSearchSuggestions) {
+                            Button(
+                                onClick = { showFilterSheet = true },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (presentation == CatalogPresentation.Search) scheme.surfaceVariant else scheme.surface,
+                                    contentColor = scheme.primary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.heightIn(min = 52.dp)
+                            ) {
+                                Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (activeFilterCount > 0) "Lọc ($activeFilterCount)" else "Lọc",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            item(key = "catalog-categories-band") {
+            if (!showSearchSuggestions) {
+                item(key = "catalog-categories-band") {
                 Surface(color = scheme.surface) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         LazyRow(
@@ -309,8 +337,155 @@ fun ServiceCatalogScreen(
                     }
                 }
             }
+            }
 
-            when {
+            if (showSearchSuggestions) {
+                item(key = "search-recent-queries") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(scheme.surface)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Tìm kiếm gần đây",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = scheme.onSurface
+                            )
+                            if (recentSearches.isNotEmpty() && recentSearchStore != null) {
+                                TextButton(
+                                    onClick = {
+                                        coroutineScope.launch { recentSearchStore.clear(recentSearchSubject) }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("Xóa tất cả", color = scheme.secondary)
+                                }
+                            }
+                        }
+
+                        if (recentSearches.isEmpty()) {
+                            Text(
+                                text = "Chưa có từ khóa tìm kiếm gần đây.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant
+                            )
+                        } else {
+                            recentSearches.forEach { term ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable {
+                                            keyboardController?.hide()
+                                            coroutineScope.launch {
+                                                recentSearchStore?.record(recentSearchSubject, term)
+                                            }
+                                            viewModel.updateSearchQuery(term, debounced = false)
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = null,
+                                        tint = scheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = term,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = scheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                recentSearchStore?.remove(recentSearchSubject, term)
+                                            }
+                                        },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Xóa $term",
+                                            tint = scheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "search-explore-categories") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(scheme.surface)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Khám phá dịch vụ",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = scheme.onSurface
+                        )
+                        when {
+                            catalogState.categoriesLoading && catalogState.categories.isEmpty() -> {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                            catalogState.categoriesError != null && catalogState.categories.isEmpty() -> {
+                                Text(
+                                    text = catalogState.categoriesError ?: "Không tải được danh mục dịch vụ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.error
+                                )
+                                OutlinedButton(
+                                    onClick = { viewModel.loadCategories() },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("Thử lại")
+                                }
+                            }
+                            catalogState.categories.isEmpty() -> {
+                                Text(
+                                    text = "Chưa có danh mục gợi ý.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
+                            else -> {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    catalogState.categories.forEach { category ->
+                                        FilterChip(
+                                            selected = false,
+                                            onClick = {
+                                                keyboardController?.hide()
+                                                viewModel.loadServices(category.code)
+                                            },
+                                            label = { Text(category.name) },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else when {
                 catalogState.isLoading -> {
                     item(key = "catalog-loading") {
                         HcListSkeleton(
@@ -366,6 +541,7 @@ fun ServiceCatalogScreen(
                             ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
                         Card(
                             onClick = {
+                                recordCurrentSearchQuery()
                                 if (onServiceDetailClick != null) {
                                     onServiceDetailClick(srv.id)
                                 } else {
@@ -475,7 +651,10 @@ fun ServiceCatalogScreen(
                                         }
 
                                         Button(
-                                            onClick = { onServiceSelected(srv.id, srv.providerId) },
+                                            onClick = {
+                                                recordCurrentSearchQuery()
+                                                onServiceSelected(srv.id, srv.providerId)
+                                            },
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                             modifier = Modifier

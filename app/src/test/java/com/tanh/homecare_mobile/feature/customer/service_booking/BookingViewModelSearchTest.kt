@@ -179,5 +179,11 @@ class BookingViewModelSearchTest {
         assertEquals("vệ sinh", searchVm.catalogState.value.searchQuery)
         assertEquals("", tabVm.catalogState.value.searchQuery)
         assertEquals(2, searchCalls)
+
+        searchVm.clearSearchToSuggestions()
+        advanceUntilIdle()
+        assertEquals("", searchVm.catalogState.value.searchQuery)
+        assertTrue(searchVm.catalogState.value.services.isEmpty())
+        assertEquals(2, searchCalls)
     }
 }

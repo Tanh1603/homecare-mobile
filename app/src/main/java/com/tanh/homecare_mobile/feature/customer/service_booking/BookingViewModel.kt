@@ -108,7 +108,17 @@ class BookingViewModel(
     }
 
     fun loadServices(category: String? = null) {
-        val categoryChanged = _catalogState.value.selectedCategory != category
+        val cur = _catalogState.value
+        val hasActiveFilters = cur.priceType != null ||
+            cur.minPrice != null ||
+            cur.maxPrice != null ||
+            cur.minRating != null ||
+            cur.sort != "rating"
+        if (!loadInitialServices && category == null && cur.searchQuery.isBlank() && !hasActiveFilters) {
+            clearSearchToSuggestions()
+            return
+        }
+        val categoryChanged = cur.selectedCategory != category
         _catalogState.update {
             it.copy(
                 selectedCategory = category,
@@ -151,8 +161,45 @@ class BookingViewModel(
     }
 
     fun updateSearchQuery(query: String, debounced: Boolean = true) {
+        val cur = _catalogState.value
+        val hasActiveCategoryOrFilter = cur.selectedCategory != null ||
+            cur.priceType != null ||
+            cur.minPrice != null ||
+            cur.maxPrice != null ||
+            cur.minRating != null ||
+            cur.attributeFilters.isNotEmpty() ||
+            cur.sort != "rating"
+        if (!loadInitialServices && query.isBlank() && !hasActiveCategoryOrFilter) {
+            clearSearchToSuggestions()
+            return
+        }
         _catalogState.update { it.copy(searchQuery = query, page = 1, errorMessage = null) }
         executeCatalogSearch(page = 1, append = false, debounced = debounced)
+    }
+
+    fun clearSearchToSuggestions() {
+        catalogSearchJob?.cancel()
+        categoryFieldsJob?.cancel()
+        _catalogState.update {
+            it.copy(
+                isLoading = false,
+                isLoadingMore = false,
+                services = emptyList(),
+                selectedCategory = null,
+                searchQuery = "",
+                priceType = null,
+                minPrice = null,
+                maxPrice = null,
+                minRating = null,
+                sort = "rating",
+                categoryFields = emptyList(),
+                attributeFilters = emptyMap(),
+                page = 1,
+                totalElements = 0L,
+                hasMore = false,
+                errorMessage = null
+            )
+        }
     }
 
     fun changeSort(sort: String) {
@@ -184,6 +231,10 @@ class BookingViewModel(
     }
 
     fun resetFilters() {
+        if (!loadInitialServices) {
+            clearSearchToSuggestions()
+            return
+        }
         _catalogState.update {
             it.copy(
                 searchQuery = "",

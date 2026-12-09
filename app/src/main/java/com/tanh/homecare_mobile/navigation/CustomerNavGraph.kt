@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -20,6 +21,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
+import com.tanh.homecare_mobile.BuildConfig.APP_FLAVOR
+import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
@@ -47,6 +50,7 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAu
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel
 import com.tanh.homecare_mobile.feature.customer.service_booking.CatalogPresentation
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDetailScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.RecentServiceSearchStore
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestQuotationScreen
@@ -463,17 +467,29 @@ internal fun NavGraphBuilder.customerNavGraph(
                 factory = object : androidx.lifecycle.ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-                        BookingViewModel(CustomerDependencies.bookingRepository) as T
+                        BookingViewModel(CustomerDependencies.bookingRepository, loadInitialServices = false) as T
                 }
             )
         } else {
             model(CustomerDependencies::provideBookingViewModel)
+        }
+        val searchContext = LocalContext.current
+        val accessToken by tokenSessionManager.accessTokenFlow.collectAsState(
+            initial = tokenSessionManager.getAccessToken()
+        )
+        val searchSubject = remember(accessToken) {
+            JwtRoleParser.sessionSubject(APP_FLAVOR, accessToken) ?: "guest"
+        }
+        val recentStore = remember(searchContext) {
+            if (isSearchMode) RecentServiceSearchStore.fromContext(searchContext) else null
         }
         val searchListState = rememberLazyListState()
         ServiceCatalogScreen(
             viewModel = catalogViewModel,
             presentation = if (isSearchMode) CatalogPresentation.Search else CatalogPresentation.Standalone,
             listState = searchListState,
+            recentSearchStore = recentStore,
+            recentSearchSubject = searchSubject,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onServiceSelected = { serviceId, providerId ->
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
