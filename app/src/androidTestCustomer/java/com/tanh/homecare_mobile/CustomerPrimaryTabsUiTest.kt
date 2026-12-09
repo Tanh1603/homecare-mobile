@@ -1,8 +1,12 @@
 package com.tanh.homecare_mobile
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -15,8 +19,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.tanh.homecare_mobile.feature.customer.CustomerMainScaffold
+import com.tanh.homecare_mobile.feature.customer.CustomerTab
 import com.tanh.homecare_mobile.feature.customer.activity.CustomerActivityListScreen
 import com.tanh.homecare_mobile.feature.customer.activity.CustomerActivityViewModel
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
@@ -183,8 +192,78 @@ class CustomerPrimaryTabsUiTest {
         composeRule.onNodeWithText("Vệ sinh và bảo dưỡng máy lạnh toàn phần tại nhà", useUnmergedTree = true).performClick()
         assertEquals("srv-fixed", detailClickedId)
 
-        composeRule.onNodeWithText("Đặt lịch ngay").performClick()
+        val bookButtons = composeRule.onAllNodesWithText("Đặt lịch")
+        bookButtons.assertCountEquals(2)
+        bookButtons[0].performClick()
         assertEquals("srv-fixed" to "prv-1", bookedPair)
+    }
+
+    @Test
+    fun customerBottomNavAndActivityCapsulesStaySingleLineAt320dpLargeFontScale() {
+        val activityVm = CustomerActivityViewModel(fakeCommerceRepo(), fakeBookingRepo())
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                HomecaremobileTheme(darkTheme = false, dynamicColor = false) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        CustomerMainScaffold(
+                            currentTab = CustomerTab.ACTIVITY,
+                            onTabSelected = {}
+                        ) {
+                            CustomerActivityListScreen(
+                                viewModel = activityVm,
+                                onNavigateToBookingDetail = {},
+                                onNavigateToOrderReturn = { _, _ -> },
+                                onNavigateToPayOrder = {},
+                                onNavigateToQuotationReview = {}
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun assertSingleLineText(text: String) {
+            val interaction = composeRule.onNode(
+                hasText(text) and isSelectable()
+            )
+            interaction.assertIsDisplayed()
+            val results = mutableListOf<TextLayoutResult>()
+            val config = interaction.fetchSemanticsNode().config
+            val action = if (SemanticsActions.GetTextLayoutResult in config) {
+                config[SemanticsActions.GetTextLayoutResult]
+            } else null
+            if (action != null) {
+                composeRule.runOnUiThread {
+                    action.action?.invoke(results)
+                }
+                if (results.isNotEmpty()) {
+                    assertEquals("Expected 1 line for '$text'", 1, results.first().lineCount)
+                }
+            }
+        }
+
+        listOf("Trang chủ", "Dịch vụ", "Hoạt động", "Thiết bị", "Tài khoản").forEach { label ->
+            composeRule.onAllNodesWithText(label, useUnmergedTree = true).let { nodes ->
+                val target = nodes[0]
+                target.assertIsDisplayed()
+                val results = mutableListOf<TextLayoutResult>()
+                val node = target.fetchSemanticsNode()
+                val action = if (SemanticsActions.GetTextLayoutResult in node.config) {
+                    node.config[SemanticsActions.GetTextLayoutResult]
+                } else null
+                if (action != null) {
+                    composeRule.runOnUiThread { action.action?.invoke(results) }
+                    if (results.isNotEmpty()) {
+                        assertEquals("Expected 1 line for bottom nav '$label'", 1, results.first().lineCount)
+                    }
+                }
+            }
+        }
+
+        assertSingleLineText("Đang xử lý")
+        assertSingleLineText("Lịch sử")
     }
 
     @Test

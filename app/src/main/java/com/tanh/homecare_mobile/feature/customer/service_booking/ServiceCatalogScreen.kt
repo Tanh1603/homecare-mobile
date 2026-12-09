@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.service_booking
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -181,9 +182,9 @@ fun ServiceCatalogScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(scheme.background)
+                .background(if (showSearchSuggestions) scheme.surface else scheme.background)
                 .padding(paddingValues),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+            verticalArrangement = Arrangement.spacedBy(if (showSearchSuggestions) 0.dp else HcSpacing.md)
         ) {
             item(key = "catalog-search-band") {
                 val useSurfaceHeader = presentation != CatalogPresentation.Standalone
@@ -204,7 +205,8 @@ fun ServiceCatalogScreen(
                                 onClick = {
                                     keyboardController?.hide()
                                     onBackClick()
-                                }
+                                },
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
@@ -216,7 +218,14 @@ fun ServiceCatalogScreen(
                         OutlinedTextField(
                             value = catalogState.searchQuery,
                             onValueChange = { viewModel.updateSearchQuery(it) },
-                            placeholder = { Text("Tìm dịch vụ hoặc đơn vị...") },
+                            placeholder = {
+                                Text(
+                                    text = "Tìm dịch vụ...",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            },
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.Search,
@@ -240,13 +249,13 @@ fun ServiceCatalogScreen(
                                     viewModel.updateSearchQuery(catalogState.searchQuery, debounced = false)
                                 }
                             ),
-                            shape = RoundedCornerShape(HcRadius.md),
+                            shape = CircleShape,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = if (useTintedInput) scheme.surfaceVariant.copy(alpha = 0.55f) else scheme.surface,
                                 unfocusedContainerColor = if (useTintedInput) scheme.surfaceVariant.copy(alpha = 0.55f) else scheme.surface,
                                 focusedBorderColor = if (useSurfaceHeader) scheme.primary else scheme.surface,
                                 unfocusedBorderColor = when {
-                                    presentation == CatalogPresentation.Search -> scheme.outline
+                                    presentation == CatalogPresentation.Search -> scheme.primary
                                     presentation == CatalogPresentation.Tab -> scheme.outlineVariant
                                     else -> scheme.surface
                                 }
@@ -288,7 +297,10 @@ fun ServiceCatalogScreen(
                                 Text(
                                     text = if (activeFilterCount > 0) "Lọc ($activeFilterCount)" else "Lọc",
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
                                 )
                             }
                         }
@@ -301,6 +313,7 @@ fun ServiceCatalogScreen(
                 Surface(color = scheme.surface) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         val chipColors = FilterChipDefaults.filterChipColors(
+                            containerColor = scheme.surface,
                             selectedContainerColor = scheme.primaryContainer,
                             selectedLabelColor = scheme.onPrimaryContainer
                         )
@@ -314,8 +327,23 @@ fun ServiceCatalogScreen(
                                 FilterChip(
                                     selected = selectedCategory == null,
                                     onClick = { viewModel.loadServices(null) },
+                                    shape = CircleShape,
                                     colors = chipColors,
-                                    label = { Text("Tất cả", fontSize = 12.sp) }
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selectedCategory == null,
+                                        borderColor = scheme.outlineVariant,
+                                        selectedBorderColor = scheme.primary.copy(alpha = 0.35f)
+                                    ),
+                                    label = {
+                                        Text(
+                                            text = "Tất cả",
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
+                                        )
+                                    }
                                 )
                             }
                             items(catalogState.categories, key = { it.code }) { category ->
@@ -325,7 +353,14 @@ fun ServiceCatalogScreen(
                                 FilterChip(
                                     selected = selectedCategory == category.code,
                                     onClick = { viewModel.loadServices(category.code) },
+                                    shape = CircleShape,
                                     colors = chipColors,
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = selectedCategory == category.code,
+                                        borderColor = scheme.outlineVariant,
+                                        selectedBorderColor = scheme.primary.copy(alpha = 0.35f)
+                                    ),
                                     leadingIcon = thumbUrl?.let { url ->
                                         {
                                             AsyncImage(
@@ -338,7 +373,15 @@ fun ServiceCatalogScreen(
                                             )
                                         }
                                     },
-                                    label = { Text(category.name, fontSize = 12.sp) }
+                                    label = {
+                                        Text(
+                                            text = category.name,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -432,8 +475,8 @@ fun ServiceCatalogScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = scheme.onSurface,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                        softWrap = false,
+                                        modifier = Modifier.weight(1f).basicMarquee()
                                     )
                                     IconButton(
                                         onClick = {
@@ -453,6 +496,10 @@ fun ServiceCatalogScreen(
                                 }
                             }
                         }
+                        HorizontalDivider(
+                            color = scheme.outlineVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
                 }
 
@@ -505,7 +552,24 @@ fun ServiceCatalogScreen(
                                                 keyboardController?.hide()
                                                 viewModel.loadServices(category.code)
                                             },
-                                            label = { Text(category.name) },
+                                            shape = CircleShape,
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                containerColor = scheme.surface,
+                                                labelColor = scheme.onSurface
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = false,
+                                                borderColor = scheme.outlineVariant
+                                            ),
+                                            label = {
+                                                Text(
+                                                    text = category.name,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee()
+                                                )
+                                            },
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         )
                                     }
@@ -685,19 +749,20 @@ fun ServiceCatalogScreen(
                                                 recordCurrentSearchQuery()
                                                 onServiceSelected(srv.id, srv.providerId)
                                             },
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(HcRadius.md),
                                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                             modifier = Modifier
-                                                .widthIn(min = 136.dp)
+                                                .widthIn(min = 112.dp)
                                                 .heightIn(min = 48.dp)
                                         ) {
                                             Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text(
-                                                text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
+                                                text = "Đặt lịch",
                                                 fontSize = 13.sp,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                         }
                                     }

@@ -101,15 +101,9 @@ class CustomerDeepFlowsTest {
                 // 2. Service Booking (Auto Dispatch) flow
                 composeRule.onNodeWithText("Dịch vụ").performClick()
                 composeRule.waitUntil(timeoutMillis = 20_000) {
-                    composeRule.onAllNodesWithText("Đặt lịch ngay").fetchSemanticsNodes().isNotEmpty() ||
-                        composeRule.onAllNodesWithText("Yêu cầu báo giá").fetchSemanticsNodes().isNotEmpty()
+                    composeRule.onAllNodesWithText("Đặt lịch").fetchSemanticsNodes().isNotEmpty()
                 }
-                val instantBookNodes = composeRule.onAllNodesWithText("Đặt lịch ngay").fetchSemanticsNodes()
-                if (instantBookNodes.isNotEmpty()) {
-                    composeRule.onAllNodesWithText("Đặt lịch ngay")[0].performClick()
-                } else {
-                    composeRule.onAllNodesWithText("Yêu cầu báo giá")[0].performClick()
-                }
+                composeRule.onAllNodesWithText("Đặt lịch")[0].performClick()
 
                 composeRule.waitUntil(timeoutMillis = 15_000) {
                     composeRule.onAllNodesWithText("Kiểm tra khả năng phục vụ (dự kiến)").fetchSemanticsNodes().isNotEmpty() ||

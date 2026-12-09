@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.household
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -178,7 +179,13 @@ fun ApplianceInventoryListScreen(
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Thêm thiết bị", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    text = "Thêm thiết bị",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
                             }
                         }
                     }
@@ -286,8 +293,17 @@ fun ApplianceInventoryListScreen(
                                     FilterChip(
                                         selected = selectedStatusFilter == key,
                                         onClick = { selectedStatusFilter = key },
+                                        shape = CircleShape,
                                         colors = chipColors,
-                                        label = { Text(label, fontSize = 12.sp) }
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
+                                            )
+                                        }
                                     )
                                 }
                             }
@@ -302,8 +318,17 @@ fun ApplianceInventoryListScreen(
                                     FilterChip(
                                         selected = selectedCategoryFilter == key,
                                         onClick = { selectedCategoryFilter = key },
+                                        shape = CircleShape,
                                         colors = chipColors,
-                                        label = { Text(label, fontSize = 12.sp) }
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
+                                            )
+                                        }
                                     )
                                 }
                             }
@@ -323,7 +348,13 @@ fun ApplianceInventoryListScreen(
                                 ) {
                                     Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Bảo dưỡng định kỳ", style = MaterialTheme.typography.labelLarge)
+                                    Text(
+                                        text = "Bảo dưỡng định kỳ",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
+                                    )
                                 }
                             }
 

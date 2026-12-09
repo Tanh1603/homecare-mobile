@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.activity
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
@@ -38,9 +42,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,8 +57,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.core.tracking.HcTrackingProgressBar
 import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
@@ -133,7 +136,10 @@ fun CustomerActivityListScreen(
     ) {
         Surface(color = scheme.surface) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                SingleChoiceSegmentedButtonRow(
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.surfaceVariant.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
@@ -143,49 +149,50 @@ fun CustomerActivityListScreen(
                             bottom = HcSpacing.xs
                         )
                 ) {
-                    val segmentColors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = scheme.primary,
-                        activeContentColor = scheme.onPrimary,
-                        activeBorderColor = scheme.primary,
-                        inactiveContainerColor = scheme.surfaceVariant.copy(alpha = 0.6f),
-                        inactiveContentColor = scheme.onSurfaceVariant,
-                        inactiveBorderColor = Color.Transparent
-                    )
-                    SegmentedButton(
-                        selected = !showHistory,
-                        onClick = { showHistory = false },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        colors = segmentColors,
-                        icon = {},
-                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize),
-                        label = {
-                            Text(
-                                text = "Đang xử lý",
-                                fontWeight = if (!showHistory) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp)
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val segmentOptions = listOf(
+                            false to "Đang xử lý",
+                            true to "Lịch sử"
+                        )
+                        segmentOptions.forEach { (historyOption, label) ->
+                            val isSelected = showHistory == historyOption
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = HcTouchTarget.minSize)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) scheme.primary else Color.Transparent)
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.Tab,
+                                        onClick = { showHistory = historyOption }
+                                    )
+                                    .padding(horizontal = HcSpacing.sm),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         }
-                    )
-                    SegmentedButton(
-                        selected = showHistory,
-                        onClick = { showHistory = true },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        colors = segmentColors,
-                        icon = {},
-                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize),
-                        label = {
-                            Text(
-                                text = "Lịch sử",
-                                fontWeight = if (showHistory) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    )
+                    }
                 }
 
                 val chipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = scheme.surface,
                     selectedContainerColor = scheme.primaryContainer,
                     selectedLabelColor = scheme.onPrimaryContainer
                 )
@@ -199,24 +206,66 @@ fun CustomerActivityListScreen(
                         FilterChip(
                             selected = categoryFilter == 0,
                             onClick = { categoryFilter = 0 },
+                            shape = CircleShape,
                             colors = chipColors,
-                            label = { Text("Tất cả") }
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = categoryFilter == 0,
+                                borderColor = scheme.outlineVariant,
+                                selectedBorderColor = scheme.primary.copy(alpha = 0.35f)
+                            ),
+                            label = {
+                                Text(
+                                    text = "Tất cả",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         )
                     }
                     item(key = "filter-bookings") {
                         FilterChip(
                             selected = categoryFilter == 1,
                             onClick = { categoryFilter = 1 },
+                            shape = CircleShape,
                             colors = chipColors,
-                            label = { Text("Dịch vụ") }
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = categoryFilter == 1,
+                                borderColor = scheme.outlineVariant,
+                                selectedBorderColor = scheme.primary.copy(alpha = 0.35f)
+                            ),
+                            label = {
+                                Text(
+                                    text = "Dịch vụ",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         )
                     }
                     item(key = "filter-orders") {
                         FilterChip(
                             selected = categoryFilter == 2,
                             onClick = { categoryFilter = 2 },
+                            shape = CircleShape,
                             colors = chipColors,
-                            label = { Text(stringResource(R.string.activity_orders)) }
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = categoryFilter == 2,
+                                borderColor = scheme.outlineVariant,
+                                selectedBorderColor = scheme.primary.copy(alpha = 0.35f)
+                            ),
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.activity_orders),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         )
                     }
                 }
