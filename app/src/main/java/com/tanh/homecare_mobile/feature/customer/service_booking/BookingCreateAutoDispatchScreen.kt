@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -136,6 +139,9 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     var issueMediaUploadError by remember { mutableStateOf<String?>(null) }
     var notes by remember { mutableStateOf("") }
     var selectedTimeSlot by rememberSaveable { mutableStateOf<BookingTimeSlot?>(null) }
+    var useCustomSchedule by rememberSaveable { mutableStateOf(false) }
+    var customDayOffset by rememberSaveable { mutableIntStateOf(1) }
+    var customHourStart by rememberSaveable { mutableIntStateOf(8) }
     var successBookingId by remember { mutableStateOf<String?>(null) }
 
     val isWarrantyClaim = !warrantyId.isNullOrBlank()
@@ -143,11 +149,32 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     val needsQuote = !isWarrantyClaim && selectedService?.priceType == "QUOTE_REQUIRED"
     var bookingWindowAnchorMillis by rememberSaveable(
         selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot,
+        useCustomSchedule, customDayOffset, customHourStart,
         selectedService?.estimatedDurationMinutes, needsQuote, isWarrantyClaim
     ) { mutableLongStateOf(System.currentTimeMillis()) }
-    val bookingWindow = selectedTimeSlot?.let { slot ->
-        if (needsQuote || isWarrantyClaim) slot.window(bookingWindowAnchorMillis)
-        else slot.appointment(bookingWindowAnchorMillis, selectedService?.estimatedDurationMinutes ?: 60)
+    val upcomingDays = remember(bookingWindowAnchorMillis) {
+        buildUpcomingBookingDays(bookingWindowAnchorMillis)
+    }
+    val availableCustomSlots = remember(bookingWindowAnchorMillis, customDayOffset) {
+        availableHourSlotsForDay(bookingWindowAnchorMillis, customDayOffset)
+    }
+    val selectedCustomHourSlot = availableCustomSlots.firstOrNull { it.startHour == customHourStart }
+        ?: availableCustomSlots.firstOrNull()
+    val bookingWindow = if (useCustomSchedule) {
+        selectedCustomHourSlot?.let { slot ->
+            computeCustomBookingWindow(
+                nowMillis = bookingWindowAnchorMillis,
+                dayOffset = customDayOffset,
+                hourSlot = slot,
+                isWindowRange = needsQuote || isWarrantyClaim,
+                durationMinutes = selectedService?.estimatedDurationMinutes ?: 60
+            )
+        }
+    } else {
+        selectedTimeSlot?.let { slot ->
+            if (needsQuote || isWarrantyClaim) slot.window(bookingWindowAnchorMillis)
+            else slot.appointment(bookingWindowAnchorMillis, selectedService?.estimatedDurationMinutes ?: 60)
+        }
     }
 
     val issueMediaPicker = rememberLauncherForActivityResult(
@@ -316,15 +343,18 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 BookingTimeSlot.entries.forEach { slot ->
                     val durationMinutes = selectedService?.estimatedDurationMinutes?.coerceAtLeast(1) ?: 60
                     val slotLabel = if (!needsQuote && !isWarrantyClaim) {
-                        val start = if (selectedTimeSlot == slot) bookingWindow?.start
+                        val start = if (!useCustomSchedule && selectedTimeSlot == slot) bookingWindow?.start
                             else slot.appointment(System.currentTimeMillis(), durationMinutes).start
                         "${formatLocalBookingTime(start) ?: slot.label} · khoảng $durationMinutes phút"
                     } else {
                         slot.label
                     }
                     FilterChip(
-                        selected = selectedTimeSlot == slot,
-                        onClick = { selectedTimeSlot = slot },
+                        selected = !useCustomSchedule && selectedTimeSlot == slot,
+                        onClick = {
+                            useCustomSchedule = false
+                            selectedTimeSlot = slot
+                        },
                         label = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -334,6 +364,73 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                FilterChip(
+                    selected = useCustomSchedule,
+                    onClick = {
+                        useCustomSchedule = true
+                        selectedTimeSlot = null
+                        val firstSlot = availableHourSlotsForDay(System.currentTimeMillis(), customDayOffset).firstOrNull()
+                        if (firstSlot != null) {
+                            customHourStart = firstSlot.startHour
+                        } else {
+                            customDayOffset = 1
+                            customHourStart = BOOKING_HOUR_SLOTS.first().startHour
+                        }
+                    },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Chọn ngày & khung giờ khác")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (useCustomSchedule) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(upcomingDays, key = { it.dayOffset }) { day ->
+                            FilterChip(
+                                selected = customDayOffset == day.dayOffset,
+                                onClick = {
+                                    customDayOffset = day.dayOffset
+                                    val validSlots = availableHourSlotsForDay(bookingWindowAnchorMillis, day.dayOffset)
+                                    if (validSlots.none { it.startHour == customHourStart }) {
+                                        validSlots.firstOrNull()?.let { customHourStart = it.startHour }
+                                    }
+                                },
+                                label = { Text(day.label) }
+                            )
+                        }
+                    }
+                    if (availableCustomSlots.isEmpty()) {
+                        Text(
+                            text = "Hôm nay đã hết khung giờ nhận lịch, vui lòng chọn ngày mai hoặc ngày khác.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            availableCustomSlots.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    pair.forEach { slot ->
+                                        FilterChip(
+                                            selected = selectedCustomHourSlot?.startHour == slot.startHour,
+                                            onClick = { customHourStart = slot.startHour },
+                                            label = { Text(slot.label) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if (!needsQuote && !isWarrantyClaim && selectedService != null) {

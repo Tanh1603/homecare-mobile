@@ -151,13 +151,13 @@ fun Modifier.CustomerProfileScreen(
                                 tint = HcBrandAccent,
                                 modifier = Modifier.size(12.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.customer_profile_loyalty_badge),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = HcStatusWarning
-                            )
+                             Spacer(modifier = Modifier.width(4.dp))
+                             Text(
+                                 text = stringResource(R.string.customer_profile_loyalty_badge),
+                                 fontSize = 11.sp,
+                                 fontWeight = FontWeight.SemiBold,
+                                 color = HcStatusWarning
+                             )
                         }
                     }
                 }

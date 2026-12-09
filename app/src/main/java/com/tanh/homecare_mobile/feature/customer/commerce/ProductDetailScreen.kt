@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +34,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.components.HcNetworkImage
+import com.tanh.homecare_mobile.ui.components.HcNoImagePlaceholder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,10 +62,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
@@ -276,19 +284,51 @@ fun ProductDetailScreen(
                         .padding(paddingValues)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    // Placeholder Ảnh sản phẩm
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(240.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = prd.name.take(2).uppercase(),
-                            fontSize = 64.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                    val productImages = listOfNotNull(
+                        prd.imageUrl?.takeIf { it.isNotBlank() }?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
+                    )
+                    if (productImages.isNotEmpty()) {
+                        val pagerState = rememberPagerState(pageCount = { productImages.size })
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                HcNetworkImage(
+                                    model = productImages[page],
+                                    contentDescription = prd.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            if (productImages.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(12.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.Black.copy(alpha = 0.55f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "${pagerState.currentPage + 1}/${productImages.size}",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        HcNoImagePlaceholder(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(240.dp)
                         )
                     }
 

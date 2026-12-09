@@ -67,4 +67,9 @@ interface NotificationApiService {
     suspend fun markAsRead(
         @Path("notificationId") notificationId: String
     ): Response<ApiEnvelope<NotificationItemDto>>
+
+    @DELETE("notifications/{notificationId}")
+    suspend fun deleteNotification(
+        @Path("notificationId") notificationId: String
+    ): Response<Unit>
 }

@@ -103,4 +103,20 @@ class NotificationRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun deleteNotification(notificationId: String): Result<Unit> {
+        return try {
+            val response = apiService.deleteNotification(notificationId)
+            if (response.isSuccessful) {
+                val remaining = _notifications.value.filterNot { it.id == notificationId }
+                _notifications.value = remaining
+                _unreadCount.value = remaining.count { !it.read }
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("Không thể xóa thông báo (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

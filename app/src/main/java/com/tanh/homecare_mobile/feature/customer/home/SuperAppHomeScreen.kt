@@ -376,23 +376,15 @@ fun ProductGridCard(
                     .aspectRatio(1f)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                if (!product.imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = product.imageUrl,
-                        contentDescription = product.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.Build,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .size(44.dp)
-                            .align(Alignment.Center)
-                    )
-                }
+                val resolvedImg = product.imageUrl
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { com.tanh.homecare_mobile.core.media.resolveMediaUrl(it, com.tanh.homecare_mobile.BuildConfig.API_BASE_URL) }
+                com.tanh.homecare_mobile.ui.components.HcNetworkImage(
+                    model = resolvedImg,
+                    contentDescription = product.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
 
                 // After-Sales Policy Badge (Top Left)
                 if (product.hasWarranty) {

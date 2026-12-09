@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
@@ -73,10 +74,16 @@ data class TechNotificationItem(
 )
 
 private fun extractBookingId(dto: NotificationItemDto): String? {
-    val link = dto.deeplink
-    if (!link.isNullOrBlank() && (link.contains("/bookings/") || link.contains("/requests/"))) {
-        val id = link.substringAfterLast("/").trim()
-        if (id.isNotBlank()) return id
+    val link = dto.deeplink?.trim().orEmpty()
+    if (link.isNotBlank()) {
+        val uri = runCatching { java.net.URI(link) }.getOrNull()
+        val segments = (uri?.path ?: "").split('/').filter(String::isNotBlank)
+        val customScheme = uri?.scheme.equals("homecare", ignoreCase = true) && !uri?.host.isNullOrBlank()
+        val target = if (customScheme) uri?.host else segments.firstOrNull()
+        val id = if (customScheme) segments.firstOrNull() else segments.getOrNull(1)
+        if (!id.isNullOrBlank() && (target.equals("bookings", ignoreCase = true) || target.equals("requests", ignoreCase = true))) {
+            return id
+        }
     }
     if (dto.body.contains("#")) {
         val code = dto.body.substringAfter("#").trim().takeWhile { it.isLetterOrDigit() || it == '-' }
@@ -280,6 +287,21 @@ fun TechNotificationInboxScreen(
                                         fontSize = 10.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+
+                                if (repository != null) {
+                                    IconButton(
+                                        onClick = {
+                                            coroutineScope.launch { repository.deleteNotification(notif.id) }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "Xóa thông báo",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

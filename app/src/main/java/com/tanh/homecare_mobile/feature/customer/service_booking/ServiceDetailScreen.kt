@@ -11,12 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -50,8 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +62,8 @@ import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.components.HcNetworkImage
+import com.tanh.homecare_mobile.ui.components.HcNoImagePlaceholder
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,33 +116,42 @@ fun ServiceDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (srv.priceType == "QUOTE_REQUIRED") "Khảo sát & Báo giá" else "Giá dịch vụ niêm yết",
                                 fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = srv.formattedPrice,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                         Button(
                             onClick = { onBookService(srv.id, srv.providerId) },
                             enabled = srv.active,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.width(156.dp)
                         ) {
                             Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -184,30 +198,63 @@ fun ServiceDetailScreen(
             ) {
                 if (galleryUrls.isNotEmpty()) {
                     item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(galleryUrls) { url ->
-                                AsyncImage(
-                                    model = url,
+                        val pagerState = rememberPagerState(pageCount = { galleryUrls.size })
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(216.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                HcNetworkImage(
+                                    model = galleryUrls[page],
                                     contentDescription = "Hình ảnh ${srv.name}",
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .width(260.dp)
-                                        .height(168.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
+                            if (galleryUrls.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.Black.copy(alpha = 0.55f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "${pagerState.currentPage + 1}/${galleryUrls.size}",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
                         }
+                    }
+                } else {
+                    item {
+                        HcNoImagePlaceholder(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(216.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
                     }
                 }
 
                 item {
                     Card(
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
@@ -223,6 +270,7 @@ fun ServiceDetailScreen(
                             )
                             Row(
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .clickable { onProviderClick(srv.providerId) }
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -238,6 +286,8 @@ fun ServiceDetailScreen(
                                     text = srv.providerName ?: "Đơn vị cung cấp HomeCare",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -262,11 +312,12 @@ fun ServiceDetailScreen(
 
                 item {
                     Card(
+                        modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text("Chi phí, Thời lượng & Bảo hành", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -337,16 +388,17 @@ fun ServiceDetailScreen(
                 if (!srv.includedWork.isNullOrBlank() || !srv.excludedWork.isNullOrBlank() || !srv.preparationNotes.isNullOrBlank()) {
                     item {
                         Card(
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text("Phạm vi công việc & Lưu ý", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 if (!srv.includedWork.isNullOrBlank()) {
-                                    Row(verticalAlignment = Alignment.Top) {
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                                         Icon(
                                             Icons.Default.CheckCircle,
                                             contentDescription = null,
@@ -354,14 +406,14 @@ fun ServiceDetailScreen(
                                             modifier = Modifier.size(16.dp).padding(top = 2.dp)
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text("Bao gồm:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                             Text(srv.includedWork, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
                                 if (!srv.excludedWork.isNullOrBlank()) {
-                                    Row(verticalAlignment = Alignment.Top) {
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                                         Icon(
                                             Icons.Default.Close,
                                             contentDescription = null,
@@ -369,14 +421,14 @@ fun ServiceDetailScreen(
                                             modifier = Modifier.size(16.dp).padding(top = 2.dp)
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text("Không bao gồm:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                             Text(srv.excludedWork, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
                                 if (!srv.preparationNotes.isNullOrBlank()) {
-                                    Row(verticalAlignment = Alignment.Top) {
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                                         Icon(
                                             Icons.Default.Info,
                                             contentDescription = null,
@@ -384,7 +436,7 @@ fun ServiceDetailScreen(
                                             modifier = Modifier.size(16.dp).padding(top = 2.dp)
                                         )
                                         Spacer(Modifier.width(8.dp))
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text("Khách hàng cần chuẩn bị:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                             Text(srv.preparationNotes, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -398,11 +450,12 @@ fun ServiceDetailScreen(
                 if (srv.attributeDetails.isNotEmpty()) {
                     item {
                         Card(
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("Thông số chuyên môn", fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -410,7 +463,7 @@ fun ServiceDetailScreen(
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.Top
                                     ) {
                                         Text(
                                             text = attr.label,
@@ -425,6 +478,8 @@ fun ServiceDetailScreen(
                                             text = attr.displayValue,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier.weight(1f),
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
@@ -440,11 +495,12 @@ fun ServiceDetailScreen(
                 ) {
                     item {
                         Card(
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("Thiết bị phù hợp", fontWeight = FontWeight.Bold, fontSize = 15.sp)

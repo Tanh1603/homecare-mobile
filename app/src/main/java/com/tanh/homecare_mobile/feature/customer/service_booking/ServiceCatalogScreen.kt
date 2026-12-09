@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -290,16 +291,14 @@ fun ServiceCatalogScreen(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.Top
                                     ) {
-                                        if (thumbUrl != null) {
-                                            AsyncImage(
-                                                model = thumbUrl,
-                                                contentDescription = srv.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(56.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                            )
-                                        }
+                                        com.tanh.homecare_mobile.ui.components.HcNetworkImage(
+                                            model = thumbUrl,
+                                            contentDescription = srv.name,
+                                            compactFallback = true,
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = srv.name,
@@ -376,13 +375,17 @@ fun ServiceCatalogScreen(
 
                                         Button(
                                             onClick = { onServiceSelected(srv.id, srv.providerId) },
-                                            shape = RoundedCornerShape(8.dp)
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier.width(148.dp)
                                         ) {
-                                            Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
+                                            Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(5.dp))
                                             Text(
                                                 text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
-                                                fontSize = 12.sp
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }

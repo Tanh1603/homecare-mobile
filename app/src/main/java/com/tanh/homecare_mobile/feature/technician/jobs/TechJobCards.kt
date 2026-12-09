@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
@@ -224,7 +225,7 @@ internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
             "ARRIVED" -> stringResource(R.string.tech_survey_step_arrived)
             "DIAGNOSED" -> stringResource(R.string.tech_survey_step_diagnosed)
             else -> if (isWaitingSurveyQuote) {
-                "Chờ tổ chức gửi báo giá · Chạm thẻ để xem chi tiết"
+                "Đang chờ tổ chức gửi báo giá"
             } else {
                 stringResource(
                     if (TechnicianWorkflowValidator.hasSurveyResult(job)) {
@@ -294,7 +295,9 @@ internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
             Text(
                 text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -322,6 +325,8 @@ internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
                 Text(
                     text = job.address,
                     style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -423,7 +428,9 @@ internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -
             Text(
                 text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
             if (!job.preferredStart.isNullOrBlank()) {
@@ -437,12 +444,11 @@ internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -
                     )
                     Spacer(modifier = Modifier.width(HcSpacing.xs))
                     Text(
-                        text = stringResource(
-                            R.string.tech_appointment_customer_prefix,
-                            com.tanh.homecare_mobile.core.format.formatLocalBookingTime(job.preferredStart) ?: job.preferredStart
-                        ),
+                        text = com.tanh.homecare_mobile.core.format.formatLocalBookingTime(job.preferredStart) ?: job.preferredStart,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = HcBrandSecondary
                     )
                 }
@@ -461,6 +467,8 @@ internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -
                 Text(
                     text = job.address,
                     style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

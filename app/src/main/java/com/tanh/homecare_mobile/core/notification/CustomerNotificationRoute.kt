@@ -3,25 +3,40 @@ package com.tanh.homecare_mobile.core.notification
 import com.tanh.homecare_mobile.navigation.AppRoutes
 import java.net.URI
 
-internal fun resolveCustomerNotificationRoute(deeplink: String?): String {
+internal fun resolveCustomerNotificationRoute(
+    deeplink: String?,
+    eventType: String? = null
+): String {
     val link = deeplink?.trim().orEmpty()
-    val uri = runCatching { URI(link) }.getOrNull()
-        ?: return AppRoutes.customerHome(tab = "ACTIVITY")
-    val segments = (uri.path ?: "").split('/').filter(String::isNotBlank)
-    val customScheme = uri.scheme.equals("homecare", ignoreCase = true) && uri.host != null
-    val target = if (customScheme) uri.host else segments.firstOrNull()
-    val expectedSegments = if (customScheme) 1 else 2
-    if (segments.size != expectedSegments) {
-        return AppRoutes.customerHome(tab = "ACTIVITY")
-    }
-    val id = (if (customScheme) segments.firstOrNull() else segments.getOrNull(1))
-        ?.takeIf { it.isNotBlank() }
-        ?: return AppRoutes.customerHome(tab = "ACTIVITY")
+    val uri = if (link.isNotEmpty()) runCatching { URI(link) }.getOrNull() else null
+    if (uri != null) {
+        val segments = (uri.path ?: "").split('/').filter(String::isNotBlank)
+        val customScheme = uri.scheme.equals("homecare", ignoreCase = true) && !uri.host.isNullOrBlank()
+        val target = if (customScheme) uri.host else segments.firstOrNull()
+        val id = if (customScheme) segments.firstOrNull() else segments.getOrNull(1)
+        val subRoute = if (customScheme) segments.getOrNull(1) else segments.getOrNull(2)
 
-    return when (target?.lowercase()) {
-        "devices" -> AppRoutes.customerHome(tab = "DEVICES")
-        "requests", "quotations" -> "${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$id"
-        "bookings" -> AppRoutes.customerBookingDetail(id)
+        if (!id.isNullOrBlank()) {
+            return when (target?.lowercase()) {
+                "devices", "warranties" -> AppRoutes.customerHome(tab = "DEVICES")
+                "requests", "quotations" -> "${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$id"
+                "bookings" -> {
+                    if (subRoute.equals("quotation", ignoreCase = true)) {
+                        "${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/$id"
+                    } else {
+                        AppRoutes.customerBookingDetail(id)
+                    }
+                }
+                "orders", "returns", "disputes" -> AppRoutes.customerHome(tab = "ACTIVITY")
+                else -> AppRoutes.customerHome(tab = "ACTIVITY")
+            }
+        }
+    }
+
+    val upperType = eventType?.uppercase().orEmpty()
+    return when {
+        upperType.contains("WARRANTY") || upperType.contains("DEVICE") ->
+            AppRoutes.customerHome(tab = "DEVICES")
         else -> AppRoutes.customerHome(tab = "ACTIVITY")
     }
 }
