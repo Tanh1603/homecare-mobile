@@ -74,7 +74,7 @@ fun HouseholdSelectionModalBottomSheet(
             Text(
                 text = "Quản lý thiết bị và dịch vụ theo từng địa chỉ",
                 fontSize = 13.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(Modifier.height(16.dp))
@@ -112,7 +112,7 @@ fun HouseholdSelectionModalBottomSheet(
                             Icon(
                                 Icons.Default.Home,
                                 contentDescription = null,
-                                tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray,
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(Modifier.width(12.dp))
@@ -126,7 +126,7 @@ fun HouseholdSelectionModalBottomSheet(
                                 Text(
                                     text = home.address,
                                     fontSize = 12.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             if (isSelected) {
