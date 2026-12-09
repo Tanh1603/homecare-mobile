@@ -26,28 +26,28 @@ colors:
   status-info: "#0f766e"
 typography:
   headline:
-    fontFamily: "SansSerif (Roboto)"
-    fontSize: "28sp"
-    fontWeight: 700
-    lineHeight: 1.21
-    letterSpacing: "-0.5sp"
+    fontFamily: "Be Vietnam Pro (res/font, offline)"
+    fontSize: "24sp"
+    fontWeight: 600
+    lineHeight: 1.33
+    letterSpacing: "-0.25sp"
   title:
-    fontFamily: "SansSerif (Roboto)"
+    fontFamily: "Be Vietnam Pro (res/font, offline)"
     fontSize: "18sp"
     fontWeight: 600
     lineHeight: 1.33
   body:
-    fontFamily: "SansSerif (Roboto)"
+    fontFamily: "Be Vietnam Pro (res/font, offline)"
     fontSize: "16sp"
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "SansSerif (Roboto)"
+    fontFamily: "Be Vietnam Pro (res/font, offline)"
     fontSize: "14sp"
-    fontWeight: 600
+    fontWeight: 500
     lineHeight: 1.43
   mono:
-    fontFamily: "Monospace"
+    fontFamily: "Monospace (HcTypography.monoCode)"
     fontSize: "11sp"
     fontWeight: 500
     lineHeight: 1.45
@@ -118,32 +118,37 @@ Brand and surface roles come from `MaterialTheme.colorScheme` (`LightColorScheme
 
 ## Typography
 
-**Display & Body Font:** Material 3 system `FontFamily.SansSerif` (Roboto) defined in `Type.kt` and `HcTypography`.
-**Label/Mono Font:** `FontFamily.Monospace` (`labelSmall`, `11.sp`) strictly for booking/order/device codes.
+**Display & Body Font:** Offline `Be Vietnam Pro` (`BeVietnamProFontFamily`, Regular 400 / Medium 500 / SemiBold 600 / Bold 700 under `app/src/main/res/font/be_vietnam_pro_*.ttf`, license at `LICENSES/BeVietnamPro-OFL.txt`) assigned across all Material 3 `Typography` roles and `HcTypography`.
+**Label/Mono Font:** `FontFamily.Monospace` (`HcTypography.monoCode`, `11.sp`) strictly for copyable booking/order/device codes — never for ordinary metadata captions (`labelMedium`, `12.sp`).
 
 ### Hierarchy
-- **Headline Large / Medium** (`28.sp` Bold / `22.sp` SemiBold): Screen and top section headings.
-- **Title Large / Medium** (`18.sp` SemiBold / `16.sp` Medium): Card titles and sub-section labels.
+- **Headline Large / Medium** (`24.sp` SemiBold / `20.sp` SemiBold): Screen and top section headings (`Page title = 24sp`).
+- **Title Large / Medium** (`18.sp` SemiBold / `16.sp` SemiBold): Section titles (`18sp`), service/job titles (`16sp`), and card titles.
 - **Body Large / Medium** (`16.sp` / `14.sp` Normal): Primary reading and instruction copy.
-- **Label Large / Small** (`14.sp` SemiBold / `11.sp` Monospace): Control labels and copyable identifiers; metric emphasis uses `HcTypography.metricValue` (`22.sp` ExtraBold) and `heroStatValue` (`26.sp` ExtraBold).
+- **Label Large / Medium** (`14.sp` / `12.sp` Medium–SemiBold): Control labels, metadata (`12–13sp`), and navigation items; price highlights (`HcPriceText`) use `20.sp` SemiBold, while metric emphasis uses `HcTypography.metricValue` (`22.sp` ExtraBold) and `heroStatValue` (`26.sp` ExtraBold).
 
 ### Named Rules
 **The Elastic sp Rule.** Declare every text size in `sp` and verify screens at `font_scale = 1.3` (`adb shell settings put system font_scale 1.3`) so stepper columns and filter chips never clip.
 
 ## Layout
 
-- **Material Navigation**: Compact phone screens use a Material 3 `NavigationBar` (`5` customer tabs: `Trang chủ`, `Dịch vụ`, `Hoạt động`, `Thiết bị`, `Tài khoản`). Use `NavigationRail` on expanded tablet widths rather than stretching a phone bottom bar.
-- **System Integration**: Honor edge-to-edge `WindowInsets` (status bar, navigation bar, cutout, IME clearance) and predictive system Back gestures on every route and sheet.
+- **Material Navigation**: Compact phone screens use a Material 3 `NavigationBar` (`5` customer tabs: `Trang chủ`, `Dịch vụ`, `Hoạt động`, `Thiết bị`, `Tài khoản`). Standalone flows such as independent Service Search (`CUSTOMER_SERVICE_CATALOG?search=true`) hide the bottom navigation bar and isolate route-scoped `BookingViewModel` state + DataStore recents (`RecentServiceSearchStore`).
+- **Contextual Headers (Customer Polish)**:
+  - **Trang chủ (`SuperAppHomeScreen`)**: Collapsing `ServiceHomeHeader` (`AnimatedContent` synced to scroll direction) paired with in-list quick service shortcuts, priority booking card, and featured services.
+  - **Dịch vụ (`ServiceCatalogScreen`)**: Tab mode renders search pill + outlined `"Lọc"` button + category chips + vertical cards directly on `surface`/`background` without redundant TopAppBar or Back arrow; Standalone and Search modes preserve Back navigation.
+  - **Hoạt động (`CustomerActivityListScreen`)**: `SingleChoiceSegmentedButtonRow` (`Đang xử lý` / `Lịch sử`) + `FilterChip` row (`Tất cả` / `Dịch vụ` / `Đơn hàng`) without redundant TopAppBar.
+  - **Thiết bị (`ApplianceInventoryListScreen`)**: Contextual `"Thiết bị gia đình"` header with household switcher and `+ Thêm thiết bị` primary CTA.
+- **System Integration**: Honor edge-to-edge `WindowInsets` cleanly once per scaffold boundary (inner tab screens set `WindowInsets(0, 0, 0, 0)` inside `CustomerMainScaffold`) and predictive system Back gestures (including IME-first dismissal on Search).
 - **Touch Targets**: Minimum `48.dp x 48.dp` (`HcTouchTarget.minSize = 48.dp`) for every tappable control, icon button, and action row, separated by at least `{spacing.sm}` (`8.dp`).
 
 ## Elevation & Depth
 
-- Use Material 3 surface tonal hierarchy (`background` → `surface` → `surfaceVariant`) plus `HcElevation` tokens (`none = 0.dp`, `card = 2.dp`, `cardHover = 4.dp`, `bottomBar = 8.dp`, `dialog = 16.dp`) with crisp `1.dp` hairline borders (`HcLightBorder` / `HcDarkBorder`) instead of heavy drop shadows.
+- **Hybrid Material 3**: Standard list and detail cards use `HcRadius.lg` (`16.dp`) with `1.dp` `outlineVariant` borders and `HcElevation.none` (`0.dp`), avoiding stacked drop shadows. Priority active-booking banners and quick shortcuts use subtle tonal fills (`primaryContainer` / `warningContainer`), reserving elevation (`bottomBar = 8.dp`, `dialog = 16.dp`) for bottom bars, FABs, sheets, and dialogs.
 
 ## Shapes
 
 - Standardize all Compose shapes on `HcRadius` (`xs = 4.dp`, `sm = 8.dp`, `md = 12.dp`, `lg = 16.dp`, `xl = 24.dp`, `full = 999.dp`) rather than ad-hoc `RoundedCornerShape(...)` literals inside feature screens.
-- Cards and buttons use `{rounded.md}` (`12.dp`); compact badges (`HcStatusBadge`) use `{rounded.sm}` (`8.dp`).
+- List/detail cards use `{rounded.lg}` (`16.dp`); buttons and text inputs use `{rounded.md}` (`12.dp`); compact badges (`HcStatusBadge`) use `{rounded.sm}` (`8.dp`).
 
 ## Components
 
