@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,13 +9,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -40,6 +44,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import java.util.Locale
 
@@ -138,7 +144,12 @@ fun ServiceRequestQuotationScreen(
                     ?.note
                 if (!surveyNote.isNullOrBlank()) {
                     item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(
+                            shape = RoundedCornerShape(HcRadius.lg),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Column(
                                 Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -182,7 +193,11 @@ fun ServiceRequestQuotationScreen(
 
 @Composable
 private fun ReloadQuotationButton(onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick) { Text(stringResource(R.string.quotation_reload)) }
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(HcRadius.md),
+        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+    ) { Text(stringResource(R.string.quotation_reload)) }
 }
 
 @Composable
@@ -222,7 +237,12 @@ private fun QuotationCard(
         selectedStart > System.currentTimeMillis() &&
         (minimumRepairTime == null || selectedStart >= minimumRepairTime)
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        shape = RoundedCornerShape(HcRadius.lg),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 stringResource(if (isRevised) R.string.quotation_revised else R.string.quotation_initial),
@@ -276,7 +296,10 @@ private fun QuotationCard(
                 OutlinedButton(
                     onClick = { showAppointment = true },
                     enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(HcRadius.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = HcTouchTarget.minSize)
                 ) {
                     Text(stringResource(if (selectedWindow == null) R.string.quotation_choose_slot else R.string.quotation_change_slot))
                 }
@@ -294,7 +317,10 @@ private fun QuotationCard(
                 Button(
                     onClick = { onAccept(selectedWindow) },
                     enabled = !isSubmitting && (validSelection || (!requiresAppointment && selectedWindow == null)),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(HcRadius.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = HcTouchTarget.minSize)
                 ) {
                     Text(stringResource(if (isSubmitting) R.string.quotation_processing else R.string.quotation_accept))
                 }
@@ -303,7 +329,10 @@ private fun QuotationCard(
                 OutlinedButton(
                     onClick = { showRejectSheet = true },
                     enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(HcRadius.md),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = HcTouchTarget.minSize)
                 ) { Text(stringResource(R.string.quotation_reject)) }
             }
         }

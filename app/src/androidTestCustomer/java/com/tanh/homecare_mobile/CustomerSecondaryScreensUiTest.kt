@@ -25,6 +25,12 @@ import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
 import com.tanh.homecare_mobile.feature.customer.household.MaintenanceScheduleDto
 import com.tanh.homecare_mobile.feature.customer.household.WarrantyDto
 import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
+import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceDetailScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
 import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -136,5 +142,54 @@ class CustomerSecondaryScreensUiTest {
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithText("Đã hiểu").assertIsDisplayed().performClick()
+    }
+
+    @Test
+    fun serviceDetailShowsFixedPricingAndMeetsAccessibilityTargets() {
+        val sampleService = ServiceOfferingDto(
+            id = "srv-1",
+            providerId = "prv-1",
+            providerName = "Điện Lạnh Thành Tâm",
+            name = "Vệ sinh và bảo dưỡng máy lạnh treo tường",
+            category = "AC",
+            priceType = "FIXED",
+            basePrice = 150_000L,
+            estimatedDurationMinutes = 60,
+            workmanshipDurationDays = 30
+        )
+        val bookingRepo = object : BookingRepository {
+            override suspend fun listServices(category: String?) = Result.success(listOf(sampleService))
+            override suspend fun getService(serviceId: String) = Result.success(sampleService)
+            override suspend fun getProvider(providerId: String) = Result.failure<ProviderDto>(NotImplementedError())
+            override suspend fun createBooking(request: CreateBookingRequest) = Result.failure<BookingDto>(NotImplementedError())
+            override suspend fun listBookings(status: String?) = Result.success(emptyList<BookingDto>())
+            override suspend fun getBooking(bookingId: String) = Result.failure<BookingDto>(NotImplementedError())
+        }
+        var bookedPair: Pair<String, String>? = null
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                HomecaremobileTheme(darkTheme = false, dynamicColor = false) {
+                    ServiceDetailScreen(
+                        serviceId = "srv-1",
+                        repository = bookingRepo,
+                        onBackClick = {},
+                        onProviderClick = {},
+                        onBookService = { srvId, prvId -> bookedPair = srvId to prvId }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(3_000) {
+            composeRule.onAllNodesWithText("Giá trọn gói: 150.000 ₫").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Điện Lạnh Thành Tâm").assertIsDisplayed()
+        composeRule.onNodeWithText("Đặt lịch ngay")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals("srv-1" to "prv-1", bookedPair)
     }
 }
