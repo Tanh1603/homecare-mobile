@@ -82,3 +82,37 @@ internal fun formatSpecialtyLabel(code: String?): String {
     if (trimmed.isBlank()) return ""
     return resolveCategoryLabel(trimmed) ?: trimmed
 }
+
+internal fun formatPartSourceLabel(code: String?): String? = when (code?.trim()?.uppercase()) {
+    null, "" -> null
+    "CUSTOMER_SUPPLIED" -> "Khách tự chuẩn bị"
+    "PROVIDER_STOCK" -> "Kho đơn vị cung cấp"
+    "HOMECARE_ORDER" -> "Đơn hàng HomeCare"
+    "WORKMANSHIP" -> "Vật tư thi công"
+    else -> "Nguồn khác"
+}
+
+internal fun formatPartsWarrantyStatusLabel(code: String?): String? = when (code?.trim()?.uppercase()) {
+    null, "" -> null
+    "AVAILABLE" -> "Có bảo hành linh kiện"
+    "NONE" -> "Không bảo hành riêng"
+    "UNVERIFIED" -> "Chưa xác minh bảo hành"
+    else -> "Đang cập nhật"
+}
+
+internal fun formatWarrantyCategoryLabel(code: String?): String = when (code?.trim()?.uppercase()) {
+    "PRODUCT_MANUFACTURER" -> "Bảo hành hãng"
+    "WORKMANSHIP" -> "Bảo hành tay nghề"
+    "PARTS" -> "Bảo hành linh kiện"
+    else -> "Yêu cầu bảo hành"
+}
+
+internal fun formatWarrantyClaimStatusLabel(code: String?): String = when (code?.trim()?.uppercase()) {
+    "SUBMITTED" -> "Đã gửi yêu cầu"
+    "PENDING_VERIFICATION" -> "Chờ xác minh"
+    "VERIFIED" -> "Đã xác minh"
+    "ACCEPTED" -> "Đã tiếp nhận"
+    "REJECTED" -> "Từ chối"
+    "CLOSED" -> "Đã đóng"
+    else -> "Đang xử lý"
+}

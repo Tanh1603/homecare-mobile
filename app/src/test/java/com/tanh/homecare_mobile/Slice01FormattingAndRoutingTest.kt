@@ -2,7 +2,11 @@ package com.tanh.homecare_mobile
 
 import com.tanh.homecare_mobile.core.format.clearDynamicServiceCategories
 import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.formatPartSourceLabel
+import com.tanh.homecare_mobile.core.format.formatPartsWarrantyStatusLabel
 import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
+import com.tanh.homecare_mobile.core.format.formatWarrantyCategoryLabel
+import com.tanh.homecare_mobile.core.format.formatWarrantyClaimStatusLabel
 import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
@@ -121,5 +125,18 @@ class Slice01FormattingAndRoutingTest {
                 apiBaseUrl = "https://gateway.example.com/api/"
             )
         )
+    }
+
+    @Test
+    fun formatPartAndWarrantyEnumsMapToClearVietnameseLabels() {
+        assertEquals("Kho đơn vị cung cấp", formatPartSourceLabel("PROVIDER_STOCK"))
+        assertEquals("Đơn hàng HomeCare", formatPartSourceLabel("HOMECARE_ORDER"))
+        assertEquals("Khách tự chuẩn bị", formatPartSourceLabel("CUSTOMER_SUPPLIED"))
+        assertEquals("Có bảo hành linh kiện", formatPartsWarrantyStatusLabel("AVAILABLE"))
+        assertEquals("Chưa xác minh bảo hành", formatPartsWarrantyStatusLabel("UNVERIFIED"))
+        assertEquals("Bảo hành tay nghề", formatWarrantyCategoryLabel("WORKMANSHIP"))
+        assertEquals("Bảo hành hãng", formatWarrantyCategoryLabel("PRODUCT_MANUFACTURER"))
+        assertEquals("Chờ xác minh", formatWarrantyClaimStatusLabel("PENDING_VERIFICATION"))
+        assertEquals("Đã tiếp nhận", formatWarrantyClaimStatusLabel("ACCEPTED"))
     }
 }

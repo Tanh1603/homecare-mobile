@@ -191,7 +191,7 @@ fun CartCheckoutScreen(
                                 if (attachInstallNow) {
                                     Text(
                                         text = "Sản phẩm: ${String.format(java.util.Locale.GERMANY, "%,d ₫", viewModel.cartManager.totalAmount)} + Lắp đặt: ${String.format(java.util.Locale.GERMANY, "%,d ₫", installFee)}",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -255,7 +255,7 @@ fun CartCheckoutScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Giỏ hàng của bạn đang trống", fontSize = 16.sp, color = Color.Gray)
+                    Text("Giỏ hàng của bạn đang trống", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = onBackClick) {
                         Text("Tiếp tục mua sắm")
@@ -314,10 +314,18 @@ fun CartCheckoutScreen(
                                         fontSize = 14.sp
                                     )
                                     if (item.targetDeviceId != null) {
+                                        val (compatLabel, compatColor) = when (item.compatibilityStatus?.uppercase()) {
+                                            "VERIFIED_COMPATIBLE", "COMPATIBLE" ->
+                                                "Tương thích đã xác minh với thiết bị đã chọn" to MaterialTheme.colorScheme.primary
+                                            "INCOMPATIBLE" ->
+                                                "Cảnh báo: không tương thích với thiết bị đã chọn" to MaterialTheme.colorScheme.error
+                                            else ->
+                                                "Chưa xác minh độ tương thích với thiết bị đã chọn" to MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                         Text(
-                                            text = "Thiết bị gắn kết: #${item.targetDeviceId.take(8)} (${item.compatibilityStatus ?: "UNKNOWN"})",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = compatLabel,
+                                            fontSize = 12.sp,
+                                            color = compatColor
                                         )
                                     }
                                     Spacer(Modifier.height(4.dp))
@@ -374,7 +382,7 @@ fun CartCheckoutScreen(
                                         }
                                     )
                                     Text(
-                                        text = "Xác nhận chấp nhận rủi ro tương thích cho thiết bị #${item.targetDeviceId.take(8)}.",
+                                        text = "Tôi hiểu linh kiện chưa được xác minh độ tương thích với thiết bị đã chọn và vẫn muốn đặt hàng.",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )

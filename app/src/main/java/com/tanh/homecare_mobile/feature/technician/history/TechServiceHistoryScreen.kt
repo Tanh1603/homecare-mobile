@@ -108,22 +108,16 @@ fun TechServiceHistoryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.tech_history_hero_title),
-                            color = HcBrandSecondaryLight,
-                            style = HcTypography.badgeLabel
-                        )
-                        Spacer(modifier = Modifier.height(HcSpacing.xs))
-                        Text(
-                            text = formattedTotalEarnings,
+                            text = stringResource(R.string.tech_history_completed_count, uiState.completedJobs.size),
                             color = Color.White,
                             style = HcTypography.heroStatValue
                         )
                         Text(
-                            text = stringResource(R.string.tech_history_hero_subtitle),
-                            color = HcRailTextMuted,
-                            fontSize = 12.sp
+                            text = stringResource(R.string.tech_history_completed_label),
+                            color = HcBrandSecondaryLight,
+                            style = HcTypography.badgeLabel
                         )
                     }
                     IconButton(onClick = { viewModel.loadJobs() }) {
@@ -137,32 +131,32 @@ fun TechServiceHistoryScreen(
 
                 Spacer(modifier = Modifier.height(HcSpacing.md))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(HcRadius.md))
+                        .background(Color.White.copy(alpha = 0.1f))
+                        .padding(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(HcRadius.md))
-                            .background(Color.White.copy(alpha = 0.1f))
-                            .padding(10.dp)
-                    ) {
-                        Column {
-                            Text(
-                                text = stringResource(R.string.tech_history_completed_count, uiState.completedJobs.size),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 18.sp,
-                                color = Color.White
-                            )
-                            Text(
-                                text = stringResource(R.string.tech_history_completed_label),
-                                style = HcTypography.captionLabel,
-                                color = HcRailTextMuted
-                            )
-                        }
+                    Column {
+                        Text(
+                            text = stringResource(R.string.tech_history_hero_title),
+                            style = HcTypography.captionLabel,
+                            color = HcRailTextMuted
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = formattedTotalEarnings,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp,
+                            color = Color.White
+                        )
+                        Text(
+                            text = stringResource(R.string.tech_history_hero_subtitle),
+                            color = HcRailTextMuted,
+                            fontSize = 12.sp
+                        )
                     }
-
                 }
             }
         }

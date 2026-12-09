@@ -279,17 +279,55 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (isWarrantyClaim) {
-                Text("Yêu cầu bảo hành", style = MaterialTheme.typography.titleSmall)
-            } else if (hasPreferredProvider) {
-                Text("Ưu tiên thợ quen", style = MaterialTheme.typography.titleSmall)
+            val flowTitle = when {
+                isWarrantyClaim -> "Yêu cầu bảo hành thiết bị (0 ₫)"
+                needsQuote -> "Quy trình khảo sát & báo giá"
+                purpose?.equals("INSTALLATION", ignoreCase = true) == true -> "Đặt lịch lắp đặt thiết bị"
+                else -> "Đặt lịch trực tiếp theo giá niêm yết"
+            }
+            val flowDescription = when {
+                isWarrantyClaim -> "Yêu cầu được chuyển tới đơn vị phụ trách để kiểm tra và xử lý theo phạm vi bảo hành."
+                needsQuote -> "Đơn vị cung cấp sẽ xem xét yêu cầu, hẹn khảo sát nếu cần và gửi báo giá trước khi bạn xác nhận sửa chữa."
+                purpose?.equals("INSTALLATION", ignoreCase = true) == true -> "Đặt lịch cho kỹ thuật viên lắp đặt thiết bị thuộc đơn hàng của bạn."
+                else -> "Hệ thống điều phối kỹ thuật viên theo lịch hẹn; mọi chi phí phát sinh đều cần bạn phê duyệt."
+            }
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = flowTitle,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        text = flowDescription,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    if (hasPreferredProvider) {
+                        Text(
+                            text = "Ưu tiên đơn vị/thợ bạn đã chọn",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
             if (hasValidInitialService && selectedService != null) {
-                Text(selectedService.name, style = MaterialTheme.typography.titleMedium)
+                Text(selectedService.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             if (needsQuote) {
-                selectedService.providerName?.takeIf { it.isNotBlank() }?.let {
-                    Text("Gửi đến $it", style = MaterialTheme.typography.bodyMedium)
+                selectedService?.providerName?.takeIf { it.isNotBlank() }?.let {
+                    Text("Đơn vị tiếp nhận: $it", style = MaterialTheme.typography.bodyMedium)
                 }
             }
 

@@ -1,5 +1,8 @@
 package com.tanh.homecare_mobile.feature.technician.jobs
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,8 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,13 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
@@ -67,6 +68,31 @@ import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import com.tanh.homecare_mobile.ui.theme.HcTypography
 
+internal fun openMapsForBooking(context: Context, job: BookingDto) {
+    val targetAddress = job.displayAddress.ifBlank { job.address }
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode(targetAddress)}".toUri()))
+    }.onFailure {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    "https://www.google.com/maps/search/?api=1&query=${Uri.encode(targetAddress)}".toUri()
+                )
+            )
+        }
+    }
+}
+
+internal fun dialCustomerForBooking(context: Context, job: BookingDto) {
+    val phone = job.addressSnapshot?.phoneNumber?.trim().orEmpty()
+    if (phone.isNotBlank()) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$phone".toUri()))
+        }
+    }
+}
+
 @Composable
 internal fun ShiftCommandHeroCard(
     technicianTitle: String,
@@ -74,14 +100,12 @@ internal fun ShiftCommandHeroCard(
     inProgressCount: Int,
     assignedCount: Int,
     completedCount: Int,
-    onToggleOnline: () -> Unit,
     onRefresh: () -> Unit
 ) {
     val gradient = Brush.linearGradient(
         colors = listOf(HcBrandRail, HcDarkSurfaceVariant)
     )
     val shiftStatusTint = if (isOnline) HcBrandSecondaryLight else HcRailStatusAmber
-    val switchLabel = stringResource(R.string.tech_shift_toggle_desc)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -124,18 +148,6 @@ internal fun ShiftCommandHeroCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-
-                Switch(
-                    checked = isOnline,
-                    onCheckedChange = { onToggleOnline() },
-                    modifier = Modifier.semantics { contentDescription = switchLabel },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = HcBrandSecondary,
-                        uncheckedThumbColor = HcRailTextMuted,
-                        uncheckedTrackColor = HcRailControlSurface
-                    )
-                )
 
                 IconButton(onClick = onRefresh) {
                     Icon(
@@ -215,7 +227,13 @@ internal fun jobPurposeLabelRes(purpose: String?): Int = when (purpose) {
 internal fun jobPurposeLabel(purpose: String?): String = stringResource(jobPurposeLabelRes(purpose))
 
 @Composable
-internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
+internal fun ActiveJobCard(
+    job: BookingDto,
+    onClick: () -> Unit,
+    showFieldActions: Boolean = true
+) {
+    val context = LocalContext.current
+    val customerPhone = job.addressSnapshot?.phoneNumber?.trim().orEmpty()
     val completedSteps = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
     val nextAction = TechnicianWorkflowValidator.resolveNextActionKind(job)
     val surveyAction = TechnicianWorkflowValidator.nextSurveyAction(job)
@@ -354,12 +372,38 @@ internal fun ActiveJobCard(job: BookingDto, onClick: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            if (showFieldActions) {
+                Spacer(modifier = Modifier.height(HcSpacing.sm))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                ) {
+                    HcOutlinedButton(
+                        text = "Dẫn đường",
+                        onClick = { openMapsForBooking(context, job) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    HcOutlinedButton(
+                        text = "Gọi khách",
+                        onClick = { dialCustomerForBooking(context, job) },
+                        enabled = customerPhone.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -> Unit) {
+internal fun AssignedJobCard(
+    job: BookingDto,
+    onClick: () -> Unit,
+    onStart: () -> Unit,
+    showFieldActions: Boolean = false
+) {
+    val context = LocalContext.current
+    val customerPhone = job.addressSnapshot?.phoneNumber?.trim().orEmpty()
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -495,6 +539,25 @@ internal fun AssignedJobCard(job: BookingDto, onClick: () -> Unit, onStart: () -
                     onClick = onStart,
                     modifier = Modifier.weight(1.5f)
                 )
+            }
+            if (showFieldActions) {
+                Spacer(modifier = Modifier.height(HcSpacing.sm))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                ) {
+                    HcOutlinedButton(
+                        text = "Dẫn đường",
+                        onClick = { openMapsForBooking(context, job) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    HcOutlinedButton(
+                        text = "Gọi khách",
+                        onClick = { dialCustomerForBooking(context, job) },
+                        enabled = customerPhone.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

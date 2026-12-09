@@ -98,6 +98,8 @@ internal fun NavGraphBuilder.customerNavGraph(
             onPauseOrDispose {}
         }
         var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
+        var pendingServiceCategoryHint by rememberSaveable { mutableStateOf<String?>(null) }
+        var hasPendingServiceCategoryReset by rememberSaveable { mutableStateOf(false) }
         val pendingTab by backStackEntry.savedStateHandle
             .getStateFlow<String?>("pendingTab", null)
             .collectAsState()
@@ -137,7 +139,18 @@ internal fun NavGraphBuilder.customerNavGraph(
                             navController.navigate("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId")
                         },
                         onNavigateToServiceDetail = { serviceId ->
-                            navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId")
+                            navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")
+                        },
+                        onNavigateToServices = { categoryHint ->
+                            pendingServiceCategoryHint = categoryHint
+                            hasPendingServiceCategoryReset = categoryHint == null
+                            currentTab = CustomerTab.SERVICES
+                        },
+                        onNavigateToBookingDetail = { bookingId ->
+                            navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId")
+                        },
+                        onNavigateToActivity = {
+                            currentTab = CustomerTab.ACTIVITY
                         },
                         onQuickActionClick = { action ->
                             when (action) {
@@ -171,8 +184,18 @@ internal fun NavGraphBuilder.customerNavGraph(
                     )
                 }
                 CustomerTab.SERVICES -> {
+                    val bookingViewModel: com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel =
+                        model(CustomerDependencies::provideBookingViewModel)
+                    LaunchedEffect(pendingServiceCategoryHint, hasPendingServiceCategoryReset) {
+                        val hint = pendingServiceCategoryHint
+                        if (hint != null || hasPendingServiceCategoryReset) {
+                            bookingViewModel.selectCategoryByHint(hint)
+                            pendingServiceCategoryHint = null
+                            hasPendingServiceCategoryReset = false
+                        }
+                    }
                     ServiceCatalogScreen(
-                        viewModel = model(CustomerDependencies::provideBookingViewModel),
+                        viewModel = bookingViewModel,
                         onBackClick = { currentTab = CustomerTab.HOME },
                         onServiceSelected = { serviceId, providerId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")

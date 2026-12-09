@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -96,7 +98,7 @@ fun ServiceCatalogScreen(
         catalogState.minPrice,
         catalogState.maxPrice,
         catalogState.minRating
-    ).size + catalogState.attributeFilters.size
+    ).size + catalogState.attributeFilters.size + if (catalogState.sort != "rating") 1 else 0
 
     Scaffold(
         topBar = {
@@ -117,24 +119,44 @@ fun ServiceCatalogScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            OutlinedTextField(
-                value = catalogState.searchQuery,
-                onValueChange = { viewModel.updateSearchQuery(it) },
-                placeholder = { Text("Tìm tên dịch vụ hoặc đơn vị cung cấp...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (catalogState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.updateSearchQuery("", debounced = false) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Xóa từ khóa")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            )
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = catalogState.searchQuery,
+                    onValueChange = { viewModel.updateSearchQuery(it) },
+                    placeholder = { Text("Tìm dịch vụ hoặc đơn vị...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (catalogState.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.updateSearchQuery("", debounced = false) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Xóa từ khóa")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+
+                OutlinedButton(
+                    onClick = { showFilterSheet = true },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 52.dp)
+                ) {
+                    Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (activeFilterCount > 0) "Lọc ($activeFilterCount)" else "Lọc",
+                        fontSize = 13.sp
+                    )
+                }
+            }
 
             LazyRow(
                 modifier = Modifier
@@ -169,37 +191,6 @@ fun ServiceCatalogScreen(
                             }
                         },
                         label = { Text(category.name, fontSize = 12.sp) }
-                    )
-                }
-            }
-
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    FilterChip(
-                        selected = activeFilterCount > 0,
-                        onClick = { showFilterSheet = true },
-                        leadingIcon = {
-                            Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = {
-                            Text(
-                                text = if (activeFilterCount > 0) "Bộ lọc ($activeFilterCount)" else "Bộ lọc",
-                                fontSize = 12.sp
-                            )
-                        }
-                    )
-                }
-                items(SORT_OPTIONS, key = { it.first }) { (code, label) ->
-                    FilterChip(
-                        selected = catalogState.sort == code,
-                        onClick = { viewModel.changeSort(code) },
-                        label = { Text(label, fontSize = 12.sp) }
                     )
                 }
             }
@@ -310,33 +301,28 @@ fun ServiceCatalogScreen(
                                             Spacer(Modifier.height(4.dp))
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.clickable {
-                                                    onProviderClick(srv.providerId)
-                                                }
+                                                modifier = Modifier
+                                                    .heightIn(min = 36.dp)
+                                                    .clickable {
+                                                        onProviderClick(srv.providerId)
+                                                    }
                                             ) {
                                                 Icon(
                                                     Icons.Default.Storefront,
                                                     contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
+                                                    modifier = Modifier.size(15.dp),
                                                     tint = MaterialTheme.colorScheme.primary
                                                 )
                                                 Spacer(Modifier.width(4.dp))
                                                 Text(
                                                     text = srv.providerName ?: "Đơn vị cung cấp HomeCare",
-                                                    fontSize = 12.sp,
+                                                    fontSize = 13.sp,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                         }
-
-                                        Text(
-                                            text = srv.formattedPrice,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontSize = 14.sp
-                                        )
                                     }
 
                                     val summary = srv.shortDescription ?: srv.description
@@ -344,8 +330,8 @@ fun ServiceCatalogScreen(
                                         Spacer(Modifier.height(8.dp))
                                         Text(
                                             text = summary,
-                                            fontSize = 12.sp,
-                                            color = Color.DarkGray,
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -358,34 +344,47 @@ fun ServiceCatalogScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.Schedule,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = Color.Gray
-                                            )
-                                            Spacer(Modifier.width(4.dp))
+                                        Column(
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
                                             Text(
-                                                text = "~${srv.estimatedDurationMinutes} phút",
-                                                fontSize = 12.sp,
-                                                color = Color.Gray
+                                                text = srv.formattedPrice,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontSize = 15.sp
                                             )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    Icons.Default.Schedule,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = "~${srv.estimatedDurationMinutes} phút",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
 
                                         Button(
                                             onClick = { onServiceSelected(srv.id, srv.providerId) },
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                            modifier = Modifier.width(148.dp)
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                            modifier = Modifier
+                                                .widthIn(min = 136.dp)
+                                                .heightIn(min = 48.dp)
                                         ) {
-                                            Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(5.dp))
+                                            Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
                                             Text(
                                                 text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
-                                                fontSize = 12.sp,
+                                                fontSize = 13.sp,
                                                 maxLines = 1,
-                                                softWrap = false
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -428,8 +427,8 @@ fun ServiceCatalogScreen(
                 viewModel.resetFilters()
                 showFilterSheet = false
             },
-            onApply = { priceType, minPrice, maxPrice, minRating, attrFilters ->
-                viewModel.applyFilters(priceType, minPrice, maxPrice, minRating, attrFilters)
+            onApply = { priceType, minPrice, maxPrice, minRating, attrFilters, sort ->
+                viewModel.applyFilters(priceType, minPrice, maxPrice, minRating, attrFilters, sort)
                 showFilterSheet = false
             }
         )
@@ -442,9 +441,10 @@ private fun CatalogFilterBottomSheet(
     state: ServiceCatalogUiState,
     onDismiss: () -> Unit,
     onReset: () -> Unit,
-    onApply: (String?, Long?, Long?, Double?, Map<String, String>) -> Unit
+    onApply: (String?, Long?, Long?, Double?, Map<String, String>, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var sortDraft by remember(state.sort) { mutableStateOf(state.sort) }
     var priceTypeDraft by remember(state.priceType) { mutableStateOf(state.priceType) }
     var minPriceDraft by remember(state.minPrice) { mutableStateOf(state.minPrice?.toString() ?: "") }
     var maxPriceDraft by remember(state.maxPrice) { mutableStateOf(state.maxPrice?.toString() ?: "") }
@@ -464,6 +464,17 @@ private fun CatalogFilterBottomSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("Lọc kết quả dịch vụ", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+
+            Text("Sắp xếp theo", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SORT_OPTIONS.forEach { (code, label) ->
+                    FilterChip(
+                        selected = sortDraft == code,
+                        onClick = { sortDraft = code },
+                        label = { Text(label) }
+                    )
+                }
+            }
 
             Text("Hình thức báo giá", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -615,7 +626,8 @@ private fun CatalogFilterBottomSheet(
                             minPriceDraft.trim().toLongOrNull(),
                             maxPriceDraft.trim().toLongOrNull(),
                             minRatingDraft,
-                            attrDraft
+                            attrDraft,
+                            sortDraft
                         )
                     },
                     modifier = Modifier.weight(1f)

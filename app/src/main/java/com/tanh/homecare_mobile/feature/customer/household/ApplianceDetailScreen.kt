@@ -658,7 +658,7 @@ private fun ApplianceInfoTab(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Nguồn gốc: ORDER_AUTO_ACTIVATED",
+                                text = "Nguồn gốc: Kích hoạt tự động từ đơn hàng",
                                 fontWeight = FontWeight.Bold,
                                 color = HcWarrantyGreen,
                                 fontSize = 14.sp

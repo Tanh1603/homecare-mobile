@@ -121,6 +121,32 @@ class BookingViewModel(
         executeCatalogSearch(page = 1, append = false, debounced = false)
     }
 
+    fun selectCategoryByHint(hint: String?) {
+        if (hint.isNullOrBlank()) {
+            loadServices(null)
+            return
+        }
+        val categories = _catalogState.value.categories
+        val matched = when (hint.uppercase()) {
+            "AC" -> categories.firstOrNull {
+                it.code.contains("AC", ignoreCase = true) ||
+                    it.code.contains("AIR_CONDITIONER", ignoreCase = true) ||
+                    it.name.contains("máy lạnh", ignoreCase = true) ||
+                    it.name.contains("điều hòa", ignoreCase = true)
+            }?.code ?: "AC_CLEANING_MAINTENANCE"
+            "WASHER" -> categories.firstOrNull {
+                it.code.contains("WASH", ignoreCase = true) ||
+                    it.name.contains("máy giặt", ignoreCase = true)
+            }?.code ?: "WASHING_MACHINE"
+            "WATER_PURIFIER" -> categories.firstOrNull {
+                it.code.contains("WATER_PURIFIER", ignoreCase = true) ||
+                    it.name.contains("lọc nước", ignoreCase = true)
+            }?.code ?: "WATER_PURIFIER"
+            else -> categories.firstOrNull { it.code.equals(hint, ignoreCase = true) }?.code ?: hint
+        }
+        loadServices(matched)
+    }
+
     fun updateSearchQuery(query: String, debounced: Boolean = true) {
         _catalogState.update { it.copy(searchQuery = query, page = 1, errorMessage = null) }
         executeCatalogSearch(page = 1, append = false, debounced = debounced)
@@ -136,7 +162,8 @@ class BookingViewModel(
         minPrice: Long?,
         maxPrice: Long?,
         minRating: Double?,
-        attributeFilters: Map<String, String>
+        attributeFilters: Map<String, String>,
+        sort: String? = null
     ) {
         _catalogState.update {
             it.copy(
@@ -145,6 +172,7 @@ class BookingViewModel(
                 maxPrice = maxPrice,
                 minRating = minRating,
                 attributeFilters = attributeFilters.filterValues { v -> v.isNotBlank() },
+                sort = sort ?: it.sort,
                 page = 1,
                 errorMessage = null
             )

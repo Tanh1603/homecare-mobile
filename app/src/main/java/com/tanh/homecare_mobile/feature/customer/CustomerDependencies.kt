@@ -36,7 +36,7 @@ object CustomerDependencies {
 
     val mediaUploadRepository by lazy { MediaDependencies.uploadRepository }
 
-    fun provideHomeViewModel(): SuperAppHomeViewModel = SuperAppHomeViewModel(commerceRepository)
+    fun provideHomeViewModel(): SuperAppHomeViewModel = SuperAppHomeViewModel(commerceRepository, bookingRepository)
     fun provideCheckoutViewModel(): CommerceCheckoutViewModel = CommerceCheckoutViewModel(cartManager, commerceRepository)
     fun provideHouseholdViewModel(): HouseholdViewModel =
         HouseholdViewModel(householdRepository, commerceRepository, bookingRepository)

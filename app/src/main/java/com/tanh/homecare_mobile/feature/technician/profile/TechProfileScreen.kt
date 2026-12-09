@@ -58,12 +58,15 @@ import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
 import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
+import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TechProfileScreen(
     onLogout: () -> Unit,
+    isShiftOnline: Boolean = false,
     repository: TechnicianRepository? = null
 ) {
     val context = LocalContext.current
@@ -77,7 +80,8 @@ fun TechProfileScreen(
     val displayName = profile?.fullName ?: "Kỹ thuật viên HomeCare"
     val shortCode = (profile?.id ?: "TECH").take(8).uppercase()
     val providerName = profile?.providerName ?: "Đối tác kỹ thuật HomeCare"
-    val ratingText = String.format(Locale.US, "%.1f", profile?.ratingAvg ?: 5.0)
+    val hasRating = profile?.ratingAvg != null
+    val ratingText = profile?.ratingAvg?.let { String.format(Locale.US, "%.1f", it) } ?: "Chưa có dữ liệu"
     val allocationsText = "${profile?.activeAllocations ?: 0}"
     val expText = "${profile?.experienceYears ?: 0} năm"
     val specialties = profile?.specialties.orEmpty()
@@ -143,11 +147,11 @@ fun TechProfileScreen(
 
                 Spacer(modifier = Modifier.height(HcSpacing.md))
 
-                // Shift Status Pill
+                // Real Shift Status Pill (read-only; controlled from TopBar pill)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(HcStatusSuccessContainer)
+                        .background(if (isShiftOnline) HcStatusSuccessContainer else HcStatusWarningContainer)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -155,12 +159,16 @@ fun TechProfileScreen(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(HcStatusSuccess)
+                                .background(if (isShiftOnline) HcStatusSuccess else HcStatusWarning)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "ĐANG TRONG CA TRỰC • SẴN SÀNG NHẬN VIỆC",
-                            color = HcStatusSuccess,
+                            text = if (isShiftOnline) {
+                                "ĐANG TRONG CA TRỰC • SẴN SÀNG NHẬN VIỆC"
+                            } else {
+                                "ĐANG TẠM NGHỈ • KHÔNG NHẬN ĐƠN MỚI"
+                            },
+                            color = if (isShiftOnline) HcStatusSuccess else HcStatusWarning,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
                         )
@@ -184,9 +192,19 @@ fun TechProfileScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Star, contentDescription = null, tint = HcStarGold, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = null,
+                            tint = if (hasRating) HcStarGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(ratingText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text(
+                            text = ratingText,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (hasRating) 18.sp else 13.sp,
+                            color = if (hasRating) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Text("Đánh giá sao", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

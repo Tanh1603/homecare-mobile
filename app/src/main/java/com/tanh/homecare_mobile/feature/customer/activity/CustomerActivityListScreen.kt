@@ -248,20 +248,39 @@ fun CustomerActivityListScreen(
                                         modifier = Modifier.fillMaxWidth().clickable { onNavigateToBookingDetail(bk.id) }
                                     ) {
                                         Column(modifier = Modifier.padding(HcSpacing.base), verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                                            val bookingFlowTag = when {
+                                                bk.isWarrantyClaim -> "Bảo hành"
+                                                bk.purpose?.equals("INSTALLATION", ignoreCase = true) == true -> "Lắp đặt"
+                                                else -> "Đặt trực tiếp"
+                                            }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(
-                                                    text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(bk.serviceName, bk.purpose),
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp,
-                                                    modifier = Modifier.weight(1f)
-                                                )
+                                                Column(modifier = Modifier.weight(1f).padding(end = HcSpacing.sm)) {
+                                                    Text(
+                                                        text = bookingFlowTag,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                    Text(
+                                                        text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(bk.serviceName, bk.purpose),
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 15.sp
+                                                    )
+                                                }
                                                 HcStatusBadge(status = bk.status, domain = StatusDomain.BOOKING)
                                             }
                                             HcTrackingProgressBar(summary = summary)
+                                            formatLocalBookingTime(bk.preferredStart)?.let { timeText ->
+                                                Text(
+                                                    text = "Lịch hẹn: $timeText",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                             Text(
                                                 text = bk.displayAddress,
                                                 fontSize = 12.sp,
@@ -365,7 +384,7 @@ private fun OrderSummaryCard(
                         ) {
                             Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Hoàn tiền", fontSize = 11.sp)
+                            Text("Hoàn tiền", fontSize = 12.sp)
                         }
                     }
                 }
@@ -426,7 +445,7 @@ private fun OrderSummaryCard(
                         !order.installProductReady -> {
                             Text(
                                 text = "Chờ nhận hàng để đặt lắp đặt",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -474,10 +493,16 @@ private fun ServiceRequestCard(
             modifier = Modifier.padding(HcSpacing.base),
             verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
         ) {
+            Text(
+                text = if (request.priceType == "QUOTE_REQUIRED") "Khảo sát & báo giá" else "Yêu cầu dịch vụ",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary
+            )
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
                 text = "Yêu cầu #${request.id.take(8).uppercase()}",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             HcTrackingProgressBar(summary = summary)

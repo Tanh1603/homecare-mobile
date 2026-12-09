@@ -4,6 +4,11 @@ import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.PriceDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
+import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -178,5 +183,42 @@ class SuperAppHomeViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(1, state.products.size)
         assertEquals("AIR_CONDITIONER_PARTS", state.products[0].category)
+    }
+
+    @Test
+    fun loadsActiveBookingsAndExcludesTerminalBookings() = runTest {
+        val commerceRepo = FakeCommerceRepository(fakeProducts, fakeServices)
+        val bookingRepo = object : BookingRepository {
+            override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> =
+                Result.success(emptyList())
+            override suspend fun getProvider(providerId: String) = Result.failure<ProviderDto>(UnsupportedOperationException())
+            override suspend fun createBooking(request: CreateBookingRequest) = Result.failure<BookingDto>(UnsupportedOperationException())
+            override suspend fun getBooking(bookingId: String) = Result.failure<BookingDto>(UnsupportedOperationException())
+            override suspend fun listBookings(status: String?): Result<List<BookingDto>> = Result.success(
+                listOf(
+                    BookingDto(
+                        id = "bk-active",
+                        serviceId = "srv-01",
+                        serviceName = "Vệ sinh máy lạnh",
+                        address = "12 Nguyễn Trãi",
+                        status = "IN_PROGRESS"
+                    ),
+                    BookingDto(
+                        id = "bk-done",
+                        serviceId = "srv-01",
+                        serviceName = "Sửa máy giặt",
+                        address = "12 Nguyễn Trãi",
+                        status = "COMPLETED"
+                    )
+                )
+            )
+        }
+
+        val viewModel = SuperAppHomeViewModel(commerceRepo, bookingRepo)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(1, state.activeBookings.size)
+        assertEquals("bk-active", state.activeBookings.first().id)
     }
 }

@@ -64,6 +64,16 @@ class NotificationRepositoryTest {
                 Response.error(404, "Not found".toResponseBody("text/plain".toMediaType()))
             }
         }
+
+        override suspend fun deleteNotification(notificationId: String): Response<Unit> {
+            val existed = notifications.any { it.id == notificationId }
+            return if (existed) {
+                notifications = notifications.filterNot { it.id == notificationId }
+                Response.success(204, Unit)
+            } else {
+                Response.error(404, "Not found".toResponseBody("text/plain".toMediaType()))
+            }
+        }
     }
 
     @Test
@@ -150,5 +160,26 @@ class NotificationRepositoryTest {
         assertTrue(okRes.isSuccess)
         assertEquals(null, repository.errorMessage.value)
         assertEquals("homecare://requests/bk-1", repository.notifications.value.first().deeplink)
+    }
+
+    @Test
+    fun testDeleteNotificationRemovesItemAndUpdatesUnreadCount() = runBlocking {
+        val fakeApi = FakeNotificationApiService(
+            shouldSucceed = true,
+            notifications = listOf(
+                NotificationItemDto("1", "u1", "BOOKING", "Đơn mới", "Thợ đã nhận", false, null, "2026-11-13T10:00:00Z"),
+                NotificationItemDto("2", "u1", "ORDER", "Đơn hàng", "Đã giao", true, "2026-11-13T09:00:00Z", "2026-11-13T08:00:00Z")
+            )
+        )
+        val repository = NotificationRepository(fakeApi)
+        repository.fetchNotifications()
+        assertEquals(2, repository.notifications.value.size)
+        assertEquals(1, repository.unreadCount.value)
+
+        val delRes = repository.deleteNotification("1")
+        assertTrue(delRes.isSuccess)
+        assertEquals(1, repository.notifications.value.size)
+        assertEquals("2", repository.notifications.value.first().id)
+        assertEquals(0, repository.unreadCount.value)
     }
 }

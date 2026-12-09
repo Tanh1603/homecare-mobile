@@ -102,6 +102,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     }
                 )
                 3 -> TechProfileScreen(
+                    isShiftOnline = techUiState.isShiftOnline,
                     repository = TechnicianDependencies.technicianRepository,
                     onLogout = {
                         coroutineScope.launch {

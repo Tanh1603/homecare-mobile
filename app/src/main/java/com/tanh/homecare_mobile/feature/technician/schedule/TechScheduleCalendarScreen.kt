@@ -28,22 +28,32 @@ import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -515,9 +525,86 @@ private fun ScheduleChangeRequestSheet(
     var endTime by remember { mutableStateOf("17:00") }
     var reason by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var activeDateTarget by remember { mutableStateOf<String?>(null) } // "FROM" | "TO"
+    var activeTimeTarget by remember { mutableStateOf<String?>(null) } // "START" | "END"
 
     val isoDateRegex = remember { Regex("^\\d{4}-\\d{2}-\\d{2}$") }
     val isoTimeRegex = remember { Regex("^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$") }
+
+    if (activeDateTarget != null) {
+        val currentIso = if (activeDateTarget == "FROM") fromDate else toDate.ifBlank { fromDate }
+        val initialMillis = remember(activeDateTarget, currentIso) {
+            isoDateToUtcMillis(currentIso)
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { activeDateTarget = null },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val pickedIso = utcMillisToIsoDate(millis)
+                            if (activeDateTarget == "FROM") {
+                                fromDate = pickedIso
+                                if (toDate.isNotBlank() && toDate < pickedIso) {
+                                    toDate = pickedIso
+                                }
+                            } else {
+                                toDate = pickedIso
+                            }
+                        }
+                        activeDateTarget = null
+                    }
+                ) {
+                    Text("Chọn")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { activeDateTarget = null }) {
+                    Text("Hủy")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (activeTimeTarget != null) {
+        val currentHm = parseHourMinute(if (activeTimeTarget == "START") startTime else endTime)
+        val timePickerState = rememberTimePickerState(
+            initialHour = currentHm.first,
+            initialMinute = currentHm.second,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { activeTimeTarget = null },
+            title = {
+                Text(if (activeTimeTarget == "START") "Chọn giờ bắt đầu" else "Chọn giờ kết thúc")
+            },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val formatted = String.format(
+                            Locale.US,
+                            "%02d:%02d",
+                            timePickerState.hour,
+                            timePickerState.minute
+                        )
+                        if (activeTimeTarget == "START") startTime = formatted else endTime = formatted
+                        activeTimeTarget = null
+                    }
+                ) {
+                    Text("Xong")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { activeTimeTarget = null }) {
+                    Text("Hủy")
+                }
+            }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -554,36 +641,43 @@ private fun ScheduleChangeRequestSheet(
                 )
             }
 
-            HcTextField(
-                value = fromDate,
-                onValueChange = { fromDate = it },
-                label = "Từ ngày (YYYY-MM-DD)",
-                placeholder = initialDate,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            HcTextField(
-                value = toDate,
-                onValueChange = { toDate = it },
-                label = "Đến ngày (tùy chọn)",
-                placeholder = initialDate,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SchedulePickerButton(
+                    label = "Từ ngày",
+                    value = fromDate,
+                    icon = Icons.Default.CalendarMonth,
+                    onClick = { activeDateTarget = "FROM" },
+                    modifier = Modifier.weight(1f)
+                )
+                SchedulePickerButton(
+                    label = "Đến ngày",
+                    value = toDate.ifBlank { "Cùng ngày" },
+                    icon = Icons.Default.CalendarMonth,
+                    onClick = { activeDateTarget = "TO" },
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             if (requestType != "LEAVE") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HcTextField(
-                        value = startTime,
-                        onValueChange = { startTime = it },
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SchedulePickerButton(
                         label = "Giờ bắt đầu",
-                        placeholder = "08:00",
+                        value = startTime,
+                        icon = Icons.Default.Schedule,
+                        onClick = { activeTimeTarget = "START" },
                         modifier = Modifier.weight(1f)
                     )
-                    HcTextField(
-                        value = endTime,
-                        onValueChange = { endTime = it },
+                    SchedulePickerButton(
                         label = "Giờ kết thúc",
-                        placeholder = "17:00",
+                        value = endTime,
+                        icon = Icons.Default.Schedule,
+                        onClick = { activeTimeTarget = "END" },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -653,6 +747,58 @@ private fun ScheduleChangeRequestSheet(
             Spacer(modifier = Modifier.height(HcSpacing.lg))
         }
     }
+}
+
+@Composable
+private fun SchedulePickerButton(
+    label: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+    ) {
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+private fun isoDateToUtcMillis(iso: String): Long? = runCatching {
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
+    fmt.parse(iso.trim())?.time
+}.getOrNull()
+
+private fun utcMillisToIsoDate(millis: Long): String {
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
+    return fmt.format(millis)
+}
+
+private fun parseHourMinute(raw: String): Pair<Int, Int> {
+    val parts = raw.trim().split(":")
+    val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 8
+    val minute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    return hour to minute
 }
 
 @Composable

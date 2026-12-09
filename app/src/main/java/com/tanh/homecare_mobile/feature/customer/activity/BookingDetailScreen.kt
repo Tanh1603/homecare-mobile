@@ -1,6 +1,10 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
 import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.format.formatPartSourceLabel
+import com.tanh.homecare_mobile.core.format.formatPartsWarrantyStatusLabel
+import com.tanh.homecare_mobile.core.format.formatWarrantyCategoryLabel
+import com.tanh.homecare_mobile.core.format.formatWarrantyClaimStatusLabel
 import com.tanh.homecare_mobile.core.tracking.HcTrackingTimelineCard
 import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
 
@@ -518,9 +522,10 @@ fun BookingDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 else -> uiState.partsUsage.forEach { part ->
-                                    Text("${part.partName} · ${part.quantity} ${part.partSource?.let { "· $it" }.orEmpty()}")
-                                    part.partsWarrantyStatus?.takeIf { it.isNotBlank() }?.let {
-                                        Text("Bảo hành linh kiện: $it", style = MaterialTheme.typography.bodySmall)
+                                    val sourceLabel = formatPartSourceLabel(part.partSource)
+                                    Text("${part.partName} · SL ${part.quantity}${sourceLabel?.let { " · $it" }.orEmpty()}")
+                                    formatPartsWarrantyStatusLabel(part.partsWarrantyStatus)?.let { warrantyText ->
+                                        Text("Bảo hành linh kiện: $warrantyText", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -549,7 +554,10 @@ fun BookingDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 else -> uiState.warrantyClaims.forEach { claim ->
-                                    Text("${claim.warrantyCategory} · ${claim.claimStatus}")
+                                    Text(
+                                        text = "${formatWarrantyCategoryLabel(claim.warrantyCategory)} · ${formatWarrantyClaimStatusLabel(claim.claimStatus)}",
+                                        fontWeight = FontWeight.Medium
+                                    )
                                     Text(claim.issueDescription, style = MaterialTheme.typography.bodySmall)
                                 }
                             }

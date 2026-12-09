@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 // HomeCare Emerald Brand Colors (synced with homecare-logo.svg & homecare-web globals.css)
 val HcBrandPrimary = Color(0xFF0F7A3A)
 val HcBrandPrimaryLight = Color(0xFF16A34A)
+val HcBrandPrimaryDark = Color(0xFF15803D)
 val HcBrandPrimaryContainer = Color(0xFFE8F7EE)
 val HcBrandPrimaryContainerDark = Color(0xFF12291C)
 val HcBrandPrimaryOnDarkContainer = Color(0xFF4ADE80)

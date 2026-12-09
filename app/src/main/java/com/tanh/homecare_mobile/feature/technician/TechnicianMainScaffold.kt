@@ -89,7 +89,7 @@ sealed class TechNavigationItem(
         unselectedIcon = Icons.Outlined.CalendarMonth
     )
     data object History : TechNavigationItem(
-        title = "Thu nhập",
+        title = "Lịch sử",
         selectedIcon = Icons.AutoMirrored.Filled.ReceiptLong,
         unselectedIcon = Icons.AutoMirrored.Outlined.ReceiptLong
     )
@@ -158,7 +158,7 @@ fun TechnicianMainScaffold(
                                 )
                                 .clickable(role = Role.Switch) { onToggleShiftOnline() }
                                 .semantics { stateDescription = shiftStateText }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

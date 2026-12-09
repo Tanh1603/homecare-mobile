@@ -34,12 +34,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +68,7 @@ import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
 import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Modifier.CustomerProfileScreen(
     tokenSessionManager: TokenSessionManager,
@@ -154,7 +158,7 @@ fun Modifier.CustomerProfileScreen(
                              Spacer(modifier = Modifier.width(4.dp))
                              Text(
                                  text = stringResource(R.string.customer_profile_loyalty_badge),
-                                 fontSize = 11.sp,
+                                 fontSize = 12.sp,
                                  fontWeight = FontWeight.SemiBold,
                                  color = HcStatusWarning
                              )
@@ -260,22 +264,51 @@ fun Modifier.CustomerProfileScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         if (showPolicyDialog) {
-            AlertDialog(
+            val policySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
                 onDismissRequest = { showPolicyDialog = false },
-                title = { Text("Điều khoản & Chính sách HomeCare") },
-                text = {
+                sheetState = policySheetState
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+                ) {
                     Text(
-                        "• Bảo hành chính hãng 0 ₫ cho các thiết bị đủ điều kiện.\n" +
-                            "• Đổi/trả linh kiện trong thời hạn quy định theo từng sản phẩm.\n" +
-                            "• Thông tin cá nhân và thiết bị gia đình được bảo mật an toàn trên hệ thống HomeCare."
+                        text = "Điều khoản & Chính sách HomeCare",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
                     )
-                },
-                confirmButton = {
-                    TextButton(onClick = { showPolicyDialog = false }) {
-                        Text("Đã hiểu")
+                    PolicySectionItem(
+                        title = "1. Đặt lịch & Báo giá minh bạch",
+                        body = "Dịch vụ có giá niêm yết cho phép đặt lịch trực tiếp. Với hạng mục cần khảo sát thực tế, kỹ thuật viên sẽ kiểm tra và gửi báo giá trước khi bạn xác nhận thực hiện; mọi chi phí phát sinh đều cần bạn phê duyệt."
+                    )
+                    PolicySectionItem(
+                        title = "2. Chính sách bảo hành",
+                        body = "Thiết bị đủ điều kiện và các hạng mục sửa chữa được bảo hành theo đúng thời hạn, phạm vi lỗi từ nhà sản xuất hoặc đơn vị cung cấp được ghi nhận trên từng đơn hàng và lịch hẹn."
+                    )
+                    PolicySectionItem(
+                        title = "3. Đổi trả linh kiện & Hoàn tiền",
+                        body = "Linh kiện và sản phẩm được áp dụng đổi trả trong số ngày quy định khi còn đủ điều kiện theo chính sách của đơn vị bán."
+                    )
+                    PolicySectionItem(
+                        title = "4. Bảo mật dữ liệu",
+                        body = "Thông tin liên hệ, địa chỉ, thiết bị gia đình và lịch sử chăm sóc chỉ được sử dụng để điều phối kỹ thuật viên, giao hàng và bảo hành trên hệ thống HomeCare."
+                    )
+                    Button(
+                        onClick = { showPolicyDialog = false },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 20.dp)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Đã hiểu", fontWeight = FontWeight.SemiBold)
                     }
                 }
-            )
+            }
         }
 
         // 4. Logout Button
@@ -307,7 +340,7 @@ fun Modifier.CustomerProfileScreen(
         Text(
             text = "HomeCare Super-App v1.0.0 (Build 2026)",
             fontSize = 12.sp,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -396,8 +429,29 @@ private fun ProfileMenuItem(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
             contentDescription = null,
-            tint = Color.Gray,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(14.dp)
+        )
+    }
+}
+
+@Composable
+private fun PolicySectionItem(
+    title: String,
+    body: String
+) {
+    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = body,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

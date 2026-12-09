@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -182,12 +184,14 @@ fun TechWorkExecutionSheet(
 
     val checklistItems = remember {
         mutableStateListOf(
-            "Thiết bị vận hành ổn định, dòng điện đạt chuẩn" to true,
-            "Đã chụp ảnh nghiệm thu sau sửa chữa" to true,
-            "Đã dọn vệ sinh sạch sẽ khu vực làm việc" to true,
-            "Khách hàng đã kiểm tra và xác nhận hoàn thành" to true
+            "Thiết bị vận hành ổn định, dòng điện đạt chuẩn" to false,
+            "Đã chụp ảnh nghiệm thu sau sửa chữa" to false,
+            "Đã dọn vệ sinh sạch sẽ khu vực làm việc" to false,
+            "Khách hàng đã kiểm tra và xác nhận hoàn thành" to false
         )
     }
+    var showPartsSection by remember { mutableStateOf(false) }
+    val allChecklistConfirmed = checklistItems.all { it.second }
 
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasUnsavedChanges = note.isNotBlank() ||
@@ -272,207 +276,230 @@ fun TechWorkExecutionSheet(
                 Spacer(modifier = Modifier.height(HcSpacing.md))
             }
 
-            // 2. Real Parts Request / Usage Section (D-19, BR-PART-01..02 — no mock parts)
+            // 2. Collapsible Parts Request / Usage Section
             if (!isSurvey && (actionKind == "DIAGNOSED" || actionKind == "IN_PROGRESS")) {
-                Text(
-                    text = "Linh kiện & Vật tư thay thế (nếu có):",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = HcBrandPrimary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                HcTextField(
-                    value = partName,
-                    onValueChange = { partName = it },
-                    label = "Tên linh kiện",
-                    placeholder = "VD: Tụ đề máy nén 35uF",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(6.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        .clickable { showPartsSection = !showPartsSection }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HcTextField(
-                        value = partQuantityText,
-                        onValueChange = { partQuantityText = it.filter { ch -> ch.isDigit() } },
-                        label = "Số lượng",
-                        modifier = Modifier.weight(1f)
-                    )
-                    HcTextField(
-                        value = partUnitPriceText,
-                        onValueChange = { partUnitPriceText = it.filter { ch -> ch.isDigit() } },
-                        label = "Đơn giá (VND)",
-                        modifier = Modifier.weight(1.4f)
-                    )
-                    HcTextField(
-                        value = partWarrantyDaysText,
-                        onValueChange = { partWarrantyDaysText = it.filter { ch -> ch.isDigit() } },
-                        label = "BH (ngày)",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "Nguồn linh kiện",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "PROVIDER_INVENTORY" to "Kho đối tác",
-                        "PROVIDER_SUPPLIER" to "NCC của đối tác",
-                        "EXTERNAL_SUPPLIER" to "Mua ngoài (cần Org duyệt)",
-                        "CUSTOMER_SUPPLIED" to "Khách cung cấp"
-                    ).forEach { (value, label) ->
-                        FilterChip(
-                            selected = partSource == value,
-                            onClick = {
-                                partSource = value
-                                if (value == "CUSTOMER_SUPPLIED") {
-                                    partsWarrantyStatus = "NONE"
-                                }
-                            },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-                if (partSource != null && partSource != "CUSTOMER_SUPPLIED") {
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Trạng thái bảo hành linh kiện",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            "AVAILABLE" to "Có BH (AVAILABLE)",
-                            "UNVERIFIED" to "Chưa xác minh",
-                            "NONE" to "Không BH (NONE)"
-                        ).forEach { (value, label) ->
-                            FilterChip(
-                                selected = partsWarrantyStatus == value,
-                                onClick = { partsWarrantyStatus = value },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                    if (partsWarrantyStatus == "AVAILABLE") {
-                        Text(
-                            text = "Bên chịu trách nhiệm BH linh kiện",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                "PROVIDER" to "PROVIDER",
-                                "SUPPLIER" to "SUPPLIER",
-                                "MANUFACTURER" to "MANUFACTURER"
-                            ).forEach { (value, label) ->
-                                FilterChip(
-                                    selected = warrantyIssuer == value,
-                                    onClick = { warrantyIssuer = value },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
-                    }
-                    HcTextField(
-                        value = partEvidenceRef,
-                        onValueChange = { partEvidenceRef = it },
-                        label = "Minh chứng linh kiện (tự lấy ảnh đã tải nếu để trống)",
-                        placeholder = "https://... hoặc mã chứng từ"
-                    )
-                }
-                if (partSource == "CUSTOMER_SUPPLIED") {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    HcTextField(
-                        value = customerPartRefusalReason,
-                        onValueChange = { customerPartRefusalReason = it },
-                        label = "Lý do từ chối linh kiện khách (nếu không tương thích)",
-                        placeholder = "VD: Sai thông số điện áp / hư hỏng sẵn"
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            onRefuseCustomerPart(
-                                partName.trim(),
-                                customerPartRefusalReason.trim(),
-                                resolvedPartEvidenceRef.ifBlank { null }
-                            )
+                        text = if (partName.isNotBlank()) {
+                            "Linh kiện thay thế: ${partName.trim()}"
+                        } else {
+                            "Thêm linh kiện / vật tư thay thế (nếu có)"
                         },
-                        enabled = !isLoading && networkAvailable && customerPartRefusalReason.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Từ chối linh kiện khách (→ Chờ linh kiện)")
-                    }
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = HcBrandPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (showPartsSection) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = HcBrandPrimary
+                    )
                 }
-                if (partName.isNotBlank() && partSource != null) {
+                if (showPartsSection) {
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    HcTextField(
+                        value = partName,
+                        onValueChange = { partName = it },
+                        label = "Tên linh kiện",
+                        placeholder = "VD: Tụ đề máy nén 35uF",
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                onCreatePartsRequest(
-                                    partName.trim(),
-                                    parsedQty,
-                                    partSource!!,
-                                    parsedUnitPrice.takeIf { it > 0L },
-                                    note.trim().takeIf { it.isNotBlank() },
-                                    resolvedPartEvidenceRef.ifBlank { null }
-                                )
-                            },
-                            enabled = !isLoading && networkAvailable,
+                        HcTextField(
+                            value = partQuantityText,
+                            onValueChange = { partQuantityText = it.filter { ch -> ch.isDigit() } },
+                            label = "Số lượng",
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Gửi PartsRequest")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val effectiveWarrantyStatus =
-                                    if (partSource == "CUSTOMER_SUPPLIED") "NONE" else partsWarrantyStatus
-                                onRecordPartsUsage(
-                                    partName.trim(),
-                                    parsedQty,
-                                    partSource!!,
-                                    parsedUnitPrice.takeIf { it > 0L },
-                                    effectiveWarrantyStatus,
-                                    if (effectiveWarrantyStatus == "AVAILABLE") warrantyIssuer else null,
-                                    partWarrantyDaysText.toIntOrNull() ?: 0,
-                                    resolvedPartEvidenceRef.ifBlank { null }
-                                )
-                            },
-                            enabled = !isLoading && networkAvailable &&
-                                !(partsWarrantyStatus == "AVAILABLE" && partSource != "CUSTOMER_SUPPLIED" && resolvedPartEvidenceRef.isBlank()),
+                        )
+                        HcTextField(
+                            value = partUnitPriceText,
+                            onValueChange = { partUnitPriceText = it.filter { ch -> ch.isDigit() } },
+                            label = "Đơn giá (VND)",
+                            modifier = Modifier.weight(1.4f)
+                        )
+                        HcTextField(
+                            value = partWarrantyDaysText,
+                            onValueChange = { partWarrantyDaysText = it.filter { ch -> ch.isDigit() } },
+                            label = "BH (ngày)",
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Ghi nhận đã lắp")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "Nguồn linh kiện",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "PROVIDER_INVENTORY" to "Kho đối tác",
+                            "PROVIDER_SUPPLIER" to "NCC của đối tác",
+                            "EXTERNAL_SUPPLIER" to "Mua ngoài (cần quản lý duyệt)",
+                            "CUSTOMER_SUPPLIED" to "Khách cung cấp"
+                        ).forEach { (value, label) ->
+                            FilterChip(
+                                selected = partSource == value,
+                                onClick = {
+                                    partSource = value
+                                    if (value == "CUSTOMER_SUPPLIED") {
+                                        partsWarrantyStatus = "NONE"
+                                    }
+                                },
+                                label = { Text(label) }
+                            )
                         }
                     }
-                }
-
-                if (totalExtraCost > 0L) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(HcStatusWarningContainer)
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    if (partSource != null && partSource != "CUSTOMER_SUPPLIED") {
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = stringResource(
-                                R.string.tech_work_extra_cost_notice,
-                                String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = HcStatusWarning
+                            text = "Trạng thái bảo hành linh kiện",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
                         )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "AVAILABLE" to "Có bảo hành",
+                                "UNVERIFIED" to "Chưa xác minh",
+                                "NONE" to "Không bảo hành"
+                            ).forEach { (value, label) ->
+                                FilterChip(
+                                    selected = partsWarrantyStatus == value,
+                                    onClick = { partsWarrantyStatus = value },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        if (partsWarrantyStatus == "AVAILABLE") {
+                            Text(
+                                text = "Bên chịu trách nhiệm BH linh kiện",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "PROVIDER" to "Đơn vị cung cấp",
+                                    "SUPPLIER" to "Nhà cung cấp",
+                                    "MANUFACTURER" to "Hãng sản xuất"
+                                ).forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = warrantyIssuer == value,
+                                        onClick = { warrantyIssuer = value },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+                        HcTextField(
+                            value = partEvidenceRef,
+                            onValueChange = { partEvidenceRef = it },
+                            label = "Minh chứng linh kiện (tự lấy ảnh đã tải nếu để trống)",
+                            placeholder = "https://... hoặc mã chứng từ"
+                        )
+                    }
+                    if (partSource == "CUSTOMER_SUPPLIED") {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HcTextField(
+                            value = customerPartRefusalReason,
+                            onValueChange = { customerPartRefusalReason = it },
+                            label = "Lý do từ chối linh kiện khách (nếu không tương thích)",
+                            placeholder = "VD: Sai thông số điện áp / hư hỏng sẵn"
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                onRefuseCustomerPart(
+                                    partName.trim(),
+                                    customerPartRefusalReason.trim(),
+                                    resolvedPartEvidenceRef.ifBlank { null }
+                                )
+                            },
+                            enabled = !isLoading && networkAvailable && customerPartRefusalReason.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Từ chối linh kiện khách (chuyển chờ linh kiện)")
+                        }
+                    }
+                    if (partName.isNotBlank() && partSource != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onCreatePartsRequest(
+                                        partName.trim(),
+                                        parsedQty,
+                                        partSource!!,
+                                        parsedUnitPrice.takeIf { it > 0L },
+                                        note.trim().takeIf { it.isNotBlank() },
+                                        resolvedPartEvidenceRef.ifBlank { null }
+                                    )
+                                },
+                                enabled = !isLoading && networkAvailable,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Yêu cầu cấp linh kiện")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val effectiveWarrantyStatus =
+                                        if (partSource == "CUSTOMER_SUPPLIED") "NONE" else partsWarrantyStatus
+                                    onRecordPartsUsage(
+                                        partName.trim(),
+                                        parsedQty,
+                                        partSource!!,
+                                        parsedUnitPrice.takeIf { it > 0L },
+                                        effectiveWarrantyStatus,
+                                        if (effectiveWarrantyStatus == "AVAILABLE") warrantyIssuer else null,
+                                        partWarrantyDaysText.toIntOrNull() ?: 0,
+                                        resolvedPartEvidenceRef.ifBlank { null }
+                                    )
+                                },
+                                enabled = !isLoading && networkAvailable &&
+                                    !(partsWarrantyStatus == "AVAILABLE" && partSource != "CUSTOMER_SUPPLIED" && resolvedPartEvidenceRef.isBlank()),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Ghi nhận đã lắp")
+                            }
+                        }
+                    }
+
+                    if (totalExtraCost > 0L) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(HcStatusWarningContainer)
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.tech_work_extra_cost_notice,
+                                    String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = HcStatusWarning
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(HcSpacing.md))
@@ -692,13 +719,16 @@ fun TechWorkExecutionSheet(
                 }
             }
 
-            if ((actionKind == "COMPLETED" || actionKind == "CUSTOMER_NO_SHOW") && (hasPendingExtraCostApproval || uploadedEvidenceIds.isEmpty() || note.isBlank())) {
+            if ((actionKind == "COMPLETED" || actionKind == "CUSTOMER_NO_SHOW") &&
+                (hasPendingExtraCostApproval || !allChecklistConfirmed || uploadedEvidenceIds.isEmpty() || note.isBlank())
+            ) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = when {
                         actionKind == "COMPLETED" && hasPendingExtraCostApproval -> "Khách hàng chưa phê duyệt chi phí phát sinh — chưa thể hoàn tất đơn."
-                        uploadedEvidenceIds.isEmpty() -> if (actionKind == "CUSTOMER_NO_SHOW") "Bắt buộc đính kèm ảnh hiện trường khi báo khách vắng mặt (D-26)." else "Bắt buộc đính kèm ít nhất 1 ảnh minh chứng hoàn thành (D-11.2)."
-                        else -> if (actionKind == "CUSTOMER_NO_SHOW") "Bắt buộc nhập ghi chú lịch sử cuộc gọi với khách hàng (D-26)." else "Bắt buộc nhập biên bản tóm tắt công việc đã hoàn thành (D-11.2)."
+                        actionKind == "COMPLETED" && !allChecklistConfirmed -> "Vui lòng xác nhận đủ 4 mục kiểm tra an toàn & nghiệm thu."
+                        uploadedEvidenceIds.isEmpty() -> if (actionKind == "CUSTOMER_NO_SHOW") "Bắt buộc đính kèm ảnh hiện trường khi báo khách vắng mặt." else "Bắt buộc đính kèm ít nhất 1 ảnh minh chứng hoàn thành."
+                        else -> if (actionKind == "CUSTOMER_NO_SHOW") "Bắt buộc nhập ghi chú lịch sử cuộc gọi với khách hàng." else "Bắt buộc nhập biên bản tóm tắt công việc đã hoàn thành."
                     },
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
@@ -750,7 +780,7 @@ fun TechWorkExecutionSheet(
                 },
                 isLoading = isLoading,
                 enabled = networkAvailable && !isLoading && !hasActiveUploads && (!isSurveyResult || note.isNotBlank()) &&
-                    !(actionKind == "COMPLETED" && (hasPendingExtraCostApproval || uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
+                    !(actionKind == "COMPLETED" && (hasPendingExtraCostApproval || !allChecklistConfirmed || uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
                     !(actionKind == "CUSTOMER_NO_SHOW" && (uploadedEvidenceIds.isEmpty() || note.isBlank())) &&
                     !(actionKind == "WAITING_FOR_PARTS" && note.isBlank()),
                 modifier = Modifier.fillMaxWidth()

@@ -59,8 +59,8 @@
     <string name="tech_workflow_4_step_title">QUY TRÌNH TÁC NGHIỆP CHUẨN 4 BƯỚC</string>
     <string name="tech_work_extra_cost_notice">Đề xuất %1$s sẽ được gửi cho khách duyệt. Chỉ tiếp tục sau khi khách xác nhận trên ứng dụng.</string>
     <string name="tech_work_quick_notes_title">Mẫu ghi chú thao tác nhanh:</string>
-    <string name="tech_history_hero_title">THỐNG KÊ THU NHẬP &amp; CHẤT LƯỢNG</string>
-    <string name="tech_history_hero_subtitle">Tổng doanh thu công việc đã nghiệm thu</string>
+    <string name="tech_history_hero_title">TỔNG GIÁ TRỊ ĐƠN HOÀN THÀNH</string>
+    <string name="tech_history_hero_subtitle">Giá trị đơn khách hàng (chưa gồm đối soát thù lao KTV)</string>
     <string name="tech_history_reload_desc">Tải lại</string>
     <string name="tech_history_completed_count">%1$d ca</string>
     <string name="tech_history_completed_label">Đơn hoàn thành</string>

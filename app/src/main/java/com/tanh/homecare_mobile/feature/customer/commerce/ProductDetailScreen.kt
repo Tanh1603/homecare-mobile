@@ -372,9 +372,9 @@ fun ProductDetailScreen(
                                     fontSize = 14.sp
                                 )
                                 Text(
-                                    text = "Đã xác thực giấy phép kinh doanh",
+                                    text = "Cửa hàng đối tác trên HomeCare",
                                     fontSize = 12.sp,
-                                    color = Color.Gray
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -417,7 +417,7 @@ fun ProductDetailScreen(
                                             fontSize = 14.sp
                                         )
                                         Text(
-                                            text = "Thiết bị lớn kích hoạt bảo hành điện tử ngay khi đơn hàng hoàn tất (ORDER_AUTO_ACTIVATED). Đặt thợ bảo hành 0 ₫ bất cứ lúc nào.",
+                                            text = "Thiết bị lớn đủ điều kiện sẽ kích hoạt bảo hành điện tử ${prd.warrantyMonths} tháng khi đơn hàng hoàn tất. Hỗ trợ bảo hành áp dụng theo đúng thời hạn và phạm vi lỗi quy định.",
                                             fontSize = 12.sp,
                                             color = HcWarrantyGreenLight
                                         )
@@ -498,7 +498,7 @@ fun ProductDetailScreen(
                         Text(
                             text = "Còn ${prd.availableQty} sản phẩm có sẵn",
                             fontSize = 12.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         if (prd.installable && installOfferings.isNotEmpty()) {
@@ -605,7 +605,7 @@ fun ProductDetailScreen(
                                                 }
                                                 Text(
                                                     text = rev.createdAt?.take(10) ?: "",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 12.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }

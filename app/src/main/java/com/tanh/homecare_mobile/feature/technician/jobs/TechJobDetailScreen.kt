@@ -356,38 +356,12 @@ fun TechJobDetailScreen(
                         ) {
                             HcOutlinedButton(
                                 text = "Dẫn đường Maps",
-                                onClick = {
-                                    runCatching {
-                                        val mapIntent = Intent(Intent.ACTION_VIEW,
-                                            "geo:0,0?q=${Uri.encode(job.address)}".toUri())
-                                        context.startActivity(mapIntent)
-                                    }.onFailure {
-                                        runCatching {
-                                            val webIntent = Intent(
-                                                Intent.ACTION_VIEW,
-                                                "https://www.google.com/maps/search/?api=1&query=${
-                                                    Uri.encode(
-                                                        job.address
-                                                    )
-                                                }".toUri()
-                                            )
-                                            context.startActivity(webIntent)
-                                        }
-                                    }
-                                },
+                                onClick = { openMapsForBooking(context, job) },
                                 modifier = Modifier.weight(1f)
                             )
                             HcOutlinedButton(
                                 text = "Gọi khách hàng",
-                                onClick = {
-                                    if (customerPhone.isNotBlank()) {
-                                        runCatching {
-                                            val dialIntent = Intent(Intent.ACTION_DIAL,
-                                                "tel:$customerPhone".toUri())
-                                            context.startActivity(dialIntent)
-                                        }
-                                    }
-                                },
+                                onClick = { dialCustomerForBooking(context, job) },
                                 modifier = Modifier.weight(1f),
                                 enabled = customerPhone.isNotBlank()
                             )

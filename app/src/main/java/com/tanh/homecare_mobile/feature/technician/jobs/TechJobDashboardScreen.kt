@@ -61,20 +61,14 @@ fun TechJobDashboardScreen(
         ) {
             item { Spacer(modifier = Modifier.height(HcSpacing.xs)) }
 
-            // 1. Industrial Shift Command Hero Card
-            item {
-                ShiftCommandHeroCard(
-                    technicianTitle = uiState.technicianDisplayTitle,
-                    isOnline = uiState.isShiftOnline,
-                    inProgressCount = uiState.inProgressJobs.size,
-                    assignedCount = uiState.assignedJobs.size,
-                    completedCount = uiState.completedJobs.size,
-                    onToggleOnline = { viewModel.toggleShiftOnline() },
-                    onRefresh = { viewModel.loadJobs() }
-                )
+            val promotedNextJob = if (uiState.inProgressJobs.isEmpty()) uiState.assignedJobs.firstOrNull() else null
+            val remainingAssignedJobs = if (promotedNextJob != null) {
+                uiState.assignedJobs.drop(1)
+            } else {
+                uiState.assignedJobs
             }
 
-            // 2. Active In-Progress Jobs (Pinned)
+            // 1. Priority Active or Next Scheduled Job (Field-Ready First)
             if (uiState.inProgressJobs.isNotEmpty()) {
                 item {
                     Row(
@@ -99,30 +93,74 @@ fun TechJobDashboardScreen(
                 items(uiState.inProgressJobs, key = { it.id }) { job ->
                     ActiveJobCard(
                         job = job,
-                        onClick = { onNavigateToJobDetail(job.id) }
+                        onClick = { onNavigateToJobDetail(job.id) },
+                        showFieldActions = true
+                    )
+                }
+            } else if (promotedNextJob != null) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = HcSpacing.xs)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(HcBrandPrimary)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "CÔNG VIỆC ƯU TIÊN TIẾP THEO",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = HcBrandPrimary
+                        )
+                    }
+                }
+                item(key = "priority-${promotedNextJob.id}") {
+                    AssignedJobCard(
+                        job = promotedNextJob,
+                        onClick = { onNavigateToJobDetail(promotedNextJob.id) },
+                        onStart = { onStartJobDirectly(promotedNextJob.id) },
+                        showFieldActions = true
                     )
                 }
             }
 
-            // 4. Assigned Jobs
+            // 2. Shift Summary Metrics (read-only; toggle lives in TopBar pill)
             item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = HcSpacing.xs)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(HcBrandSecondary)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.tech_section_assigned, uiState.assignedJobs.size),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = HcBrandSecondary
-                    )
+                ShiftCommandHeroCard(
+                    technicianTitle = uiState.technicianDisplayTitle,
+                    isOnline = uiState.isShiftOnline,
+                    inProgressCount = uiState.inProgressJobs.size,
+                    assignedCount = uiState.assignedJobs.size,
+                    completedCount = uiState.completedJobs.size,
+                    onRefresh = { viewModel.loadJobs() }
+                )
+            }
+
+            // 3. Remaining Assigned Jobs
+            if (remainingAssignedJobs.isNotEmpty() || (uiState.assignedJobs.isEmpty() && uiState.inProgressJobs.isEmpty())) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = HcSpacing.xs)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(HcBrandSecondary)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.tech_section_assigned, remainingAssignedJobs.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = HcBrandSecondary
+                        )
+                    }
                 }
             }
 
@@ -150,8 +188,8 @@ fun TechJobDashboardScreen(
                         }
                     }
                 }
-            } else {
-                items(uiState.assignedJobs, key = { it.id }) { job ->
+            } else if (remainingAssignedJobs.isNotEmpty()) {
+                items(remainingAssignedJobs, key = { it.id }) { job ->
                     AssignedJobCard(
                         job = job,
                         onClick = { onNavigateToJobDetail(job.id) },
