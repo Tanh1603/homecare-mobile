@@ -203,7 +203,7 @@ class CustomerServiceSearchUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Tìm dịch vụ sửa chữa, bảo dưỡng...").performClick()
+        composeRule.onNodeWithText("Bạn cần dịch vụ gì?").performClick()
         composeRule.onNodeWithContentDescription("Quay lại").assertIsDisplayed()
         composeRule.onNode(hasSetTextAction()).performTextInput("máy lạnh")
         composeRule.waitUntil(3_000) {
