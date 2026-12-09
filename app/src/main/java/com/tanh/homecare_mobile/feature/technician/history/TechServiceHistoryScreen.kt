@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.technician.history
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,17 +50,13 @@ import com.tanh.homecare_mobile.feature.technician.jobs.TechnicianJobViewModel
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcBrandRail
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
 import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcRailTextMuted
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessDark
 import com.tanh.homecare_mobile.ui.theme.HcTypography
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @Composable
 fun TechServiceHistoryScreen(
@@ -85,22 +82,20 @@ fun TechServiceHistoryScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val semantic = MaterialTheme.hcSemanticColors
         // Earnings & Performance Hero Card
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(HcSpacing.md),
             shape = RoundedCornerShape(18.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            border = BorderStroke(1.dp, semantic.onHeroContainer.copy(alpha = 0.14f)),
+            colors = CardDefaults.cardColors(containerColor = semantic.heroContainer),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(HcBrandRail, HcBrandSecondary)
-                        )
-                    )
                     .padding(HcSpacing.md)
             ) {
                 Row(
@@ -111,12 +106,12 @@ fun TechServiceHistoryScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.tech_history_completed_count, uiState.completedJobs.size),
-                            color = Color.White,
+                            color = semantic.onHeroContainer,
                             style = HcTypography.heroStatValue
                         )
                         Text(
                             text = stringResource(R.string.tech_history_completed_label),
-                            color = HcBrandSecondaryLight,
+                            color = HcStatusSuccessDark,
                             style = HcTypography.badgeLabel
                         )
                     }
@@ -124,7 +119,7 @@ fun TechServiceHistoryScreen(
                         Icon(
                             Icons.Default.Refresh,
                             contentDescription = stringResource(R.string.tech_history_reload_desc),
-                            tint = Color.White
+                            tint = semantic.onHeroContainer.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -135,25 +130,25 @@ fun TechServiceHistoryScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(HcRadius.md))
-                        .background(Color.White.copy(alpha = 0.1f))
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(12.dp)
                 ) {
                     Column {
                         Text(
                             text = stringResource(R.string.tech_history_hero_title),
                             style = HcTypography.captionLabel,
-                            color = HcRailTextMuted
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = formattedTotalEarnings,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 18.sp,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = stringResource(R.string.tech_history_hero_subtitle),
-                            color = HcRailTextMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp
                         )
                     }
@@ -249,14 +244,14 @@ private fun CompletedJobCard(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = HcStatusSuccess,
+                        tint = MaterialTheme.hcSemanticColors.success,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (job.purpose == "DIAGNOSTIC" && job.status == "COMPLETED") "Đã hoàn tất khảo sát"
                         else HcStatusBadgeColors.forStatus(job.status, StatusDomain.BOOKING).labelVi,
-                        color = HcStatusSuccess,
+                        color = MaterialTheme.hcSemanticColors.success,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 11.sp
                     )
@@ -265,7 +260,7 @@ private fun CompletedJobCard(
                     text = if (job.purpose == "DIAGNOSTIC") "Phí khảo sát · ${job.formattedPrice}" else job.formattedPrice,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 14.sp,
-                    color = HcBrandPrimary
+                    color = MaterialTheme.colorScheme.secondary
                 )
             }
 

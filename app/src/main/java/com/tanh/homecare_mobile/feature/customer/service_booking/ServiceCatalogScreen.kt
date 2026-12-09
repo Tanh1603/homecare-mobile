@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,22 +35,26 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -109,173 +114,215 @@ fun ServiceCatalogScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         modifier = modifier
     ) { paddingValues ->
-        Column(
+        val scheme = MaterialTheme.colorScheme
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .background(scheme.background)
+                .padding(paddingValues),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = catalogState.searchQuery,
-                    onValueChange = { viewModel.updateSearchQuery(it) },
-                    placeholder = { Text("Tìm dịch vụ hoặc đơn vị...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (catalogState.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.updateSearchQuery("", debounced = false) }) {
-                                Icon(Icons.Default.Close, contentDescription = "Xóa từ khóa")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                )
-
-                OutlinedButton(
-                    onClick = { showFilterSheet = true },
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.heightIn(min = 52.dp)
-                ) {
-                    Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (activeFilterCount > 0) "Lọc ($activeFilterCount)" else "Lọc",
-                        fontSize = 13.sp
-                    )
-                }
-            }
-
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item(key = "ALL") {
-                    FilterChip(
-                        selected = selectedCategory == null,
-                        onClick = { viewModel.loadServices(null) },
-                        label = { Text("Tất cả", fontSize = 12.sp) }
-                    )
-                }
-                items(catalogState.categories, key = { it.code }) { category ->
-                    val thumbUrl = category.thumbnailUrl
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
-                    FilterChip(
-                        selected = selectedCategory == category.code,
-                        onClick = { viewModel.loadServices(category.code) },
-                        leadingIcon = thumbUrl?.let { url ->
-                            {
-                                AsyncImage(
-                                    model = url,
-                                    contentDescription = category.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                )
-                            }
-                        },
-                        label = { Text(category.name, fontSize = 12.sp) }
-                    )
-                }
-            }
-
-            if (catalogState.categoriesError != null) {
-                Row(
+            item(key = "catalog-search-band") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .background(scheme.primary)
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
                 ) {
-                    Text(
-                        text = "Không tải được danh mục dịch vụ",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    TextButton(onClick = { viewModel.loadCategories() }) {
-                        Text("Thử lại", fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = catalogState.searchQuery,
+                            onValueChange = { viewModel.updateSearchQuery(it) },
+                            placeholder = { Text("Tìm dịch vụ hoặc đơn vị...") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = scheme.secondary
+                                )
+                            },
+                            trailingIcon = {
+                                if (catalogState.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.updateSearchQuery("", debounced = false) }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Xóa từ khóa")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = scheme.surface,
+                                unfocusedContainerColor = scheme.surface,
+                                focusedBorderColor = scheme.surface,
+                                unfocusedBorderColor = scheme.surface
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Button(
+                            onClick = { showFilterSheet = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = scheme.surface,
+                                contentColor = scheme.primary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.heightIn(min = 52.dp)
+                        ) {
+                            Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (activeFilterCount > 0) "Lọc ($activeFilterCount)" else "Lọc",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "catalog-categories-band") {
+                Surface(color = scheme.surface) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item(key = "ALL") {
+                                FilterChip(
+                                    selected = selectedCategory == null,
+                                    onClick = { viewModel.loadServices(null) },
+                                    label = { Text("Tất cả", fontSize = 12.sp) }
+                                )
+                            }
+                            items(catalogState.categories, key = { it.code }) { category ->
+                                val thumbUrl = category.thumbnailUrl
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
+                                FilterChip(
+                                    selected = selectedCategory == category.code,
+                                    onClick = { viewModel.loadServices(category.code) },
+                                    leadingIcon = thumbUrl?.let { url ->
+                                        {
+                                            AsyncImage(
+                                                model = url,
+                                                contentDescription = category.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(CircleShape)
+                                            )
+                                        }
+                                    },
+                                    label = { Text(category.name, fontSize = 12.sp) }
+                                )
+                            }
+                        }
+
+                        if (catalogState.categoriesError != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Không tải được danh mục dịch vụ",
+                                    fontSize = 12.sp,
+                                    color = scheme.error
+                                )
+                                TextButton(onClick = { viewModel.loadCategories() }) {
+                                    Text("Thử lại", fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = scheme.outlineVariant)
                     }
                 }
             }
 
             when {
                 catalogState.isLoading -> {
-                    HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
+                    item(key = "catalog-loading") {
+                        HcListSkeleton(
+                            itemCount = 4,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        )
+                    }
                 }
                 catalogState.errorMessage != null && catalogState.services.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = catalogState.errorMessage ?: "Không thể tải danh sách dịch vụ",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = { viewModel.retrySearch() }) {
-                            Text("Thử lại")
+                    item(key = "catalog-error") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = catalogState.errorMessage ?: "Không thể tải danh sách dịch vụ",
+                                color = scheme.error
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(onClick = { viewModel.retrySearch() }) {
+                                Text("Thử lại")
+                            }
                         }
                     }
                 }
                 catalogState.services.isEmpty() -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("Không tìm thấy dịch vụ phù hợp", color = Color.Gray)
-                        if (activeFilterCount > 0 || catalogState.searchQuery.isNotBlank() || selectedCategory != null) {
-                            Spacer(Modifier.height(10.dp))
-                            TextButton(onClick = { viewModel.resetFilters() }) {
-                                Text("Đặt lại bộ lọc")
+                    item(key = "catalog-empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("Không tìm thấy dịch vụ phù hợp", color = scheme.onSurfaceVariant)
+                            if (activeFilterCount > 0 || catalogState.searchQuery.isNotBlank() || selectedCategory != null) {
+                                Spacer(Modifier.height(10.dp))
+                                TextButton(onClick = { viewModel.resetFilters() }) {
+                                    Text("Đặt lại bộ lọc")
+                                }
                             }
                         }
                     }
                 }
                 else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(catalogState.services, key = { it.id }) { srv ->
-                            val thumbUrl = srv.thumbnailUrl?.takeIf { it.isNotBlank() }
-                                ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
-                            Card(
-                                onClick = {
-                                    if (onServiceDetailClick != null) {
-                                        onServiceDetailClick(srv.id)
-                                    } else {
-                                        onServiceSelected(srv.id, srv.providerId)
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                    items(catalogState.services, key = { it.id }) { srv ->
+                        val thumbUrl = srv.thumbnailUrl?.takeIf { it.isNotBlank() }
+                            ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
+                        Card(
+                            onClick = {
+                                if (onServiceDetailClick != null) {
+                                    onServiceDetailClick(srv.id)
+                                } else {
+                                    onServiceSelected(srv.id, srv.providerId)
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = scheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -302,7 +349,8 @@ fun ServiceCatalogScreen(
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier
-                                                    .heightIn(min = 36.dp)
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
                                                     .clickable {
                                                         onProviderClick(srv.providerId)
                                                     }
@@ -310,14 +358,15 @@ fun ServiceCatalogScreen(
                                                 Icon(
                                                     Icons.Default.Storefront,
                                                     contentDescription = null,
-                                                    modifier = Modifier.size(15.dp),
-                                                    tint = MaterialTheme.colorScheme.primary
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = MaterialTheme.colorScheme.secondary
                                                 )
-                                                Spacer(Modifier.width(4.dp))
+                                                Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = srv.providerName ?: "Đơn vị cung cấp HomeCare",
-                                                    fontSize = 13.sp,
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.secondary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -330,7 +379,7 @@ fun ServiceCatalogScreen(
                                         Spacer(Modifier.height(8.dp))
                                         Text(
                                             text = summary,
-                                            fontSize = 13.sp,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -350,9 +399,9 @@ fun ServiceCatalogScreen(
                                         ) {
                                             Text(
                                                 text = srv.formattedPrice,
+                                                style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontSize = 15.sp
+                                                color = MaterialTheme.colorScheme.secondary
                                             )
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
@@ -364,7 +413,7 @@ fun ServiceCatalogScreen(
                                                 Spacer(Modifier.width(4.dp))
                                                 Text(
                                                     text = "~${srv.estimatedDurationMinutes} phút",
-                                                    fontSize = 12.sp,
+                                                    style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
@@ -410,11 +459,10 @@ fun ServiceCatalogScreen(
                                 }
                             }
                         }
-                        item {
-                            Spacer(Modifier.height(16.dp))
-                        }
                     }
-                }
+            }
+            item {
+                Spacer(Modifier.height(16.dp))
             }
         }
     }

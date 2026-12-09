@@ -34,7 +34,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,9 +57,8 @@ import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcLoadingView
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
-import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.launch
 
 internal data class OrderReturnResolvedData(
@@ -214,7 +213,7 @@ fun OrderReturnRequestScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -260,23 +259,23 @@ fun OrderReturnRequestScreen(
             }
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = HcReturnBlueBg),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.infoContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, tint = HcReturnBlue, modifier = Modifier.size(24.dp))
+                    Icon(Icons.AutoMirrored.Filled.AssignmentReturn, contentDescription = null, tint = MaterialTheme.hcSemanticColors.info, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
                             text = "Chính sách hoàn tiền vật tư (7 - 15 ngày)",
                             fontWeight = FontWeight.Bold,
-                            color = HcReturnBlue,
+                            color = MaterialTheme.hcSemanticColors.info,
                             fontSize = 14.sp
                         )
                         Text(
                             text = "Vật tư phụ tùng nhỏ được hỗ trợ yêu cầu hoàn tiền nếu phát hiện lỗi kỹ thuật.",
                             fontSize = 12.sp,
-                            color = HcReturnBlue
+                            color = MaterialTheme.hcSemanticColors.info
                         )
                     }
                 }

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,14 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
-import com.tanh.homecare_mobile.ui.theme.HcPreferredProviderPurple
-import com.tanh.homecare_mobile.ui.theme.HcPreferredProviderPurpleBg
 import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
-import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 enum class DispatchMode {
     WARRANTY_CLAIM,
@@ -41,22 +37,24 @@ fun HcDispatchBadge(
     mode: DispatchMode,
     modifier: Modifier = Modifier
 ) {
+    val semantic = MaterialTheme.hcSemanticColors
+    val scheme = MaterialTheme.colorScheme
     val (bgColor, contentColor, icon, textRes) = when (mode) {
         DispatchMode.WARRANTY_CLAIM -> Quadruple(
-            HcWarrantyGreenBg,
-            HcWarrantyGreen,
+            semantic.successContainer,
+            semantic.success,
             Icons.Default.Security,
             R.string.dispatch_mode_warranty
         )
         DispatchMode.PREFERRED_PROVIDER -> Quadruple(
-            HcPreferredProviderPurpleBg,
-            HcPreferredProviderPurple,
+            scheme.primaryContainer,
+            scheme.onPrimaryContainer,
             Icons.Default.Person,
             R.string.dispatch_mode_preferred
         )
         DispatchMode.STANDARD_AI -> Quadruple(
-            HcReturnBlueBg,
-            HcReturnBlue,
+            semantic.infoContainer,
+            semantic.info,
             Icons.Default.Handyman,
             R.string.dispatch_mode_standard_ai
         )

@@ -27,11 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @Composable
 fun TechRoleGateScreen(
@@ -52,13 +49,13 @@ fun TechRoleGateScreen(
                 modifier = Modifier
                     .size(80.dp)
                     .clip(CircleShape)
-                    .background(HcStatusWarningContainer),
+                    .background(MaterialTheme.hcSemanticColors.warningContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.WarningAmber,
                     contentDescription = null,
-                    tint = HcStatusWarning,
+                    tint = MaterialTheme.hcSemanticColors.warning,
                     modifier = Modifier.size(44.dp)
                 )
             }
@@ -77,7 +74,7 @@ fun TechRoleGateScreen(
             Text(
                 text = "Ứng dụng HomeCare Pro chỉ dành riêng cho Kỹ thuật viên & Đối tác dịch vụ hiện trường.\n\nTài khoản hiện tại của bạn không có vai trò Kỹ thuật viên (TECHNICIAN). Vui lòng sử dụng ứng dụng HomeCare Khách hàng (Customer Super-App) hoặc liên hệ Quản trị viên Trung tâm bảo hành.",
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                color = HcLightTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
@@ -94,7 +91,7 @@ fun TechRoleGateScreen(
             Text(
                 text = "Mã lỗi phân quyền: ROLE_ACCESS_DENIED_TECHNICIAN_FLAVOR",
                 style = MaterialTheme.typography.bodySmall,
-                color = HcLightTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }

@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 
 enum class CustomerTab(
     val title: String,
@@ -86,14 +85,14 @@ fun CustomerMainScaffold(
                                             Badge {
                                                 Text(
                                                     text = if (cartBadgeCount > 99) "99+" else cartBadgeCount.toString(),
-                                                    fontSize = 9.sp
+                                                    fontSize = 10.sp
                                                 )
                                             }
                                         } else if (tab == CustomerTab.PROFILE && notificationBadgeCount > 0) {
                                             Badge {
                                                 Text(
                                                     text = if (notificationBadgeCount > 99) "99+" else notificationBadgeCount.toString(),
-                                                    fontSize = 9.sp
+                                                    fontSize = 10.sp
                                                 )
                                             }
                                         }
@@ -108,14 +107,17 @@ fun CustomerMainScaffold(
                             label = {
                                 Text(
                                     text = tab.title,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = HcBrandPrimary,
-                                selectedTextColor = HcBrandPrimary,
-                                indicatorColor = HcBrandPrimary.copy(alpha = 0.12f)
+                                selectedIconColor = MaterialTheme.colorScheme.secondary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
                     }

@@ -39,7 +39,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,17 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcBrandLogo
-import com.tanh.homecare_mobile.ui.theme.HcBrandRail
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondaryLight
-import com.tanh.homecare_mobile.ui.theme.HcNotificationBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcRailOfflineContent
-import com.tanh.homecare_mobile.ui.theme.HcRailOnlineContainer
-import com.tanh.homecare_mobile.ui.theme.HcRailOnlineContent
-import com.tanh.homecare_mobile.ui.theme.HcRailPillSurface
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
 import com.tanh.homecare_mobile.ui.theme.HcTypography
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 sealed class TechNavigationItem(
     val title: String,
@@ -126,7 +118,8 @@ fun TechnicianMainScaffold(
         TechNavigationItem.Profile
     )
 
-    val industrialSlate = HcBrandRail
+    val semantic = MaterialTheme.hcSemanticColors
+    val scheme = MaterialTheme.colorScheme
 
     Scaffold(
         topBar = {
@@ -137,14 +130,13 @@ fun TechnicianMainScaffold(
                     ) {
                         HcBrandLogo(
                             size = 32.dp,
-                            withContainer = true,
-                            containerColor = Color.White
+                            withContainer = true
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.tech_brand_name),
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
+                            color = scheme.onPrimary,
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -154,7 +146,7 @@ fun TechnicianMainScaffold(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(HcRadius.xl))
                                 .background(
-                                    if (isShiftOnline) HcRailOnlineContainer else HcRailPillSurface
+                                    if (isShiftOnline) semantic.successContainer else scheme.surfaceVariant
                                 )
                                 .clickable(role = Role.Switch) { onToggleShiftOnline() }
                                 .semantics { stateDescription = shiftStateText }
@@ -166,12 +158,12 @@ fun TechnicianMainScaffold(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(if (isShiftOnline) HcBrandSecondaryLight else HcStatusWarning)
+                                        .background(if (isShiftOnline) semantic.success else semantic.warning)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = shiftStateText,
-                                    color = if (isShiftOnline) HcRailOnlineContent else HcRailOfflineContent,
+                                    color = if (isShiftOnline) semantic.success else scheme.onSurfaceVariant,
                                     style = HcTypography.badgeLabel
                                 )
                             }
@@ -183,8 +175,11 @@ fun TechnicianMainScaffold(
                         BadgedBox(
                             badge = {
                                 if (unreadNotificationCount > 0) {
-                                    Badge(containerColor = HcNotificationBadge) {
-                                        Text(unreadNotificationCount.toString(), color = Color.White)
+                                    Badge(
+                                        containerColor = scheme.error,
+                                        contentColor = scheme.onError
+                                    ) {
+                                        Text(unreadNotificationCount.toString())
                                     }
                                 }
                             }
@@ -192,15 +187,12 @@ fun TechnicianMainScaffold(
                             Icon(
                                 imageVector = if (unreadNotificationCount > 0) Icons.Filled.Notifications else Icons.Outlined.Notifications,
                                 contentDescription = stringResource(R.string.tech_notifications_desc),
-                                tint = Color.White
+                                tint = scheme.onPrimary
                             )
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = industrialSlate,
-                    titleContentColor = Color.White
-                )
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         bottomBar = {
@@ -233,14 +225,15 @@ fun TechnicianMainScaffold(
                             label = {
                                 Text(
                                     text = item.title,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                    fontSize = 11.sp
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = HcBrandSecondary,
-                                selectedTextColor = HcBrandSecondary,
-                                indicatorColor = HcBrandSecondary.copy(alpha = 0.14f),
+                                selectedIconColor = MaterialTheme.colorScheme.secondary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )

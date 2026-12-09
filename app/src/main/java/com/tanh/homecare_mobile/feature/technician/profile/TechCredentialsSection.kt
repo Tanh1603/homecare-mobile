@@ -84,7 +84,6 @@ import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.feature.technician.UpsertTechCredentialRequest
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcLightSurfaceVariant
 import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcRadius
@@ -96,6 +95,7 @@ import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
 import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
 import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -146,6 +146,20 @@ internal fun credentialStatusVisual(status: String): CredentialStatusVisual = wh
     "EXPIRED" -> CredentialStatusVisual("Đã hết hạn", HcStatusDangerContainer, HcStatusDanger)
     "REVOKED" -> CredentialStatusVisual("Đã thu hồi", HcStatusDangerContainer, HcStatusDanger)
     else -> CredentialStatusVisual("Chưa nộp", HcLightSurfaceVariant, HcLightTextSecondary)
+}
+
+@Composable
+private fun resolveCredentialStatusVisual(status: String): CredentialStatusVisual {
+    val semantic = MaterialTheme.hcSemanticColors
+    val scheme = MaterialTheme.colorScheme
+    return when (status.uppercase()) {
+        "VERIFIED" -> CredentialStatusVisual("Đã duyệt", semantic.successContainer, semantic.success)
+        "PENDING" -> CredentialStatusVisual("Chờ duyệt", semantic.warningContainer, semantic.warning)
+        "REJECTED" -> CredentialStatusVisual("Bị từ chối", scheme.errorContainer, scheme.onErrorContainer)
+        "EXPIRED" -> CredentialStatusVisual("Đã hết hạn", scheme.errorContainer, scheme.onErrorContainer)
+        "REVOKED" -> CredentialStatusVisual("Đã thu hồi", scheme.errorContainer, scheme.onErrorContainer)
+        else -> CredentialStatusVisual("Chưa nộp", scheme.surfaceVariant, scheme.onSurfaceVariant)
+    }
 }
 
 internal fun formatCredentialDateVi(isoValue: String?): String? {
@@ -349,7 +363,7 @@ fun TechCredentialsSection(
                     Text(
                         text = loadError!!,
                         style = MaterialTheme.typography.bodySmall,
-                        color = HcStatusDanger,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                     Spacer(modifier = Modifier.height(HcSpacing.sm))
@@ -370,7 +384,7 @@ fun TechCredentialsSection(
                 else -> {
                     Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.md)) {
                         cards.forEachIndexed { idx, card ->
-                            val visual = credentialStatusVisual(card.effectiveStatus)
+                            val visual = resolveCredentialStatusVisual(card.effectiveStatus)
                             val formattedExpiry = formatCredentialDateVi(card.expiresAt)
 
                             Surface(
@@ -395,7 +409,7 @@ fun TechCredentialsSection(
                                                 Text(
                                                     text = "Bắt buộc để nhận việc",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = HcStatusWarning
+                                                    color = MaterialTheme.hcSemanticColors.warning
                                                 )
                                             }
                                         }
@@ -456,7 +470,7 @@ fun TechCredentialsSection(
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (card.effectiveStatus == "EXPIRED") {
-                                                HcStatusDanger
+                                                MaterialTheme.colorScheme.onErrorContainer
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             }
@@ -473,14 +487,14 @@ fun TechCredentialsSection(
                                             Icon(
                                                 imageVector = Icons.Default.Warning,
                                                 contentDescription = null,
-                                                tint = HcStatusDanger,
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = reasonText,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = HcStatusDanger
+                                                color = MaterialTheme.colorScheme.onErrorContainer
                                             )
                                         }
                                     }
@@ -506,7 +520,7 @@ fun TechCredentialsSection(
                                                     Icon(
                                                         imageVector = Icons.Default.Description,
                                                         contentDescription = null,
-                                                        tint = HcBrandPrimary,
+                                                        tint = MaterialTheme.colorScheme.secondary,
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(HcSpacing.xs))
@@ -579,8 +593,8 @@ fun TechCredentialsSection(
                                                 .heightIn(min = HcTouchTarget.minSize),
                                             shape = RoundedCornerShape(HcRadius.md),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = HcBrandPrimary,
-                                                contentColor = Color.White
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary
                                             )
                                         ) {
                                             Icon(
@@ -613,9 +627,9 @@ fun TechCredentialsSection(
                                                     },
                                                 shape = RoundedCornerShape(HcRadius.md),
                                                 colors = ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = HcStatusDanger
+                                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
                                                 ),
-                                                border = BorderStroke(1.dp, HcStatusDanger.copy(alpha = 0.6f))
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.6f))
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Delete,
@@ -677,7 +691,7 @@ fun TechCredentialsSection(
                     ) {
                         Text(
                             text = if (deletingId != null) "Đang xóa..." else "Xóa",
-                            color = HcStatusDanger
+                            color = MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
                 },
@@ -836,13 +850,13 @@ private fun TechCredentialUploadSheet(
     ) {
         if (validationError != null) {
             Surface(
-                color = HcStatusDangerContainer,
+                color = MaterialTheme.colorScheme.errorContainer,
                 shape = RoundedCornerShape(HcRadius.sm),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = validationError!!,
-                    color = HcStatusDanger,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier
                         .padding(HcSpacing.sm)
@@ -969,7 +983,7 @@ private fun TechCredentialUploadSheet(
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = null,
-                                    tint = HcStatusSuccess,
+                                    tint = MaterialTheme.hcSemanticColors.success,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))

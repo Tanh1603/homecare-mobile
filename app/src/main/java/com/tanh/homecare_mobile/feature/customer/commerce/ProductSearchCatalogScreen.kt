@@ -26,15 +26,17 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,9 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.home.ProductGridCard
 import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.ensureActive
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,7 +133,7 @@ fun ProductSearchCatalogScreen(
                         modifier = Modifier
                             .fillMaxWidth().padding(end = 12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = HcBrandPrimary,
+                            focusedBorderColor = MaterialTheme.colorScheme.secondary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface
@@ -145,7 +145,7 @@ fun ProductSearchCatalogScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         }
     ) { paddingValues ->
@@ -156,44 +156,49 @@ fun ProductSearchCatalogScreen(
                 .background(MaterialTheme.colorScheme.background)
         ) {
             // Category & InStock Filter Chips
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // In-stock Toggle Chip
-                item {
-                    FilterChip(
-                        selected = inStockOnly,
-                        onClick = { inStockOnly = !inStockOnly },
-                        label = { Text("Còn hàng", fontSize = 12.sp) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.FilterList,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // In-stock Toggle Chip
+                        item {
+                            FilterChip(
+                                selected = inStockOnly,
+                                onClick = { inStockOnly = !inStockOnly },
+                                label = { Text("Còn hàng", fontSize = 12.sp) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.FilterList,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.hcSemanticColors.successContainer,
+                                    selectedLabelColor = MaterialTheme.hcSemanticColors.success,
+                                    selectedLeadingIconColor = MaterialTheme.hcSemanticColors.success
+                                )
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = HcStatusSuccessContainer,
-                            selectedLabelColor = HcStatusSuccess,
-                            selectedLeadingIconColor = HcStatusSuccess
-                        )
-                    )
-                }
+                        }
 
-                items(categories) { (catKey, catLabel) ->
-                    val isSelected = selectedCategory == catKey
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedCategory = catKey },
-                        label = { Text(catLabel, fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = HcBrandPrimary.copy(alpha = 0.12f),
-                            selectedLabelColor = HcBrandPrimary
-                        )
-                    )
+                        items(categories) { (catKey, catLabel) ->
+                            val isSelected = selectedCategory == catKey
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedCategory = catKey },
+                                label = { Text(catLabel, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
 

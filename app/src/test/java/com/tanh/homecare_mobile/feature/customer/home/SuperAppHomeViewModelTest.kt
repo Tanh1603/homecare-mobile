@@ -220,5 +220,71 @@ class SuperAppHomeViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(1, state.activeBookings.size)
         assertEquals("bk-active", state.activeBookings.first().id)
+        assertEquals(null, state.activeBookingsError)
+    }
+
+    @Test
+    fun sortActiveBookingsPrioritizesActionNeededAndNearestSchedule() {
+        val later = BookingDto(
+            id = "bk-later",
+            serviceId = "srv-01",
+            address = "A",
+            status = "ASSIGNED",
+            preferredStart = "2026-12-10T14:00:00Z"
+        )
+        val nearest = BookingDto(
+            id = "bk-nearest",
+            serviceId = "srv-01",
+            address = "B",
+            status = "ASSIGNED",
+            preferredStart = "2026-12-10T09:00:00Z"
+        )
+        val pendingAcceptance = BookingDto(
+            id = "bk-accept",
+            serviceId = "srv-01",
+            address = "C",
+            status = "COMPLETED_PENDING_ACCEPTANCE",
+            preferredStart = "2026-12-11T09:00:00Z"
+        )
+
+        val sorted = sortActiveBookingsForHome(listOf(later, nearest, pendingAcceptance))
+        assertEquals(listOf("bk-accept", "bk-nearest", "bk-later"), sorted.map { it.id })
+    }
+
+    @Test
+    fun activeBookingsErrorIsExposedDistinctFromEmptyList() = runTest {
+        val commerceRepo = FakeCommerceRepository(fakeProducts, fakeServices)
+        val failingBookingRepo = object : BookingRepository {
+            override suspend fun listServices(category: String?): Result<List<ServiceOfferingDto>> =
+                Result.success(emptyList())
+            override suspend fun getProvider(providerId: String) = Result.failure<ProviderDto>(UnsupportedOperationException())
+            override suspend fun createBooking(request: CreateBookingRequest) = Result.failure<BookingDto>(UnsupportedOperationException())
+            override suspend fun getBooking(bookingId: String) = Result.failure<BookingDto>(UnsupportedOperationException())
+            override suspend fun listBookings(status: String?): Result<List<BookingDto>> =
+                Result.failure(IllegalStateException("Network error"))
+        }
+
+        val viewModel = SuperAppHomeViewModel(commerceRepo, failingBookingRepo)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.activeBookings.isEmpty())
+        assertEquals("Network error", state.activeBookingsError)
+    }
+
+    @Test
+    fun serviceOfferingItemDtoPreservesThumbnailAndQuoteLabel() {
+        val quoteService = ServiceOfferingItemDto(
+            id = "srv-q",
+            providerId = "prv-1",
+            name = "Sửa bo mạch",
+            category = "AC_REPAIR_INSTALL",
+            thumbnailUrl = "/media/thumb.jpg",
+            priceType = "QUOTE_REQUIRED",
+            basePrice = 0L
+        )
+        assertEquals("/media/thumb.jpg", quoteService.thumbnailUrl)
+        assertTrue(quoteService.isQuoteRequired)
+        assertEquals("Khảo sát báo giá", quoteService.formattedPrice)
     }
 }

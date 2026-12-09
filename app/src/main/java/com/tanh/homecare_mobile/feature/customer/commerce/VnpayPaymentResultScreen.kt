@@ -46,11 +46,8 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
-import com.tanh.homecare_mobile.ui.theme.HcStatusDangerContainer
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -119,13 +116,13 @@ fun Modifier.VnpayPaymentResultScreen(
                             modifier = Modifier
                                 .size(80.dp)
                                 .clip(CircleShape)
-                                .background(HcWarrantyGreenBg),
+                                .background(MaterialTheme.hcSemanticColors.successContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 Icons.Default.Check,
                                 contentDescription = stringResource(R.string.vnpay_status_success_desc),
-                                tint = HcWarrantyGreen,
+                                tint = MaterialTheme.hcSemanticColors.success,
                                 modifier = Modifier.size(48.dp)
                             )
                         }
@@ -136,7 +133,7 @@ fun Modifier.VnpayPaymentResultScreen(
                             text = stringResource(R.string.vnpay_payment_success_title),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.hcSemanticColors.success
                         )
 
                         Spacer(Modifier.height(HcSpacing.sm))
@@ -152,7 +149,7 @@ fun Modifier.VnpayPaymentResultScreen(
                         // Card thông báo kích hoạt bảo hành tự động
                         Card(
                             shape = RoundedCornerShape(HcRadius.md),
-                            colors = CardDefaults.cardColors(containerColor = HcWarrantyGreenBg),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -162,7 +159,7 @@ fun Modifier.VnpayPaymentResultScreen(
                                 Icon(
                                     Icons.Default.Security,
                                     contentDescription = null,
-                                    tint = HcWarrantyGreen,
+                                    tint = MaterialTheme.hcSemanticColors.success,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(Modifier.width(10.dp))
@@ -171,13 +168,13 @@ fun Modifier.VnpayPaymentResultScreen(
                                         text = stringResource(R.string.vnpay_warranty_auto_title),
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = HcWarrantyGreen
+                                        color = MaterialTheme.hcSemanticColors.success
                                     )
                                     Spacer(Modifier.height(HcSpacing.xs))
                                     Text(
                                         text = stringResource(R.string.vnpay_warranty_auto_desc),
                                         fontSize = 12.sp,
-                                        color = HcWarrantyGreen,
+                                        color = MaterialTheme.hcSemanticColors.success,
                                         lineHeight = 18.sp
                                     )
                                 }
@@ -216,13 +213,13 @@ fun Modifier.VnpayPaymentResultScreen(
                             modifier = Modifier
                                 .size(80.dp)
                                 .clip(CircleShape)
-                                .background(HcStatusDangerContainer),
+                                .background(MaterialTheme.colorScheme.errorContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = stringResource(R.string.vnpay_status_failed_desc),
-                                tint = HcStatusDanger,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(48.dp)
                             )
                         }

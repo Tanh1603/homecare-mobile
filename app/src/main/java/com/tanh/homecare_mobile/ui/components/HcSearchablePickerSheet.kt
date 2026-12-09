@@ -44,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcLightBorder
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import java.text.Normalizer
@@ -96,7 +94,7 @@ fun <T> HcSearchableDropdownField(
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = HcBrandPrimary
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 } else {
                     Icon(
@@ -225,7 +223,7 @@ fun <T> HcSearchablePickerSheet(
             )
 
             Spacer(Modifier.height(HcSpacing.sm))
-            HorizontalDivider(color = HcLightBorder)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             when {
                 isLoading -> {
@@ -294,7 +292,7 @@ fun <T> HcSearchablePickerSheet(
                                     Text(
                                         text = itemLabel(item),
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) HcBrandPrimary else MaterialTheme.colorScheme.onSurface,
+                                        color = if (isSelected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
                                         fontSize = 15.sp
                                     )
                                     val sub = itemSubtitle?.invoke(item)
@@ -312,13 +310,13 @@ fun <T> HcSearchablePickerSheet(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Đã chọn",
-                                        tint = HcBrandPrimary,
+                                        tint = MaterialTheme.colorScheme.secondary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
                             HorizontalDivider(
-                                color = HcLightBorder.copy(alpha = 0.5f),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 modifier = Modifier.padding(horizontal = HcSpacing.lg)
                             )
                         }

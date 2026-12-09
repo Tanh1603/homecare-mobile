@@ -32,10 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @Composable
 fun TechJobDashboardScreen(
@@ -79,14 +77,14 @@ fun TechJobDashboardScreen(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(HcBrandPrimary)
+                                .background(MaterialTheme.colorScheme.secondary)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.tech_section_in_progress, uiState.inProgressJobs.size),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = HcBrandPrimary
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
                 }
@@ -107,14 +105,14 @@ fun TechJobDashboardScreen(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(HcBrandPrimary)
+                                .background(MaterialTheme.colorScheme.secondary)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "CÔNG VIỆC ƯU TIÊN TIẾP THEO",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = HcBrandPrimary
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
                 }
@@ -151,14 +149,14 @@ fun TechJobDashboardScreen(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(HcBrandSecondary)
+                                .background(MaterialTheme.colorScheme.secondary)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.tech_section_assigned, remainingAssignedJobs.size),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = HcBrandSecondary
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
                 }
@@ -176,7 +174,7 @@ fun TechJobDashboardScreen(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = null,
-                                tint = HcStatusSuccess,
+                                tint = MaterialTheme.hcSemanticColors.success,
                                 modifier = Modifier.size(48.dp)
                             )
                             Spacer(modifier = Modifier.height(HcSpacing.sm))

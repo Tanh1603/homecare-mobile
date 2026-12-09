@@ -52,14 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStarGold
-import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -111,13 +105,13 @@ fun TechProfileScreen(
                     modifier = Modifier
                         .size(80.dp)
                         .clip(CircleShape)
-                        .background(HcBrandSecondary),
+                        .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Person,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(46.dp)
                     )
                 }
@@ -142,7 +136,7 @@ fun TechProfileScreen(
                     text = "Đơn vị: $providerName",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = HcBrandSecondary
+                    color = MaterialTheme.colorScheme.secondary
                 )
 
                 Spacer(modifier = Modifier.height(HcSpacing.md))
@@ -151,7 +145,7 @@ fun TechProfileScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isShiftOnline) HcStatusSuccessContainer else HcStatusWarningContainer)
+                        .background(if (isShiftOnline) MaterialTheme.hcSemanticColors.successContainer else MaterialTheme.hcSemanticColors.warningContainer)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +153,7 @@ fun TechProfileScreen(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(if (isShiftOnline) HcStatusSuccess else HcStatusWarning)
+                                .background(if (isShiftOnline) MaterialTheme.hcSemanticColors.success else MaterialTheme.hcSemanticColors.warning)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -168,7 +162,7 @@ fun TechProfileScreen(
                             } else {
                                 "ĐANG TẠM NGHỈ • KHÔNG NHẬN ĐƠN MỚI"
                             },
-                            color = if (isShiftOnline) HcStatusSuccess else HcStatusWarning,
+                            color = if (isShiftOnline) MaterialTheme.hcSemanticColors.success else MaterialTheme.hcSemanticColors.warning,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
                         )
@@ -195,7 +189,7 @@ fun TechProfileScreen(
                         Icon(
                             Icons.Default.Star,
                             contentDescription = null,
-                            tint = if (hasRating) HcStarGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (hasRating) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -210,7 +204,7 @@ fun TechProfileScreen(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(allocationsText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = HcBrandSecondary)
+                    Text(allocationsText, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = MaterialTheme.colorScheme.secondary)
                     Text("Ca đang nhận", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
@@ -258,8 +252,8 @@ fun TechProfileScreen(
                                     )
                                 },
                                 colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = HcBrandSecondary.copy(alpha = 0.08f),
-                                    labelColor = HcBrandSecondary
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             )
                         }

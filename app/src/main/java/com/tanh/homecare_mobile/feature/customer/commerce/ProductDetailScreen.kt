@@ -49,7 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,14 +74,8 @@ import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcReturnBlue
-import com.tanh.homecare_mobile.ui.theme.HcReturnBlueBg
-import com.tanh.homecare_mobile.ui.theme.HcReturnBlueLight
-import com.tanh.homecare_mobile.ui.theme.HcStarGold
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreen
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenBg
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenLight
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -183,9 +177,7 @@ fun ProductDetailScreen(
                         Icon(Icons.Default.ShoppingCart, contentDescription = "Giỏ hàng")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         bottomBar = {
@@ -287,7 +279,24 @@ fun ProductDetailScreen(
                     val productImages = listOfNotNull(
                         prd.imageUrl?.takeIf { it.isNotBlank() }?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
                     )
-                    if (productImages.isNotEmpty()) {
+                    if (productImages.size == 1) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            HcNetworkImage(
+                                model = productImages.first(),
+                                contentDescription = prd.name,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp)
+                            )
+                        }
+                    } else if (productImages.size > 1) {
                         val pagerState = rememberPagerState(pageCount = { productImages.size })
                         Box(
                             modifier = Modifier
@@ -302,26 +311,26 @@ fun ProductDetailScreen(
                                 HcNetworkImage(
                                     model = productImages[page],
                                     contentDescription = prd.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp)
                                 )
                             }
-                            if (productImages.size > 1) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(12.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.Black.copy(alpha = 0.55f))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = "${pagerState.currentPage + 1}/${productImages.size}",
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(12.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "${pagerState.currentPage + 1}/${productImages.size}",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
                         }
                     } else {
@@ -335,9 +344,8 @@ fun ProductDetailScreen(
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = prd.formattedPrice,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = MaterialTheme.colorScheme.secondary
                         )
 
                         Spacer(Modifier.height(8.dp))
@@ -395,7 +403,7 @@ fun ProductDetailScreen(
                         if (prd.hasWarranty) {
                             Card(
                                 shape = RoundedCornerShape(HcRadius.md),
-                                colors = CardDefaults.cardColors(containerColor = HcWarrantyGreenBg),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -405,7 +413,7 @@ fun ProductDetailScreen(
                                     Icon(
                                         Icons.Default.Security,
                                         contentDescription = null,
-                                        tint = HcWarrantyGreenLight,
+                                        tint = MaterialTheme.hcSemanticColors.success,
                                         modifier = Modifier.size(24.dp)
                                     )
                                     Spacer(Modifier.width(10.dp))
@@ -413,13 +421,13 @@ fun ProductDetailScreen(
                                         Text(
                                             text = "Bảo hành tự động ${prd.warrantyMonths} tháng",
                                             fontWeight = FontWeight.Bold,
-                                            color = HcWarrantyGreen,
+                                            color = MaterialTheme.hcSemanticColors.success,
                                             fontSize = 14.sp
                                         )
                                         Text(
                                             text = "Thiết bị lớn đủ điều kiện sẽ kích hoạt bảo hành điện tử ${prd.warrantyMonths} tháng khi đơn hàng hoàn tất. Hỗ trợ bảo hành áp dụng theo đúng thời hạn và phạm vi lỗi quy định.",
                                             fontSize = 12.sp,
-                                            color = HcWarrantyGreenLight
+                                            color = MaterialTheme.hcSemanticColors.success
                                         )
                                     }
                                 }
@@ -430,7 +438,7 @@ fun ProductDetailScreen(
                         if (prd.isReturnable) {
                             Card(
                                 shape = RoundedCornerShape(HcRadius.md),
-                                colors = CardDefaults.cardColors(containerColor = HcReturnBlueBg),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.infoContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -440,7 +448,7 @@ fun ProductDetailScreen(
                                     Icon(
                                         Icons.AutoMirrored.Filled.AssignmentReturn,
                                         contentDescription = null,
-                                        tint = HcReturnBlueLight,
+                                        tint = MaterialTheme.hcSemanticColors.info,
                                         modifier = Modifier.size(24.dp)
                                     )
                                     Spacer(Modifier.width(10.dp))
@@ -448,13 +456,13 @@ fun ProductDetailScreen(
                                         Text(
                                             text = "Đổi trả miễn phí ${prd.returnWindowDays} ngày",
                                             fontWeight = FontWeight.Bold,
-                                            color = HcReturnBlue,
+                                            color = MaterialTheme.hcSemanticColors.info,
                                             fontSize = 14.sp
                                         )
                                         Text(
                                             text = "Vật tư phụ tùng hỗ trợ đổi trả nếu lỗi sản xuất hoặc sai quy cách trong ${prd.returnWindowDays} ngày.",
                                             fontSize = 12.sp,
-                                            color = HcReturnBlueLight
+                                            color = MaterialTheme.hcSemanticColors.info
                                         )
                                     }
                                 }
@@ -517,7 +525,7 @@ fun ProductDetailScreen(
                                         val isPicked = selectedInstallOffering?.id == offering.id
                                         Surface(
                                             shape = RoundedCornerShape(HcRadius.md),
-                                            color = if (isPicked) HcWarrantyGreenBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                            color = if (isPicked) MaterialTheme.hcSemanticColors.successContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Row(
@@ -598,7 +606,7 @@ fun ProductDetailScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.Star,
                                                             contentDescription = null,
-                                                            tint = HcStarGold,
+                                                            tint = MaterialTheme.colorScheme.tertiary,
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                     }

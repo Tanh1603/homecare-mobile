@@ -66,12 +66,8 @@ import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -296,13 +292,13 @@ fun TechWorkExecutionSheet(
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = HcBrandPrimary,
+                        color = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f)
                     )
                     Icon(
                         imageVector = if (showPartsSection) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = null,
-                        tint = HcBrandPrimary
+                        tint = MaterialTheme.colorScheme.secondary
                     )
                 }
                 if (showPartsSection) {
@@ -315,7 +311,15 @@ fun TechWorkExecutionSheet(
                         placeholder = "VD: Tụ đề máy nén 35uF",
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HcTextField(
+                        value = partUnitPriceText,
+                        onValueChange = { partUnitPriceText = it.filter { ch -> ch.isDigit() } },
+                        label = "Đơn giá (VNĐ)",
+                        placeholder = "VD: 185000",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -327,15 +331,9 @@ fun TechWorkExecutionSheet(
                             modifier = Modifier.weight(1f)
                         )
                         HcTextField(
-                            value = partUnitPriceText,
-                            onValueChange = { partUnitPriceText = it.filter { ch -> ch.isDigit() } },
-                            label = "Đơn giá (VND)",
-                            modifier = Modifier.weight(1.4f)
-                        )
-                        HcTextField(
                             value = partWarrantyDaysText,
                             onValueChange = { partWarrantyDaysText = it.filter { ch -> ch.isDigit() } },
-                            label = "BH (ngày)",
+                            label = "Bảo hành (ngày)",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -486,7 +484,7 @@ fun TechWorkExecutionSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(HcStatusWarningContainer)
+                                .background(MaterialTheme.hcSemanticColors.warningContainer)
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -497,7 +495,7 @@ fun TechWorkExecutionSheet(
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Bold,
-                                color = HcStatusWarning
+                                color = MaterialTheme.hcSemanticColors.warning
                             )
                         }
                     }
@@ -522,8 +520,8 @@ fun TechWorkExecutionSheet(
                         onClick = { note = chipText },
                         label = { Text(chipText, style = MaterialTheme.typography.bodySmall) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = HcBrandSecondary.copy(alpha = 0.15f),
-                            selectedLabelColor = HcBrandSecondary
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     )
                 }
@@ -537,7 +535,7 @@ fun TechWorkExecutionSheet(
                     text = "Checklist an toàn & nghiệm thu:",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = HcStatusSuccess
+                    color = MaterialTheme.hcSemanticColors.success
                 )
                 Spacer(modifier = Modifier.height(HcSpacing.xs))
                 checklistItems.forEachIndexed { index, pair ->
@@ -555,7 +553,7 @@ fun TechWorkExecutionSheet(
                             onCheckedChange = { checked ->
                                 checklistItems[index] = pair.first to checked
                             },
-                            colors = CheckboxDefaults.colors(checkedColor = HcStatusSuccess)
+                            colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.hcSemanticColors.success)
                         )
                         Text(
                             text = pair.first,

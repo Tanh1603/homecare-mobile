@@ -37,7 +37,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 
 @Composable
@@ -84,7 +83,7 @@ fun RegisterScreen(
                 text = "Tạo tài khoản mới",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = HcBrandPrimary
+                color = MaterialTheme.colorScheme.secondary
             )
             Spacer(modifier = Modifier.height(HcSpacing.xs))
             Text(
@@ -170,7 +169,7 @@ fun RegisterScreen(
                         text = "Đăng nhập",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = HcBrandPrimary
+                        color = MaterialTheme.colorScheme.secondary
                     )
                 }
             }

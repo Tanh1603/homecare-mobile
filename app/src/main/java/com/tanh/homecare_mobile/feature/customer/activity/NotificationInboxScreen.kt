@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,7 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,18 +62,9 @@ import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
-import com.tanh.homecare_mobile.ui.theme.HcBrandAccent
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimaryLight
-import com.tanh.homecare_mobile.ui.theme.HcLightSurfaceVariant
-import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
-import com.tanh.homecare_mobile.ui.theme.HcNotifBookingBg
-import com.tanh.homecare_mobile.ui.theme.HcNotifBookingTint
-import com.tanh.homecare_mobile.ui.theme.HcNotifPromoBg
-import com.tanh.homecare_mobile.ui.theme.HcNotifPromoTint
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -151,7 +143,10 @@ fun NotificationInboxScreen(
                 actions = {
                     if (repository != null && hasUnread) {
                         TextButton(
-                            onClick = { coroutineScope.launch { repository.markAllAsRead() } }
+                            onClick = { coroutineScope.launch { repository.markAllAsRead() } },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
                         ) {
                             Text(
                                 text = stringResource(R.string.notif_mark_all_read),
@@ -170,7 +165,7 @@ fun NotificationInboxScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = hcPrimaryTopAppBarColors()
             )
         },
         modifier = modifier
@@ -333,18 +328,20 @@ private fun getNotifIcon(type: String) = when (classifyNotificationCategory(type
     NotificationVisualCategory.SYSTEM -> Icons.Default.CheckCircle
 }
 
+@Composable
 private fun getNotifBadgeBg(type: String) = when (classifyNotificationCategory(type)) {
-    NotificationVisualCategory.WARRANTY -> HcStatusSuccessContainer
-    NotificationVisualCategory.BOOKING -> HcNotifBookingBg
-    NotificationVisualCategory.ORDER -> HcStatusWarningContainer
-    NotificationVisualCategory.PROMO -> HcNotifPromoBg
-    NotificationVisualCategory.SYSTEM -> HcLightSurfaceVariant
+    NotificationVisualCategory.WARRANTY -> MaterialTheme.hcSemanticColors.successContainer
+    NotificationVisualCategory.BOOKING -> MaterialTheme.hcSemanticColors.infoContainer
+    NotificationVisualCategory.ORDER -> MaterialTheme.hcSemanticColors.warningContainer
+    NotificationVisualCategory.PROMO -> MaterialTheme.colorScheme.primaryContainer
+    NotificationVisualCategory.SYSTEM -> MaterialTheme.colorScheme.surfaceVariant
 }
 
+@Composable
 private fun getNotifIconTint(type: String) = when (classifyNotificationCategory(type)) {
-    NotificationVisualCategory.WARRANTY -> HcBrandPrimaryLight
-    NotificationVisualCategory.BOOKING -> HcNotifBookingTint
-    NotificationVisualCategory.ORDER -> HcBrandAccent
-    NotificationVisualCategory.PROMO -> HcNotifPromoTint
-    NotificationVisualCategory.SYSTEM -> HcLightTextSecondary
+    NotificationVisualCategory.WARRANTY -> MaterialTheme.hcSemanticColors.success
+    NotificationVisualCategory.BOOKING -> MaterialTheme.hcSemanticColors.info
+    NotificationVisualCategory.ORDER -> MaterialTheme.hcSemanticColors.warning
+    NotificationVisualCategory.PROMO -> MaterialTheme.colorScheme.onPrimaryContainer
+    NotificationVisualCategory.SYSTEM -> MaterialTheme.colorScheme.onSurfaceVariant
 }

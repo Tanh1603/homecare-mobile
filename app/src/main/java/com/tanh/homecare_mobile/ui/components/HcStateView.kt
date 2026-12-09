@@ -27,9 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.R
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusDanger
 
 @Composable
 fun HcLoadingView(
@@ -47,7 +45,7 @@ fun HcLoadingView(
             verticalArrangement = Arrangement.Center
         ) {
             CircularProgressIndicator(
-                color = HcBrandPrimary,
+                color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(40.dp)
             )
             Spacer(modifier = Modifier.height(HcSpacing.md))
@@ -133,7 +131,7 @@ fun HcErrorView(
                 imageVector = Icons.Outlined.ErrorOutline,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
-                tint = HcStatusDanger
+                tint = MaterialTheme.colorScheme.onErrorContainer
             )
             Spacer(modifier = Modifier.height(HcSpacing.base))
             Text(

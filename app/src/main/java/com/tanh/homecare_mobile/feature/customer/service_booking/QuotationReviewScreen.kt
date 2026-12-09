@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import java.util.Locale
 
 private val VietnamLocale = Locale.forLanguageTag("vi-VN")
@@ -94,7 +95,8 @@ fun ServiceRequestQuotationScreen(
                     IconButton(onClick = onBackClick, enabled = !isSubmitting) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.quotation_back))
                     }
-                }
+                },
+                colors = hcPrimaryTopAppBarColors()
             )
         }
     ) { padding ->

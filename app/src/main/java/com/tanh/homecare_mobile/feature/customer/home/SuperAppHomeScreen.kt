@@ -76,16 +76,11 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
 import com.tanh.homecare_mobile.ui.theme.HcElevation
-import com.tanh.homecare_mobile.ui.theme.HcNotificationBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusInfo
-import com.tanh.homecare_mobile.ui.theme.HcStatusInfoContainer
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessContainer
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 private data class QuickServiceShortcut(
     val label: String,
@@ -127,37 +122,44 @@ fun SuperAppHomeScreen(
         onPauseOrDispose {}
     }
 
-    Column(
+    PullToRefreshBox(
+        isRefreshing = uiState.isRefreshing,
+        onRefresh = { viewModel.refresh() },
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        ServiceHomeHeader(
-            cartItemCount = cartItemCount,
-            notificationCount = notificationCount,
-            onSearchServicesClick = { onNavigateToServices(null) },
-            onCartClick = onNavigateToCart,
-            onNotificationsClick = onNavigateToNotifications,
-            onShortcutClick = onNavigateToServices
-        )
-
-        PullToRefreshBox(
-            isRefreshing = uiState.isRefreshing,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier.fillMaxSize()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = HcSpacing.xl),
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.lg)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = HcSpacing.xl),
-                verticalArrangement = Arrangement.spacedBy(HcSpacing.base)
-            ) {
+            item(key = "home-emerald-header") {
+                ServiceHomeTopBar(
+                    cartItemCount = cartItemCount,
+                    notificationCount = notificationCount,
+                    onSearchClick = { onNavigateToServices(null) },
+                    onCartClick = onNavigateToCart,
+                    onNotificationsClick = onNavigateToNotifications
+                )
+            }
+
+            item(key = "service-search-and-shortcuts") {
+                ServiceQuickShortcutsRow(
+                    onShortcutClick = onNavigateToServices,
+                    modifier = Modifier.padding(horizontal = HcSpacing.base)
+                )
+            }
+
                 item(key = "active-booking-section") {
                     ActiveServiceStatusSection(
                         activeBookings = uiState.activeBookings,
+                        activeBookingsError = uiState.activeBookingsError,
+                        onRetry = { viewModel.refresh() },
                         onOpenBooking = onNavigateToBookingDetail,
                         onOpenActivity = onNavigateToActivity,
                         onBookService = { onNavigateToServices(null) },
-                        modifier = Modifier.padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs)
+                        modifier = Modifier.padding(horizontal = HcSpacing.base)
                     )
                 }
 
@@ -186,7 +188,8 @@ fun SuperAppHomeScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = HcSpacing.base),
                             shape = RoundedCornerShape(HcRadius.md),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -200,21 +203,22 @@ fun SuperAppHomeScreen(
                                     } else {
                                         "Khám phá toàn bộ dịch vụ sửa chữa và bảo dưỡng tại nhà."
                                     },
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 OutlinedButton(
                                     onClick = { onNavigateToServices(null) },
+                                    shape = RoundedCornerShape(HcRadius.md),
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text("Mở danh mục dịch vụ")
+                                    Text("Mở danh mục dịch vụ", style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
                     }
                 } else {
                     items(
-                        items = uiState.featuredServices.take(5),
+                        items = uiState.featuredServices.take(3),
                         key = { "service-${it.id}" }
                     ) { service ->
                         FeaturedServiceHomeCard(
@@ -227,7 +231,7 @@ fun SuperAppHomeScreen(
 
                 item(key = "products-shelf-header") {
                     Column(
-                        modifier = Modifier.padding(top = HcSpacing.sm),
+                        modifier = Modifier.padding(top = HcSpacing.xs),
                         verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                     ) {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = HcSpacing.base))
@@ -245,12 +249,13 @@ fun SuperAppHomeScreen(
                     item(key = "products-empty-link") {
                         OutlinedButton(
                             onClick = onNavigateToSearch,
+                            shape = RoundedCornerShape(HcRadius.md),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = HcSpacing.base)
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text("Tìm kiếm sản phẩm & linh kiện")
+                            Text("Tìm kiếm sản phẩm & linh kiện", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 } else {
@@ -275,55 +280,49 @@ fun SuperAppHomeScreen(
             }
         }
     }
-}
 
 @Composable
-private fun ServiceHomeHeader(
+private fun ServiceHomeTopBar(
     cartItemCount: Int,
     notificationCount: Int,
-    onSearchServicesClick: () -> Unit,
+    onSearchClick: () -> Unit,
     onCartClick: () -> Unit,
-    onNotificationsClick: () -> Unit,
-    onShortcutClick: (String?) -> Unit
+    onNotificationsClick: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 2.dp
+        color = scheme.primary,
+        shadowElevation = HcElevation.card
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+                .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "HomeCare",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Chăm sóc nhà cửa dễ dàng",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "HomeCare",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onPrimary
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onNotificationsClick) {
                         BadgedBox(
                             badge = {
                                 if (notificationCount > 0) {
-                                    Badge(containerColor = HcNotificationBadge) {
+                                    Badge(
+                                        containerColor = scheme.error,
+                                        contentColor = scheme.onError
+                                    ) {
                                         Text(
                                             text = if (notificationCount > 99) "99+" else "$notificationCount",
-                                            fontSize = 11.sp
+                                            fontSize = 10.sp
                                         )
                                     }
                                 }
@@ -332,7 +331,7 @@ private fun ServiceHomeHeader(
                             Icon(
                                 imageVector = Icons.Default.Notifications,
                                 contentDescription = "Thông báo",
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = scheme.onPrimary
                             )
                         }
                     }
@@ -340,10 +339,14 @@ private fun ServiceHomeHeader(
                         BadgedBox(
                             badge = {
                                 if (cartItemCount > 0) {
-                                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                    Badge(
+                                        containerColor = scheme.surface,
+                                        contentColor = scheme.primary
+                                    ) {
                                         Text(
                                             text = if (cartItemCount > 99) "99+" else "$cartItemCount",
-                                            fontSize = 11.sp
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
@@ -352,7 +355,7 @@ private fun ServiceHomeHeader(
                             Icon(
                                 imageVector = Icons.Default.ShoppingCart,
                                 contentDescription = "Giỏ hàng",
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = scheme.onPrimary
                             )
                         }
                     }
@@ -362,84 +365,89 @@ private fun ServiceHomeHeader(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
+                    .padding(bottom = HcSpacing.xs)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(HcRadius.md))
-                    .clickable(onClick = onSearchServicesClick),
+                    .clickable(onClick = onSearchClick),
                 shape = RoundedCornerShape(HcRadius.md),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                color = scheme.surface
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = HcSpacing.base, vertical = 14.dp),
+                        .padding(horizontal = HcSpacing.base, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        tint = scheme.secondary,
+                        modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "Tìm dịch vụ sửa chữa, bảo dưỡng...",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
+        }
+    }
+}
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+@Composable
+private fun ServiceQuickShortcutsRow(
+    onShortcutClick: (String?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+    ) {
+        QUICK_SERVICE_SHORTCUTS.forEach { shortcut ->
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 78.dp)
+                    .clip(RoundedCornerShape(HcRadius.md))
+                    .clickable { onShortcutClick(shortcut.categoryHint) },
+                shape = RoundedCornerShape(HcRadius.md),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                QUICK_SERVICE_SHORTCUTS.forEach { shortcut ->
-                    Surface(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 76.dp)
-                            .clip(RoundedCornerShape(HcRadius.md))
-                            .clickable { onShortcutClick(shortcut.categoryHint) },
-                        shape = RoundedCornerShape(HcRadius.md),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = shortcut.icon,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Text(
-                                text = shortcut.label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                lineHeight = 15.sp,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Icon(
+                            imageVector = shortcut.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
+                    Text(
+                        text = shortcut.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -449,6 +457,8 @@ private fun ServiceHomeHeader(
 @Composable
 private fun ActiveServiceStatusSection(
     activeBookings: List<BookingDto>,
+    activeBookingsError: String?,
+    onRetry: () -> Unit,
     onOpenBooking: (String) -> Unit,
     onOpenActivity: () -> Unit,
     onBookService: () -> Unit,
@@ -467,14 +477,16 @@ private fun ActiveServiceStatusSection(
         )
 
         if (activeBooking != null) {
+            val needsCustomerAction = activeBooking.hasPendingExtraCostApproval ||
+                activeBooking.status.equals("COMPLETED_PENDING_ACCEPTANCE", ignoreCase = true)
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onOpenBooking(activeBooking.id) },
                 shape = RoundedCornerShape(HcRadius.md),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.card)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(HcSpacing.base),
@@ -487,14 +499,28 @@ private fun ActiveServiceStatusSection(
                     ) {
                         Text(
                             text = formatBookingServiceName(activeBooking.serviceName, activeBooking.purpose),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = HcSpacing.sm)
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = HcSpacing.sm)
                         )
                         HcStatusBadge(status = activeBooking.status, domain = StatusDomain.BOOKING)
+                    }
+
+                    if (needsCustomerAction) {
+                        Text(
+                            text = if (activeBooking.hasPendingExtraCostApproval) {
+                                "Cần bạn xác nhận chi phí phát sinh"
+                            } else {
+                                "Kỹ thuật viên đã hoàn thành · Chờ bạn nghiệm thu"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
                     }
 
                     val scheduleText = formatLocalBookingTime(activeBooking.preferredStart)
@@ -506,12 +532,12 @@ private fun ActiveServiceStatusSection(
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = scheduleText,
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -519,7 +545,7 @@ private fun ActiveServiceStatusSection(
 
                     Text(
                         text = activeBooking.displayAddress,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -536,7 +562,7 @@ private fun ActiveServiceStatusSection(
                             } else {
                                 "Nhấn để theo dõi tiến độ"
                             },
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(
@@ -545,17 +571,41 @@ private fun ActiveServiceStatusSection(
                         ) {
                             Text(
                                 text = "Chi tiết",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.secondary
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
+                    }
+                }
+            }
+        } else if (activeBookingsError != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(HcRadius.md),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(HcSpacing.base),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                ) {
+                    Text(
+                        text = "Không tải được trạng thái lịch dịch vụ hiện tại.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    OutlinedButton(
+                        onClick = onRetry,
+                        shape = RoundedCornerShape(HcRadius.md),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Thử lại", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -572,15 +622,15 @@ private fun ActiveServiceStatusSection(
                 ) {
                     Text(
                         text = "Lịch hẹn đang xử lý sẽ xuất hiện ở đây, kèm trạng thái và hành động tiếp theo.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 19.sp
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedButton(
                         onClick = onBookService,
+                        shape = RoundedCornerShape(HcRadius.md),
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Tìm dịch vụ đặt lịch")
+                        Text("Tìm dịch vụ đặt lịch", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -604,17 +654,15 @@ private fun SectionHeaderRow(
         Column(modifier = Modifier.weight(1f).padding(end = HcSpacing.sm)) {
             Text(
                 text = title,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.semantics { heading() }
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 17.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -624,8 +672,8 @@ private fun SectionHeaderRow(
         ) {
             Text(
                 text = actionLabel,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary
             )
         }
     }
@@ -637,7 +685,11 @@ private fun FeaturedServiceHomeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isQuoteRequired = service.effectivePrice == null
+    val isQuoteRequired = service.isQuoteRequired
+    val thumbUrl = service.thumbnailUrl
+        ?.takeIf { it.isNotBlank() }
+        ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -647,100 +699,112 @@ private fun FeaturedServiceHomeCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(
+        Row(
             modifier = Modifier.padding(HcSpacing.base),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.md),
+            verticalAlignment = Alignment.Top
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+            HcNetworkImage(
+                model = thumbUrl,
+                contentDescription = service.name,
+                compactFallback = true,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(HcRadius.md))
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f).padding(end = HcSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = formatBookingServiceName(service.category),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = HcSpacing.xs)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (isQuoteRequired) MaterialTheme.hcSemanticColors.infoContainer else MaterialTheme.hcSemanticColors.successContainer,
+                                shape = RoundedCornerShape(HcRadius.sm)
+                            )
+                            .padding(horizontal = HcSpacing.sm, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (isQuoteRequired) "Khảo sát báo giá" else "Đặt trực tiếp",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isQuoteRequired) MaterialTheme.hcSemanticColors.info else MaterialTheme.hcSemanticColors.success
+                        )
+                    }
+                }
+
+                Text(
+                    text = service.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Storefront,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = service.name,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        text = service.providerName?.takeIf { it.isNotBlank() } ?: "Đơn vị đối tác HomeCare",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = if (isQuoteRequired) HcStatusInfoContainer else HcStatusSuccessContainer,
-                            shape = RoundedCornerShape(HcRadius.sm)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isQuoteRequired) "Khảo sát báo giá" else "Đặt trực tiếp",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isQuoteRequired) HcStatusInfo else HcStatusSuccess
+                        text = service.formattedPrice,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
                     )
-                }
-            }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Storefront,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = service.providerName?.takeIf { it.isNotBlank() } ?: "Đơn vị đối tác HomeCare",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = service.formattedPrice,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                val duration = service.estimatedDurationMinutes
-                if (duration != null && duration > 0) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Schedule,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "Khoảng $duration phút",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    val duration = service.estimatedDurationMinutes
+                    if (duration != null && duration > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "~$duration phút",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -781,7 +845,7 @@ private fun CompactHomeProductCard(
             ) {
                 Text(
                     text = product.name,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     minLines = 2,
@@ -796,14 +860,14 @@ private fun CompactHomeProductCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = product.formattedPrice,
-                            fontSize = 14.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
                             text = if (product.inStock) "Còn hàng" else "Hết hàng",
-                            fontSize = 12.sp,
-                            color = if (product.inStock) HcStatusSuccess else MaterialTheme.colorScheme.error
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (product.inStock) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
                     FilledTonalIconButton(
@@ -811,8 +875,8 @@ private fun CompactHomeProductCard(
                         enabled = product.inStock,
                         modifier = Modifier.size(48.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.secondary
                         )
                     ) {
                         Icon(
@@ -845,7 +909,7 @@ fun ProductGridCard(
         shape = RoundedCornerShape(HcRadius.md),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.card)
     ) {
         Column {
             Box(
@@ -863,16 +927,16 @@ fun ProductGridCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp)
+                            .padding(HcSpacing.sm)
                             .background(
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 shape = RoundedCornerShape(HcRadius.xs)
                             )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
                     ) {
                         Text(
                             text = "Hết hàng",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -881,18 +945,18 @@ fun ProductGridCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp)
+                            .padding(HcSpacing.sm)
                             .background(
-                                color = HcStatusSuccessContainer,
+                                color = MaterialTheme.hcSemanticColors.successContainer,
                                 shape = RoundedCornerShape(HcRadius.xs)
                             )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
                     ) {
                         Text(
                             text = "BH ${product.warrantyMonths} tháng",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = HcStatusSuccess
+                            color = MaterialTheme.hcSemanticColors.success
                         )
                     }
                 }
@@ -904,7 +968,7 @@ fun ProductGridCard(
             ) {
                 Text(
                     text = product.name,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     minLines = 2,
@@ -914,7 +978,7 @@ fun ProductGridCard(
 
                 Text(
                     text = product.merchantName?.takeIf { it.isNotBlank() } ?: "Cửa hàng đối tác",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -927,9 +991,9 @@ fun ProductGridCard(
                 ) {
                     Text(
                         text = product.formattedPrice,
-                        fontSize = 15.sp,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = HcBrandPrimary,
+                        color = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f)
                     )
                     FilledTonalIconButton(
@@ -937,8 +1001,8 @@ fun ProductGridCard(
                         enabled = product.inStock,
                         modifier = Modifier.size(48.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.secondary
                         )
                     ) {
                         Icon(

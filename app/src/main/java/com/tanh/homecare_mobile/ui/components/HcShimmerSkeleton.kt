@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,19 +29,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcShimmerBase
-import com.tanh.homecare_mobile.ui.theme.HcShimmerBaseDark
-import com.tanh.homecare_mobile.ui.theme.HcShimmerHighlight
-import com.tanh.homecare_mobile.ui.theme.HcShimmerHighlightDark
 
 @Composable
 fun HcShimmerBox(
     height: Dp,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = HcRadius.sm,
-    baseColor: Color = if (isSystemInDarkTheme()) HcShimmerBaseDark else HcShimmerBase,
-    highlightColor: Color = if (isSystemInDarkTheme()) HcShimmerHighlightDark else HcShimmerHighlight
+    baseColor: Color = Color.Unspecified,
+    highlightColor: Color = Color.Unspecified
 ) {
+    val resolvedBase = if (baseColor != Color.Unspecified) {
+        baseColor
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    }
+    val resolvedHighlight = if (highlightColor != Color.Unspecified) {
+        highlightColor
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
     val transition = rememberInfiniteTransition(label = "ShimmerTransition")
     val translateAnim = transition.animateFloat(
         initialValue = 0f,
@@ -55,7 +60,7 @@ fun HcShimmerBox(
     )
 
     val brush = Brush.linearGradient(
-        colors = listOf(baseColor, highlightColor, baseColor),
+        colors = listOf(resolvedBase, resolvedHighlight, resolvedBase),
         start = Offset.Zero,
         end = Offset(x = translateAnim.value, y = translateAnim.value)
     )

@@ -48,15 +48,24 @@ data class ServiceOfferingItemDto(
     val category: String,
     val basePrice: Long? = null,
     val referencePrice: Double? = null,
-    val estimatedDurationMinutes: Int? = null
+    val estimatedDurationMinutes: Int? = null,
+    val thumbnailUrl: String? = null,
+    val priceType: String? = null
 ) {
+    val isQuoteRequired: Boolean
+        get() = priceType.equals("QUOTE_REQUIRED", ignoreCase = true) || effectivePrice == null
+
     val effectivePrice: Long?
         get() = basePrice ?: referencePrice?.toLong()
 
     val formattedPrice: String
-        get() = effectivePrice?.let {
-            String.format(java.util.Locale.GERMANY, "%,d ₫", it)
-        } ?: "Liên hệ báo giá"
+        get() = if (priceType.equals("QUOTE_REQUIRED", ignoreCase = true)) {
+            "Khảo sát báo giá"
+        } else {
+            effectivePrice?.let {
+                String.format(java.util.Locale.GERMANY, "%,d ₫", it)
+            } ?: "Khảo sát báo giá"
+        }
 }
 
 @Serializable

@@ -79,10 +79,8 @@ import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.components.HcTextField
-import com.tanh.homecare_mobile.ui.theme.HcBrandSecondary
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccess
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,7 +141,7 @@ fun TechScheduleCalendarScreen(
                             Icon(
                                 imageVector = Icons.Default.Apartment,
                                 contentDescription = null,
-                                tint = HcBrandSecondary,
+                                tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -167,7 +165,7 @@ fun TechScheduleCalendarScreen(
                             Icon(
                                 Icons.Default.Refresh,
                                 contentDescription = "Làm mới",
-                                tint = HcBrandSecondary
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                         }
                     }
@@ -197,7 +195,7 @@ fun TechScheduleCalendarScreen(
                                 Text(
                                     text = "Hôm nay",
                                     fontSize = 12.sp,
-                                    color = HcBrandSecondary
+                                    color = MaterialTheme.colorScheme.secondary
                                 )
                             }
                         }
@@ -222,9 +220,9 @@ fun TechScheduleCalendarScreen(
                             val hasShift = dayInfo?.dayStatus == "WORKING" || dayInfo?.dayStatus == "BOOKED"
                             val isOff = dayInfo?.dayStatus == "OFF"
                             val dotColor = when {
-                                isSelected -> Color.White
-                                hasShift -> HcStatusSuccess
-                                isOff -> HcStatusWarning
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                hasShift -> MaterialTheme.hcSemanticColors.success
+                                isOff -> MaterialTheme.hcSemanticColors.warning
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
                             }
                             Column(
@@ -233,7 +231,7 @@ fun TechScheduleCalendarScreen(
                                     .padding(horizontal = 2.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
-                                        if (isSelected) HcBrandSecondary
+                                        if (isSelected) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.surfaceVariant
                                     )
                                     .clickable { viewModel.selectDate(isoDate) }
@@ -244,7 +242,7 @@ fun TechScheduleCalendarScreen(
                                     text = ScheduleDateHelper.shortDowLabel(isoDate),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = if (isSelected) Color.White.copy(alpha = 0.85f)
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                     else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -252,7 +250,7 @@ fun TechScheduleCalendarScreen(
                                     text = ScheduleDateHelper.dayNumber(isoDate),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) Color.White
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary
                                     else MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -382,7 +380,7 @@ fun TechScheduleCalendarScreen(
                                     Icon(
                                         imageVector = Icons.Default.EditCalendar,
                                         contentDescription = null,
-                                        tint = HcBrandSecondary,
+                                        tint = MaterialTheme.colorScheme.secondary,
                                         modifier = Modifier.size(22.dp)
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
@@ -827,7 +825,7 @@ private fun ReadOnlyShiftCard(
                     Icon(
                         imageVector = Icons.Default.Schedule,
                         contentDescription = null,
-                        tint = HcStatusSuccess,
+                        tint = MaterialTheme.hcSemanticColors.success,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))

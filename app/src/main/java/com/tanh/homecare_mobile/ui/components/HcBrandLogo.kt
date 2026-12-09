@@ -32,7 +32,7 @@ fun HcBrandLogo(
     withContainer: Boolean = false,
     containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     showWordmark: Boolean = false,
-    wordmarkColor: Color = MaterialTheme.colorScheme.primary
+    wordmarkColor: Color = MaterialTheme.colorScheme.secondary
 ) {
     Row(
         modifier = modifier,

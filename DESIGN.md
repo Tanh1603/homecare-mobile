@@ -4,15 +4,15 @@ description: Material Design 3 Jetpack Compose tokens, shapes, touch-target and 
 colors:
   brand-primary: "#0f7a3a"
   brand-primary-dark-approved: "#15803d"
-  brand-primary-light: "#16a34a"
+  brand-hero-dark: "#0e3a25"
   brand-secondary: "#007b4d"
   brand-accent: "#d97706"
-  light-canvas: "#f6f8f7"
+  light-canvas: "#edf2ef"
   light-surface: "#ffffff"
-  light-surface-variant: "#f1f5f3"
+  light-surface-variant: "#e3ebe6"
   light-text-primary: "#111815"
   light-text-secondary: "#52625a"
-  light-border: "#e2e8e4"
+  light-border: "#d4dfd8"
   dark-canvas: "#090c0b"
   dark-surface: "#111614"
   dark-surface-variant: "#161c19"
@@ -103,7 +103,7 @@ Brand and surface roles come from `MaterialTheme.colorScheme` (`LightColorScheme
 
 ### Primary
 - **Emerald Primary (`HcBrandPrimary`)** (`{colors.brand-primary}`): Light `colorScheme.primary` with `Color.White` `onPrimary` (`5.43:1` WCAG AA) for primary CTAs and key highlights.
-- **Emerald Dark Approved** (`{colors.brand-primary-dark-approved}`): Approved V2 dark primary fill target paired with `Color.White` (`5.02:1`); note `DarkColorScheme.primary` in `Theme.kt` currently references `HcBrandPrimaryLight` (`{colors.brand-primary-light}`, `3.30:1`), which is documented for V2 dark contrast remediation.
+- **Emerald Dark Approved** (`{colors.brand-primary-dark-approved}`): Dark `colorScheme.primary` fill paired with `Color.White` (`5.02:1`), while `{colors.brand-hero-dark}` anchors Technician hero cards and dark semantic hero surfaces.
 - **Emerald Secondary (`HcBrandSecondary`)** (`{colors.brand-secondary}`): Supporting accent role and secondary containers (`HcBrandSecondaryContainer`).
 
 ### Neutral

@@ -31,8 +31,24 @@ data class SuperAppHomeUiState(
     val products: List<ProductDto> = emptyList(),
     val featuredServices: List<ServiceOfferingItemDto> = emptyList(),
     val activeBookings: List<BookingDto> = emptyList(),
+    val activeBookingsError: String? = null,
     val errorMessage: String? = null
 )
+
+internal fun sortActiveBookingsForHome(bookings: List<BookingDto>): List<BookingDto> =
+    bookings.sortedWith(
+        compareBy<BookingDto>(
+            { !(it.hasPendingExtraCostApproval || it.status.equals("COMPLETED_PENDING_ACCEPTANCE", ignoreCase = true)) },
+            { it.preferredStart.isNullOrBlank() },
+            { parseBookingInstantMillis(it.preferredStart) ?: Long.MAX_VALUE },
+            { -(parseBookingInstantMillis(it.createdAt) ?: 0L) }
+        )
+    )
+
+private fun parseBookingInstantMillis(value: String?): Long? {
+    val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return runCatching { java.time.Instant.parse(trimmed).toEpochMilli() }.getOrNull()
+}
 
 class SuperAppHomeViewModel(
     private val repository: CommerceRepository,
@@ -52,7 +68,8 @@ class SuperAppHomeViewModel(
                 it.copy(
                     isLoading = !isRefresh && it.featuredServices.isEmpty() && it.products.isEmpty(),
                     isRefreshing = isRefresh,
-                    errorMessage = null
+                    errorMessage = null,
+                    activeBookingsError = null
                 )
             }
 
@@ -69,8 +86,10 @@ class SuperAppHomeViewModel(
                 Triple(productsDeferred.await(), servicesDeferred.await(), bookingsDeferred.await())
             }
 
-            val activeBookings = bookingsResult.getOrDefault(emptyList())
-                .filter { it.status.uppercase() !in TERMINAL_BOOKING_STATUSES }
+            val activeBookings = bookingsResult.getOrNull()
+                ?.filter { it.status.uppercase() !in TERMINAL_BOOKING_STATUSES }
+                ?.let(::sortActiveBookingsForHome)
+                ?: _uiState.value.activeBookings
 
             _uiState.update { current ->
                 current.copy(
@@ -79,6 +98,7 @@ class SuperAppHomeViewModel(
                     products = productsResult.getOrDefault(current.products),
                     featuredServices = servicesResult.getOrDefault(current.featuredServices),
                     activeBookings = activeBookings,
+                    activeBookingsError = bookingsResult.exceptionOrNull()?.message,
                     errorMessage = if (servicesResult.isFailure && productsResult.isFailure) {
                         servicesResult.exceptionOrNull()?.message ?: productsResult.exceptionOrNull()?.message
                     } else null

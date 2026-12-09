@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.ui.components
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -11,8 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
-import com.tanh.homecare_mobile.ui.theme.HcBrandPrimary
-import com.tanh.homecare_mobile.ui.theme.HcWarrantyGreenLight
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @Composable
 fun HcPriceText(
@@ -20,14 +20,19 @@ fun HcPriceText(
     modifier: Modifier = Modifier,
     isWarrantyZeroCost: Boolean = false,
     fontSize: TextUnit = 16.sp,
-    color: Color = if (isWarrantyZeroCost) HcWarrantyGreenLight else HcBrandPrimary
+    color: Color = Color.Unspecified
 ) {
+    val resolvedColor = when {
+        color != Color.Unspecified -> color
+        isWarrantyZeroCost -> MaterialTheme.hcSemanticColors.success
+        else -> MaterialTheme.colorScheme.secondary
+    }
     if (isWarrantyZeroCost) {
         Text(
             text = stringResource(R.string.price_warranty_zero_cost),
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
-            color = color,
+            color = resolvedColor,
             modifier = modifier
         )
     } else {
@@ -45,13 +50,13 @@ fun HcPriceText(
                 text = formatted,
                 fontSize = fontSize,
                 fontWeight = FontWeight.Bold,
-                color = color
+                color = resolvedColor
             )
             Text(
                 text = " ₫",
                 fontSize = (fontSize.value * 0.8f).sp,
                 fontWeight = FontWeight.SemiBold,
-                color = color
+                color = resolvedColor
             )
         }
     }
