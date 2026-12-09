@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -253,7 +257,11 @@ fun CartCheckoutScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Giỏ hàng của bạn đang trống", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = onBackClick) {
+                    Button(
+                        onClick = onBackClick,
+                        shape = RoundedCornerShape(HcRadius.md),
+                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                    ) {
                         Text("Tiếp tục mua sắm")
                     }
                 }
@@ -289,9 +297,10 @@ fun CartCheckoutScreen(
                 // Danh sách sản phẩm trong giỏ
                 items(cartItems, key = { it.selectionKey }) { item ->
                     Card(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(HcRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -501,8 +510,10 @@ fun CartCheckoutScreen(
                                 )
                                 Button(
                                     onClick = onManageAddressesClick,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    shape = RoundedCornerShape(HcRadius.md),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = HcTouchTarget.minSize)
                                 ) {
                                     Text("Mở Sổ địa chỉ")
                                 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -262,7 +263,11 @@ fun ProductDetailScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(errorMessage ?: "", color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = { reloadKey++ }) {
+                        Button(
+                            onClick = { reloadKey++ },
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                        ) {
                             Text("Thử lại")
                         }
                     }
@@ -402,7 +407,7 @@ fun ProductDetailScreen(
 
                         if (prd.hasWarranty) {
                             Card(
-                                shape = RoundedCornerShape(HcRadius.md),
+                                shape = RoundedCornerShape(HcRadius.lg),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -437,7 +442,7 @@ fun ProductDetailScreen(
 
                         if (prd.isReturnable) {
                             Card(
-                                shape = RoundedCornerShape(HcRadius.md),
+                                shape = RoundedCornerShape(HcRadius.lg),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.infoContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

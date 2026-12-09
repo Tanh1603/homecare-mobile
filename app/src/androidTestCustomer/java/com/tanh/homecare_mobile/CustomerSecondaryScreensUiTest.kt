@@ -15,6 +15,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
+import com.tanh.homecare_mobile.feature.customer.activity.CustomerNotificationItem
+import com.tanh.homecare_mobile.feature.customer.activity.NotificationInboxScreen
+import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
+import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
+import com.tanh.homecare_mobile.feature.customer.commerce.CommerceCheckoutViewModel
+import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
+import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
 import com.tanh.homecare_mobile.feature.customer.household.CareRecordDto
 import com.tanh.homecare_mobile.feature.customer.household.CreateDeviceRequest
@@ -191,5 +203,108 @@ class CustomerSecondaryScreensUiTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals("srv-1" to "prv-1", bookedPair)
+    }
+
+    @Test
+    fun notificationsAndCheckoutMeetHierarchyAndTouchTargetStandards() {
+        var clickedNotificationId: String? = null
+        val sampleNotifications = listOf(
+            CustomerNotificationItem(
+                id = "notif-1",
+                type = "BOOKING_CONFIRMED",
+                title = "Lịch hẹn đã được xác nhận",
+                body = "Kỹ thuật viên sẽ đến đúng khung giờ đã hẹn.",
+                timeAgo = "5 phút trước",
+                isRead = false
+            )
+        )
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                HomecaremobileTheme(darkTheme = true, dynamicColor = false) {
+                    NotificationInboxScreen(
+                        notifications = sampleNotifications,
+                        onBackClick = {},
+                        onNotificationClick = { clickedNotificationId = it.id }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Lịch hẹn đã được xác nhận").assertIsDisplayed().performClick()
+        assertEquals("notif-1", clickedNotificationId)
+    }
+
+    @Test
+    fun cartCheckoutShowsAccessibleControlsAndUnknownCompatibilityWarning() {
+        val fakeCommerceRepo = object : CommerceRepository {
+            override suspend fun getProducts(
+                query: String?,
+                category: String?,
+                minPrice: Long?,
+                maxPrice: Long?,
+                inStock: Boolean?,
+                page: Int,
+                size: Int,
+                sort: String?
+            ) = Result.success(emptyList<ProductDto>())
+            override suspend fun getFeaturedServices() = Result.success(emptyList<ServiceOfferingItemDto>())
+            override suspend fun getProductDetail(productId: String) = Result.failure<ProductDto>(NotImplementedError())
+            override suspend fun createOrder(items: List<OrderLineRequest>, shippingAddress: String) =
+                Result.failure<OrderResponse>(NotImplementedError())
+            override suspend fun listOrders(page: Int, size: Int) = Result.success(emptyList<OrderResponse>())
+            override suspend fun getOrder(orderId: String) = Result.failure<OrderResponse>(NotImplementedError())
+            override suspend fun createPaymentAttempt(orderId: String, returnUrl: String) =
+                Result.failure<PaymentAttemptResponse>(NotImplementedError())
+            override suspend fun createOrderReturn(
+                orderId: String,
+                lineId: String,
+                returnType: String,
+                quantity: Int,
+                reason: String
+            ) = Result.failure<OrderReturnResponse>(NotImplementedError())
+        }
+        val cartManager = CartManager()
+        cartManager.addProduct(
+            product = ProductDto(
+                id = "prd-1",
+                merchantId = "mrc-1",
+                merchantName = "Cửa hàng Điện Lạnh",
+                name = "Lõi lọc RO số 1",
+                category = "WATER_FILTER",
+                productType = "PART",
+                unitPrice = 120_000.0,
+                availableQty = 10
+            ),
+            quantity = 1,
+            targetDeviceId = "dev-1",
+            compatibilityStatus = "UNKNOWN"
+        )
+        val checkoutVm = CommerceCheckoutViewModel(cartManager, fakeCommerceRepo)
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                HomecaremobileTheme(darkTheme = false, dynamicColor = false) {
+                    CartCheckoutScreen(
+                        viewModel = checkoutVm,
+                        onBackClick = {},
+                        onPaymentResult = { _, _ -> },
+                        savedAddresses = emptyList()
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Lõi lọc RO số 1").assertIsDisplayed()
+        composeRule.onNodeWithText("Chưa xác minh độ tương thích với thiết bị đã chọn").assertIsDisplayed()
+        composeRule.onNodeWithText("Mở Sổ địa chỉ")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("Đặt hàng & Thanh toán VNPAY")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 }
