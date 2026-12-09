@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -57,17 +60,23 @@ import androidx.compose.material3.TopAppBar
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +85,8 @@ import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+
+enum class CatalogPresentation { Tab, Standalone, Search }
 
 private val SORT_OPTIONS = listOf(
     "rating" to "Đánh giá cao",
@@ -92,11 +103,24 @@ fun ServiceCatalogScreen(
     onServiceSelected: (serviceId: String, providerId: String?) -> Unit,
     onProviderClick: (providerId: String) -> Unit,
     onServiceDetailClick: ((serviceId: String) -> Unit)? = null,
+    presentation: CatalogPresentation = CatalogPresentation.Standalone,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val catalogState by viewModel.catalogState.collectAsState()
     val selectedCategory = catalogState.selectedCategory
     var showFilterSheet by remember { mutableStateOf(false) }
+    var didRequestInitialFocus by rememberSaveable { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(presentation) {
+        if (presentation == CatalogPresentation.Search && !didRequestInitialFocus) {
+            searchFocusRequester.requestFocus()
+            keyboardController?.show()
+            didRequestInitialFocus = true
+        }
+    }
 
     val activeFilterCount = listOfNotNull(
         catalogState.priceType,
@@ -107,20 +131,23 @@ fun ServiceCatalogScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Dịch vụ sửa chữa & Bảo dưỡng") },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-                    }
-                },
-                colors = hcPrimaryTopAppBarColors()
-            )
+            if (presentation == CatalogPresentation.Standalone) {
+                TopAppBar(
+                    title = { Text("Dịch vụ sửa chữa & Bảo dưỡng") },
+                    navigationIcon = {
+                        IconButton(onClick = onBackClick) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                        }
+                    },
+                    colors = hcPrimaryTopAppBarColors()
+                )
+            }
         },
         modifier = modifier
     ) { paddingValues ->
         val scheme = MaterialTheme.colorScheme
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(scheme.background)
@@ -131,14 +158,28 @@ fun ServiceCatalogScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(scheme.primary)
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
+                        .background(if (presentation == CatalogPresentation.Search) scheme.surface else scheme.primary)
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (presentation == CatalogPresentation.Search) {
+                            IconButton(
+                                onClick = {
+                                    keyboardController?.hide()
+                                    onBackClick()
+                                }
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Quay lại",
+                                    tint = scheme.onSurface
+                                )
+                            }
+                        }
                         OutlinedTextField(
                             value = catalogState.searchQuery,
                             onValueChange = { viewModel.updateSearchQuery(it) },
@@ -158,21 +199,36 @@ fun ServiceCatalogScreen(
                                 }
                             },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    keyboardController?.hide()
+                                    viewModel.updateSearchQuery(catalogState.searchQuery, debounced = false)
+                                }
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = scheme.surface,
                                 unfocusedContainerColor = scheme.surface,
-                                focusedBorderColor = scheme.surface,
-                                unfocusedBorderColor = scheme.surface
+                                focusedBorderColor = if (presentation == CatalogPresentation.Search) scheme.primary else scheme.surface,
+                                unfocusedBorderColor = if (presentation == CatalogPresentation.Search) scheme.outline else scheme.surface
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(
+                                    if (presentation == CatalogPresentation.Search) {
+                                        Modifier.focusRequester(searchFocusRequester)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         )
 
                         Button(
                             onClick = { showFilterSheet = true },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = scheme.surface,
+                                containerColor = if (presentation == CatalogPresentation.Search) scheme.surfaceVariant else scheme.surface,
                                 contentColor = scheme.primary
                             ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -349,7 +405,6 @@ fun ServiceCatalogScreen(
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
                                                     .heightIn(min = 48.dp)
                                                     .clickable {
                                                         onProviderClick(srv.providerId)

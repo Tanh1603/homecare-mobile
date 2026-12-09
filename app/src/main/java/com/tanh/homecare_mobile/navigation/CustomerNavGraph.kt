@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.navigation
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,6 +44,8 @@ import com.tanh.homecare_mobile.feature.customer.household.ApplianceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
 import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel
+import com.tanh.homecare_mobile.feature.customer.service_booking.CatalogPresentation
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceDetailScreen
@@ -98,6 +101,8 @@ internal fun NavGraphBuilder.customerNavGraph(
             onPauseOrDispose {}
         }
         var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
+        val homeListState = rememberLazyListState()
+        val servicesListState = rememberLazyListState()
         var pendingServiceCategoryHint by rememberSaveable { mutableStateOf<String?>(null) }
         var hasPendingServiceCategoryReset by rememberSaveable { mutableStateOf(false) }
         val pendingTab by backStackEntry.savedStateHandle
@@ -132,7 +137,11 @@ internal fun NavGraphBuilder.customerNavGraph(
                         viewModel = model(CustomerDependencies::provideHomeViewModel),
                         cartItemCount = cartItemCount,
                         notificationCount = unreadNotificationCount,
-                        onNavigateToSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
+                        listState = homeListState,
+                        onNavigateToServiceSearch = {
+                            navController.navigate(AppRoutes.customerServiceCatalog(search = true))
+                        },
+                        onNavigateToProductSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
                         onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) },
                         onNavigateToNotifications = { navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS) },
                         onNavigateToProductDetail = { productId ->
@@ -196,6 +205,8 @@ internal fun NavGraphBuilder.customerNavGraph(
                     }
                     ServiceCatalogScreen(
                         viewModel = bookingViewModel,
+                        presentation = CatalogPresentation.Tab,
+                        listState = servicesListState,
                         onBackClick = { currentTab = CustomerTab.HOME },
                         onServiceSelected = { serviceId, providerId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
@@ -434,10 +445,35 @@ internal fun NavGraphBuilder.customerNavGraph(
         }
     }
 
-    roleDestination(navController, session, AppRoutes.CUSTOMER_SERVICE_CATALOG) {
-        val bookingViewModel = model(CustomerDependencies::provideBookingViewModel)
+    roleDestination(
+        navController,
+        session,
+        route = "${AppRoutes.CUSTOMER_SERVICE_CATALOG}?search={search}",
+        arguments = listOf(
+            navArgument("search") {
+                type = NavType.BoolType
+                defaultValue = false
+            }
+        )
+    ) { backStackEntry ->
+        val isSearchMode = backStackEntry.arguments?.getBoolean("search") == true
+        val catalogViewModel: BookingViewModel = if (isSearchMode) {
+            androidx.lifecycle.viewmodel.compose.viewModel(
+                viewModelStoreOwner = backStackEntry,
+                factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                        BookingViewModel(CustomerDependencies.bookingRepository) as T
+                }
+            )
+        } else {
+            model(CustomerDependencies::provideBookingViewModel)
+        }
+        val searchListState = rememberLazyListState()
         ServiceCatalogScreen(
-            viewModel = bookingViewModel,
+            viewModel = catalogViewModel,
+            presentation = if (isSearchMode) CatalogPresentation.Search else CatalogPresentation.Standalone,
+            listState = searchListState,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onServiceSelected = { serviceId, providerId ->
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")

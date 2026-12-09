@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -101,7 +103,9 @@ fun SuperAppHomeScreen(
     viewModel: SuperAppHomeViewModel,
     cartItemCount: Int = 0,
     notificationCount: Int = 0,
-    onNavigateToSearch: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    onNavigateToServiceSearch: () -> Unit = {},
+    onNavigateToProductSearch: () -> Unit = {},
     onNavigateToCart: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToProductDetail: (productId: String) -> Unit = {},
@@ -130,6 +134,7 @@ fun SuperAppHomeScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = HcSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(HcSpacing.lg)
@@ -138,7 +143,7 @@ fun SuperAppHomeScreen(
                 ServiceHomeTopBar(
                     cartItemCount = cartItemCount,
                     notificationCount = notificationCount,
-                    onSearchClick = { onNavigateToServices(null) },
+                    onSearchClick = onNavigateToServiceSearch,
                     onCartClick = onNavigateToCart,
                     onNotificationsClick = onNavigateToNotifications
                 )
@@ -239,7 +244,7 @@ fun SuperAppHomeScreen(
                             title = "Sản phẩm & linh kiện",
                             subtitle = "Thiết bị thay thế và vật tư hỗ trợ lắp đặt",
                             actionLabel = "Khám phá",
-                            onActionClick = onNavigateToSearch,
+                            onActionClick = onNavigateToProductSearch,
                             modifier = Modifier.padding(horizontal = HcSpacing.base)
                         )
                     }
@@ -248,7 +253,7 @@ fun SuperAppHomeScreen(
                 if (uiState.products.isEmpty()) {
                     item(key = "products-empty-link") {
                         OutlinedButton(
-                            onClick = onNavigateToSearch,
+                            onClick = onNavigateToProductSearch,
                             shape = RoundedCornerShape(HcRadius.md),
                             modifier = Modifier
                                 .fillMaxWidth()

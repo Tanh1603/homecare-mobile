@@ -79,6 +79,9 @@ object AppRoutes {
     fun customerHome(tab: String? = null): String =
         if (tab.isNullOrBlank()) CUSTOMER_HOME else "$CUSTOMER_HOME?tab=$tab"
 
+    fun customerServiceCatalog(search: Boolean = false): String =
+        if (search) "$CUSTOMER_SERVICE_CATALOG?search=true" else CUSTOMER_SERVICE_CATALOG
+
     fun customerBookingDetail(bookingId: String): String =
         "$CUSTOMER_BOOKING_DETAIL/$bookingId"
 }
