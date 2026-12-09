@@ -767,7 +767,10 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     .height(50.dp)
             ) {
                 if (createState is BookingCreateUiState.Submitting) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
                 } else {
                     Icon(Icons.Default.CheckCircle, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
