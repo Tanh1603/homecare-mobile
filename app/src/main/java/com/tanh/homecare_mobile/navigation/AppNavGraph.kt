@@ -150,7 +150,6 @@ fun Modifier.AppNavGraph(
     }
 
     val coroutineScope = rememberCoroutineScope()
-    val cartItems by cartManager.items.collectAsState()
 
     LaunchedEffect(Unit) {
         authViewModel.navEvents.collectLatest { event ->
@@ -316,7 +315,6 @@ fun Modifier.AppNavGraph(
             tokenSessionManager = tokenSessionManager,
             session = roleSession,
             cartManager = cartManager,
-            cartItemCount = cartItems.sumOf { it.quantity },
             notificationSession = notificationSession
         )
 

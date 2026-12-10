@@ -19,29 +19,29 @@ val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 44.sp,
-        letterSpacing = (-0.5).sp
-    ),
-    displayMedium = TextStyle(
-        fontFamily = BeVietnamProFontFamily,
-        fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.25).sp
     ),
+    displayMedium = TextStyle(
+        fontFamily = BeVietnamProFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.2).sp
+    ),
     displaySmall = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 36.sp
+        fontSize = 24.sp,
+        lineHeight = 32.sp
     ),
     headlineLarge = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.25).sp
+        fontSize = 22.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.2).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = BeVietnamProFontFamily,
@@ -54,23 +54,23 @@ val Typography = Typography(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
-        lineHeight = 24.sp
+        lineHeight = 26.sp
     ),
     titleLarge = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
-        lineHeight = 24.sp
+        lineHeight = 26.sp
     ),
     titleMedium = TextStyle(
         fontFamily = BeVietnamProFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
-        lineHeight = 22.sp
+        lineHeight = 24.sp
     ),
     titleSmall = TextStyle(
         fontFamily = BeVietnamProFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
@@ -94,7 +94,7 @@ val Typography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = BeVietnamProFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
@@ -102,13 +102,13 @@ val Typography = Typography(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        lineHeight = 16.sp
+        lineHeight = 18.sp
     ),
     labelSmall = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
-        lineHeight = 16.sp
+        lineHeight = 18.sp
     )
 )
 
@@ -128,18 +128,18 @@ object HcTypography {
     val priceLarge = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp
+        fontSize = 18.sp,
+        lineHeight = 24.sp
     )
     val badgeLabel = TextStyle(
         fontFamily = BeVietnamProFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp
     )
     val captionLabel = TextStyle(
         fontFamily = BeVietnamProFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp
     )

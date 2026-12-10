@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -11,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -209,6 +211,129 @@ class HouseholdViewModelTest {
         assertFalse(viewModel.uiState.value.isCompletingMaintenance)
     }
 
+    @Test
+    fun failedDeviceDetailEndsLoadingSetsPersistentErrorAndSkipsSecondaryCalls() = runTest {
+        advanceUntilIdle()
+        fakeRepo.failGetDeviceMessage = ""
+        fakeRepo.warrantyCalls = 0
+        fakeRepo.careRecordCalls = 0
+        fakeRepo.scheduleCalls = 0
+
+        viewModel.loadDeviceDetail("dev-1")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoadingDeviceDetail)
+        assertNull(state.selectedDevice)
+        assertFalse(state.deviceDetailError.isNullOrBlank())
+        assertEquals(0, fakeRepo.warrantyCalls)
+        assertEquals(0, fakeRepo.careRecordCalls)
+        assertEquals(0, fakeRepo.scheduleCalls)
+
+        // Clearing transient Snackbar error must NOT wipe persistent load error
+        viewModel.clearError()
+        assertFalse(viewModel.uiState.value.deviceDetailError.isNullOrBlank())
+
+        // Retry recovers cleanly
+        fakeRepo.failGetDeviceMessage = null
+        viewModel.loadDeviceDetail("dev-1")
+        advanceUntilIdle()
+
+        val recovered = viewModel.uiState.value
+        assertNull(recovered.deviceDetailError)
+        assertEquals("dev-1", recovered.selectedDevice?.id)
+        assertEquals(1, recovered.warranties.size)
+    }
+
+    @Test
+    fun switchingDevicesClearsPreviousDataAndIgnoresDelayedStaleResponse() = runTest {
+        val device2 = device1.copy(
+            id = "dev-2",
+            name = "Máy giặt cửa ngang",
+            deviceType = "WASHING_MACHINE",
+            brand = "LG"
+        )
+        fakeRepo.devices.add(device2)
+        fakeRepo.careRecords.add(
+            CareRecordDto(id = "cr-a", deviceId = "dev-1", title = "Vệ sinh dàn lạnh")
+        )
+        advanceUntilIdle()
+
+        // First load device A successfully
+        viewModel.loadDeviceDetail("dev-1")
+        advanceUntilIdle()
+        assertEquals("dev-1", viewModel.uiState.value.selectedDevice?.id)
+        assertEquals(1, viewModel.uiState.value.careRecords.size)
+        assertEquals(1, viewModel.uiState.value.warranties.size)
+
+        // Hold getDevice("dev-1") on a refresh and navigate to B before A completes
+        val delayedDeviceA = CompletableDeferred<Result<DeviceDto>>()
+        fakeRepo.deferredGetDevice["dev-1"] = delayedDeviceA
+        viewModel.loadDeviceDetail("dev-1")
+
+        viewModel.loadDeviceDetail("dev-2")
+        // Immediately switching A -> B clears stale A data synchronously
+        assertNull(viewModel.uiState.value.selectedDevice)
+        assertTrue(viewModel.uiState.value.warranties.isEmpty())
+        assertTrue(viewModel.uiState.value.careRecords.isEmpty())
+
+        advanceUntilIdle()
+        assertEquals("dev-2", viewModel.uiState.value.selectedDevice?.id)
+
+        // Late completion of A must not overwrite B
+        delayedDeviceA.complete(Result.success(device1))
+        advanceUntilIdle()
+        assertEquals("dev-2", viewModel.uiState.value.selectedDevice?.id)
+        assertTrue(viewModel.uiState.value.warranties.isEmpty())
+        assertTrue(viewModel.uiState.value.careRecords.isEmpty())
+    }
+
+    @Test
+    fun rapidHouseholdSwitchingPreventsStaleDevicesOverwritingCurrentHousehold() = runTest {
+        val devHome2 = device1.copy(id = "dev-h2", householdId = "hh-2", name = "Tủ lạnh Panasonic", brand = "Panasonic")
+        fakeRepo.devices.add(devHome2)
+        advanceUntilIdle()
+
+        val delayedHome1Devices = CompletableDeferred<Result<List<DeviceDto>>>()
+        fakeRepo.deferredDevicesByHousehold["hh-1"] = delayedHome1Devices
+        viewModel.loadDevices("hh-1")
+
+        viewModel.selectHousehold(home2)
+        assertTrue(viewModel.uiState.value.devices.isEmpty())
+        assertTrue(viewModel.uiState.value.isLoadingDevices)
+
+        advanceUntilIdle()
+        assertEquals("hh-2", viewModel.uiState.value.selectedHousehold?.id)
+        assertEquals(listOf("dev-h2"), viewModel.uiState.value.devices.map { it.id })
+
+        delayedHome1Devices.complete(Result.success(listOf(device1)))
+        advanceUntilIdle()
+        assertEquals("hh-2", viewModel.uiState.value.selectedHousehold?.id)
+        assertEquals(listOf("dev-h2"), viewModel.uiState.value.devices.map { it.id })
+    }
+
+    @Test
+    fun failedHouseholdsAndDevicesExposeSeparateErrorsAndPreserveSameResourceRefreshCache() = runTest {
+        advanceUntilIdle()
+
+        // Same-household device refresh failure keeps current devices and sets devicesError
+        fakeRepo.failNextListDevices = true
+        viewModel.loadDevices("hh-1")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.devices.size)
+        assertFalse(viewModel.uiState.value.devicesError.isNullOrBlank())
+
+        // Failed initial household load exposes householdsError distinctly from empty success
+        val failingRepo = FakeHouseholdRepository().apply { failNextListHouseholds = true }
+        val freshVm = HouseholdViewModel(failingRepo)
+        advanceUntilIdle()
+        assertTrue(freshVm.uiState.value.households.isEmpty())
+        assertFalse(freshVm.uiState.value.householdsError.isNullOrBlank())
+
+        freshVm.clearError()
+        assertFalse(freshVm.uiState.value.householdsError.isNullOrBlank())
+    }
+
     private fun completionBooking(id: String, deviceId: String, status: String) =
         com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto(
             id = id,
@@ -315,9 +440,22 @@ class HouseholdViewModelTest {
         val careRecords = mutableListOf<CareRecordDto>()
         val completeCalls = mutableListOf<Pair<String, CompleteMaintenanceScheduleRequest>>()
         var failNextComplete: Boolean = false
+        var failGetDeviceMessage: String? = null
+        var failNextListDevices: Boolean = false
+        var failNextListHouseholds: Boolean = false
+        var warrantyCalls = 0
+        var careRecordCalls = 0
+        var scheduleCalls = 0
+        val deferredGetDevice = mutableMapOf<String, CompletableDeferred<Result<DeviceDto>>>()
+        val deferredDevicesByHousehold = mutableMapOf<String, CompletableDeferred<Result<List<DeviceDto>>>>()
 
-        override suspend fun listHouseholds(): Result<List<HouseholdDto>> =
-            Result.success(households)
+        override suspend fun listHouseholds(): Result<List<HouseholdDto>> {
+            if (failNextListHouseholds) {
+                failNextListHouseholds = false
+                return Result.failure(IllegalStateException("Network error households"))
+            }
+            return Result.success(households)
+        }
 
         override suspend fun createHousehold(
             name: String,
@@ -335,6 +473,13 @@ class HouseholdViewModelTest {
         }
 
         override suspend fun listDevices(householdId: String?): Result<List<DeviceDto>> {
+            if (householdId != null) {
+                deferredDevicesByHousehold.remove(householdId)?.let { return it.await() }
+            }
+            if (failNextListDevices) {
+                failNextListDevices = false
+                return Result.failure(IllegalStateException("Network error devices"))
+            }
             val filtered = if (householdId != null) devices.filter { it.householdId == householdId } else devices
             return Result.success(filtered)
         }
@@ -355,18 +500,26 @@ class HouseholdViewModelTest {
         }
 
         override suspend fun getDevice(deviceId: String): Result<DeviceDto> {
+            deferredGetDevice.remove(deviceId)?.let { return it.await() }
+            failGetDeviceMessage?.let { msg -> return Result.failure(IllegalStateException(msg)) }
             val found = devices.find { it.id == deviceId }
             return if (found != null) Result.success(found) else Result.failure(Exception("Not found"))
         }
 
-        override suspend fun getDeviceWarranties(deviceId: String): Result<List<WarrantyDto>> =
-            Result.success(initialWarranties.filter { it.deviceId == deviceId })
+        override suspend fun getDeviceWarranties(deviceId: String): Result<List<WarrantyDto>> {
+            warrantyCalls++
+            return Result.success(initialWarranties.filter { it.deviceId == deviceId })
+        }
 
-        override suspend fun getDeviceCareRecords(deviceId: String): Result<List<CareRecordDto>> =
-            Result.success(careRecords.filter { it.deviceId == deviceId })
+        override suspend fun getDeviceCareRecords(deviceId: String): Result<List<CareRecordDto>> {
+            careRecordCalls++
+            return Result.success(careRecords.filter { it.deviceId == deviceId })
+        }
 
-        override suspend fun getDeviceMaintenanceSchedules(deviceId: String): Result<List<MaintenanceScheduleDto>> =
-            Result.success(schedules.filter { it.deviceId == deviceId })
+        override suspend fun getDeviceMaintenanceSchedules(deviceId: String): Result<List<MaintenanceScheduleDto>> {
+            scheduleCalls++
+            return Result.success(schedules.filter { it.deviceId == deviceId })
+        }
 
         override suspend fun completeMaintenanceSchedule(
             scheduleId: String,

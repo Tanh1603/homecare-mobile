@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.home.ProductGridCard
+import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.ensureActive
@@ -63,7 +65,9 @@ fun ProductSearchCatalogScreen(
     repository: CommerceRepository,
     initialCategory: String? = null,
     initialQuery: String? = null,
+    cartItemCount: Int = 0,
     onNavigateBack: () -> Unit,
+    onNavigateToCart: (() -> Unit)? = null,
     onNavigateToProductDetail: (String) -> Unit,
     onAddToCart: (ProductDto) -> Unit
 ) {
@@ -152,6 +156,17 @@ fun ProductSearchCatalogScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                    }
+                },
+                actions = {
+                    if (onNavigateToCart != null) {
+                        val cartLabel = if (cartItemCount > 0) "Giỏ hàng, $cartItemCount sản phẩm" else "Giỏ hàng"
+                        HcBadgedIconButton(
+                            icon = Icons.Default.ShoppingCart,
+                            contentDescription = cartLabel,
+                            badgeCount = cartItemCount,
+                            onClick = onNavigateToCart
+                        )
                     }
                 },
                 colors = hcPrimaryTopAppBarColors()

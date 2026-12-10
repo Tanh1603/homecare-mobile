@@ -34,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcNoImagePlaceholder
@@ -53,6 +54,7 @@ import androidx.compose.material3.TopAppBar
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +100,9 @@ fun ProductDetailScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var selectedQuantity by remember { mutableIntStateOf(1) }
     var conflictProduct by remember { mutableStateOf<ProductDto?>(null) }
+    val cartItems by cartManager.items.collectAsState()
+    val cartItemCount = cartItems.sumOf { it.quantity }
+    val cartLabel = if (cartItemCount > 0) "Giỏ hàng, $cartItemCount sản phẩm" else "Giỏ hàng"
     var reloadKey by remember { mutableIntStateOf(0) }
     var installOfferings by remember { mutableStateOf<List<ServiceOfferingItemDto>>(emptyList()) }
     var selectedInstallOffering by remember { mutableStateOf<ServiceOfferingItemDto?>(null) }
@@ -174,9 +179,12 @@ fun ProductDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onNavigateToCart) {
-                        Icon(Icons.Default.ShoppingCart, contentDescription = "Giỏ hàng")
-                    }
+                    HcBadgedIconButton(
+                        icon = Icons.Default.ShoppingCart,
+                        contentDescription = cartLabel,
+                        badgeCount = cartItemCount,
+                        onClick = onNavigateToCart
+                    )
                 },
                 colors = hcPrimaryTopAppBarColors()
             )

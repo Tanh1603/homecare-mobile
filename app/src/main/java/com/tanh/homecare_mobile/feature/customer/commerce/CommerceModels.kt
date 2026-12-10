@@ -177,11 +177,11 @@ data class OrderResponse(
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", installAmount)
 
     val isPendingPayment: Boolean
-        get() = status == "AWAITING_PAYMENT" || status == "PENDING_PAYMENT" ||
-            (paymentStatus == "UNPAID" && status != "CANCELLED")
+        get() = status in setOf("AWAITING_PAYMENT", "PENDING_PAYMENT", "PAYMENT_FAILED") ||
+            (paymentStatus != "PAID" && status !in setOf("CANCELLED", "EXPIRED", "DELIVERED", "COMPLETED", "REFUNDED"))
 
     val isCancellableUnpaid: Boolean
-        get() = status in setOf("PENDING", "AWAITING_PAYMENT") && paymentStatus != "PAID"
+        get() = status in setOf("PENDING", "AWAITING_PAYMENT", "PAYMENT_FAILED") && paymentStatus != "PAID"
 
     val isPaid: Boolean
         get() = paymentStatus == "PAID" || status in setOf("CONFIRMED", "DELIVERED", "PARTIALLY_DELIVERED", "PARTIALLY_RETURNED")

@@ -1,8 +1,10 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -119,5 +121,33 @@ class DefaultHouseholdRepositoryFeature2Test {
         assertEquals("sch-1", skippedScheduleId)
         assertEquals("2027-05-24", skipped.dueOn)
         assertEquals("2026-11-24T16:00:00Z", skipped.lastSkippedAt)
+    }
+
+    @Test
+    fun `DefaultHouseholdRepository rethrows CancellationException and surfaces maintenance HTTP failure`() = runBlocking {
+        val stubApi = java.lang.reflect.Proxy.newProxyInstance(
+            HouseholdApiService::class.java.classLoader,
+            arrayOf(HouseholdApiService::class.java),
+            java.lang.reflect.InvocationHandler { _, method, _ ->
+                when (method.name) {
+                    "getDevice" -> throw CancellationException("cancelled")
+                    "getDeviceMaintenanceSchedules" -> Response.error<Any>(500, "Server error".toResponseBody())
+                    else -> throw UnsupportedOperationException("Unexpected call: ${method.name}")
+                }
+            }
+        ) as HouseholdApiService
+
+        val repo = DefaultHouseholdRepository(stubApi)
+
+        var caughtCancellation = false
+        try {
+            repo.getDevice("dev-1")
+        } catch (_: CancellationException) {
+            caughtCancellation = true
+        }
+        assertTrue(caughtCancellation)
+
+        val msResult = repo.getDeviceMaintenanceSchedules("dev-1")
+        assertTrue(msResult.isFailure)
     }
 }

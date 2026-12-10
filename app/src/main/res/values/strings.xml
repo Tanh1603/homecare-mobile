@@ -84,8 +84,9 @@
     <string name="vnpay_status_failed_desc">Thất bại</string>
     <string name="vnpay_payment_success_title">Thanh toán thành công!</string>
     <string name="vnpay_order_code_label">Mã đơn hàng: #%1$s</string>
-    <string name="vnpay_warranty_auto_title">Bảo hành tự kích hoạt (ORDER_AUTO_ACTIVATED)</string>
+    <string name="vnpay_warranty_auto_title">Bảo hành điện tử tự kích hoạt</string>
     <string name="vnpay_warranty_auto_desc">Các thiết bị mua trong đơn hàng này đã được tự động thêm vào mục Thiết bị trong nhà và kích hoạt bảo hành điện tử chính hãng.</string>
+    <string name="vnpay_action_view_orders">Xem đơn hàng</string>
     <string name="vnpay_action_view_appliances">Xem thiết bị &amp; hồ sơ bảo hành</string>
     <string name="vnpay_action_go_home">Về trang chủ</string>
     <string name="vnpay_payment_failed_title">Thanh toán chưa hoàn tất</string>

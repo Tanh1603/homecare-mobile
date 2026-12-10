@@ -41,7 +41,10 @@ data class VnpayReturnResult(
 )
 
 internal fun parseVnpayReturnUrl(url: String): VnpayReturnResult? {
-    if (!url.startsWith("homecare://payment-result", ignoreCase = true)) return null
+    val isAppReturn = url.startsWith("homecare://payment-result", ignoreCase = true)
+    val isWebReturn = url.contains("/orders/payment-result", ignoreCase = true) &&
+        (url.contains("vnp_ResponseCode=", ignoreCase = true) || url.contains("status=", ignoreCase = true))
+    if (!isAppReturn && !isWebReturn) return null
     val query = try {
         URI(url).rawQuery
     } catch (_: Exception) {
