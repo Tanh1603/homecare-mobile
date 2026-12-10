@@ -81,10 +81,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcElevation
@@ -1098,9 +1100,10 @@ private fun ApplianceCareRecordsTab(
                 color = scheme.onSurface
             )
             if (!isArchived) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                HcAdaptiveButtonRow(
+                    horizontalSpacing = HcSpacing.sm,
+                    verticalSpacing = HcSpacing.xs,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedButton(
                         onClick = onAddManualRecordClick,
@@ -1109,7 +1112,7 @@ private fun ApplianceCareRecordsTab(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(HcSpacing.xs))
-                        Text("Thêm ghi chú", style = MaterialTheme.typography.labelLarge)
+                        HcSingleLineText("Thêm ghi chú", style = MaterialTheme.typography.labelLarge)
                     }
                     OutlinedButton(
                         onClick = onBookRepairClick,
@@ -1118,7 +1121,7 @@ private fun ApplianceCareRecordsTab(
                     ) {
                         Icon(Icons.Default.Handyman, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(HcSpacing.xs))
-                        Text("Đặt thợ", style = MaterialTheme.typography.labelLarge)
+                        HcSingleLineText("Đặt thợ", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -1830,8 +1833,8 @@ private fun AddManualCareRecordBottomSheet(
                 title = it
                 validationError = null
             },
-            label = { Text("Tiêu đề *") },
-            placeholder = { Text("VD: Vệ sinh lưới lọc dàn lạnh") },
+            label = { HcSingleLineText("Tiêu đề *") },
+            placeholder = { HcSingleLineText("VD: Vệ sinh lưới lọc dàn lạnh") },
             singleLine = true,
             shape = RoundedCornerShape(HcRadius.md),
             modifier = Modifier.fillMaxWidth()

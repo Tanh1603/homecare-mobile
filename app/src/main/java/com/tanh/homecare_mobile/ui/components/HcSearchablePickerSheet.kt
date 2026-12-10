@@ -87,8 +87,9 @@ fun <T> HcSearchableDropdownField(
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
+            singleLine = true,
+            label = { HcSingleLineText(label) },
+            placeholder = { HcSingleLineText(placeholder) },
             trailingIcon = {
                 if (isLoading) {
                     CircularProgressIndicator(
@@ -206,7 +207,7 @@ fun <T> HcSearchablePickerSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(searchPlaceholder) },
+                placeholder = { HcSingleLineText(searchPlaceholder) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {

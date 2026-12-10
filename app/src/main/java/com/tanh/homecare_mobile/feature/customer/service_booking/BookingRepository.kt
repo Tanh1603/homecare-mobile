@@ -76,6 +76,10 @@ interface BookingRepository {
         bookingId: String,
         request: RescheduleBookingRequest
     ): Result<BookingDto> = Result.failure(NotImplementedError())
+    suspend fun freeReschedule(
+        bookingId: String,
+        request: FreeRescheduleRequest
+    ): Result<BookingDto> = Result.failure(NotImplementedError())
     suspend fun confirmReschedule(
         bookingId: String,
         approved: Boolean,
@@ -491,6 +495,18 @@ class DefaultBookingRepository(
             EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
             dto
         } else throw Exception(res.errorBody()?.string() ?: "Đề xuất đổi lịch thất bại (${res.code()})")
+    }
+
+    override suspend fun freeReschedule(
+        bookingId: String,
+        request: FreeRescheduleRequest
+    ): Result<BookingDto> = runCatching {
+        val res = apiService.freeReschedule(bookingId, EtagStore.get("/api/v1/bookings/$bookingId"), request)
+        val dto = res.body()?.data
+        if (res.isSuccessful && dto != null) {
+            EtagStore.save("/api/v1/bookings/$bookingId", res.headers()["ETag"] ?: EtagStore.formatEtag(dto.version ?: 0L))
+            dto
+        } else throw Exception(res.errorBody()?.string() ?: "Đổi lịch miễn phí thất bại (${res.code()})")
     }
 
     override suspend fun confirmReschedule(

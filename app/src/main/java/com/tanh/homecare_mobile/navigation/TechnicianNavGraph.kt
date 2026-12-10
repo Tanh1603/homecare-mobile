@@ -127,6 +127,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     isSurvey = activeExecJob?.purpose == "DIAGNOSTIC",
                     isLoading = techUiState.isLoading,
                     hasPendingExtraCostApproval = activeExecJob?.hasPendingExtraCostApproval == true,
+                    partsRequests = techUiState.partsRequests,
                     evidenceUploads = techUiState.evidenceUploads,
                     onPickEvidenceUris = { uris ->
                         techJobViewModel.enqueueEvidenceUploads(
@@ -138,6 +139,27 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     onRemoveEvidence = techJobViewModel::removeOrCancelEvidenceUpload,
                     onUploadEvidence = { fileName, contentType, bytes, onUploaded ->
                         techJobViewModel.uploadEvidence(activeExecutionBookingId!!, fileName, contentType, bytes, onUploaded)
+                    },
+                    onCreatePartsRequest = { partName, qty, source, unitPrice, compatNote, evRef ->
+                        techJobViewModel.createPartsRequest(activeExecutionBookingId!!, partName, qty, source, unitPrice, compatNote, evRef)
+                    },
+                    onRefuseCustomerPart = { partName, refusalReason, evRef ->
+                        techJobViewModel.refuseCustomerPartByName(activeExecutionBookingId!!, partName, refusalReason, evRef)
+                    },
+                    onRecordPartsUsage = { partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef, reqId, orderLineId ->
+                        techJobViewModel.recordPartsUsage(
+                            bookingId = activeExecutionBookingId!!,
+                            partName = partName,
+                            quantity = qty,
+                            partSource = source,
+                            unitPrice = unitPrice,
+                            partsWarrantyStatus = wStatus,
+                            warrantyIssuer = wIssuer,
+                            warrantyDurationDays = wDays,
+                            evidenceRef = evRef,
+                            partsRequestId = reqId,
+                            orderLineId = orderLineId
+                        )
                     },
                     onDismiss = {
                         techJobViewModel.clearUnattachedEvidenceUploads(cancelRemote = true)
@@ -202,6 +224,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
                 isSurvey = techUiState.activeJob?.takeIf { it.id == bookingId }?.purpose == "DIAGNOSTIC",
                 isLoading = techUiState.isLoading,
                 hasPendingExtraCostApproval = techUiState.activeJob?.hasPendingExtraCostApproval == true,
+                partsRequests = techUiState.partsRequests,
                 evidenceUploads = techUiState.evidenceUploads,
                 onPickEvidenceUris = { uris ->
                     techJobViewModel.enqueueEvidenceUploads(
@@ -220,8 +243,20 @@ internal fun NavGraphBuilder.technicianNavGraph(
                 onRefuseCustomerPart = { partName, refusalReason, evRef ->
                     techJobViewModel.refuseCustomerPartByName(bookingId, partName, refusalReason, evRef)
                 },
-                onRecordPartsUsage = { partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef ->
-                    techJobViewModel.recordPartsUsage(bookingId, partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef)
+                onRecordPartsUsage = { partName, qty, source, unitPrice, wStatus, wIssuer, wDays, evRef, reqId, orderLineId ->
+                    techJobViewModel.recordPartsUsage(
+                        bookingId = bookingId,
+                        partName = partName,
+                        quantity = qty,
+                        partSource = source,
+                        unitPrice = unitPrice,
+                        partsWarrantyStatus = wStatus,
+                        warrantyIssuer = wIssuer,
+                        warrantyDurationDays = wDays,
+                        evidenceRef = evRef,
+                        partsRequestId = reqId,
+                        orderLineId = orderLineId
+                    )
                 },
                 onDismiss = {
                     techJobViewModel.clearUnattachedEvidenceUploads(cancelRemote = true)

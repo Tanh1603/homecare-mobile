@@ -50,6 +50,20 @@ interface TechnicianApiService {
         @Header("If-Match") ifMatch: String? = null
     ): Response<ApiEnvelope<BookingDto>>
 
+    @POST("bookings/{bookingId}/offer-accept")
+    suspend fun acceptJobOffer(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechOfferDecisionRequest = TechOfferDecisionRequest()
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/offer-decline")
+    suspend fun declineJobOffer(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechOfferDecisionRequest = TechOfferDecisionRequest()
+    ): Response<ApiEnvelope<BookingDto>>
+
     @POST("bookings/{bookingId}/complete")
     suspend fun submitCompletion(
         @Path("bookingId") bookingId: String,
@@ -62,6 +76,13 @@ interface TechnicianApiService {
         @Path("bookingId") bookingId: String,
         @Header("If-Match") ifMatch: String? = null,
         @Body request: TechWaitingForPartsRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
+    @POST("bookings/{bookingId}/resume-from-parts")
+    suspend fun resumeFromWaitingForParts(
+        @Path("bookingId") bookingId: String,
+        @Header("If-Match") ifMatch: String? = null,
+        @Body request: TechResumeFromPartsRequest = TechResumeFromPartsRequest()
     ): Response<ApiEnvelope<BookingDto>>
 
     @POST("bookings/{bookingId}/customer-no-show")
@@ -148,6 +169,11 @@ interface TechnicianApiService {
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: RecordPartsUsageRequest
     ): Response<ApiEnvelope<PartsUsageDto>>
+
+    @GET("bookings/{bookingId}/parts-usage")
+    suspend fun listPartsUsage(
+        @Path("bookingId") bookingId: String
+    ): Response<ApiEnvelope<List<PartsUsageDto>>>
 
     @GET("technicians/me/credentials")
     suspend fun getMyCredentials(): Response<ApiEnvelope<List<TechCredentialDto>>>

@@ -199,6 +199,24 @@ class TechnicianWorkflowTest {
                 return RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "IN_PROGRESS")))
             }
 
+            override suspend fun acceptJobOffer(
+                bookingId: String,
+                ifMatch: String?,
+                request: TechOfferDecisionRequest
+            ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(
+                id = bookingId, serviceId = "s", address = "a", status = "ASSIGNED",
+                assignmentStatus = "COMMITTED", technicianCommitted = true
+            )))
+
+            override suspend fun declineJobOffer(
+                bookingId: String,
+                ifMatch: String?,
+                request: TechOfferDecisionRequest
+            ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(
+                id = bookingId, serviceId = "s", address = "a", status = "ASSIGNED",
+                assignmentStatus = "REASSIGNING", technicianCommitted = false
+            )))
+
             override suspend fun submitCompletion(
                 bookingId: String,
                 ifMatch: String?,
@@ -210,6 +228,12 @@ class TechnicianWorkflowTest {
                 ifMatch: String?,
                 request: TechWaitingForPartsRequest
             ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "WAITING_FOR_PARTS")))
+
+            override suspend fun resumeFromWaitingForParts(
+                bookingId: String,
+                ifMatch: String?,
+                request: TechResumeFromPartsRequest
+            ) = RetrofitResponse.success(ApiEnvelope(data = BookingDto(id = bookingId, serviceId = "s", address = "a", status = "IN_PROGRESS")))
 
             override suspend fun reportCustomerNoShow(
                 bookingId: String,
@@ -228,6 +252,9 @@ class TechnicianWorkflowTest {
 
             override suspend fun recordPartsUsage(bookingId: String, idempotencyKey: String, request: RecordPartsUsageRequest) =
                 RetrofitResponse.success(ApiEnvelope(data = PartsUsageDto(id = "pu-1", bookingId = bookingId, partName = request.partName, quantity = request.quantity, partSource = request.partSource, warrantyDurationDays = request.warrantyDurationDays)))
+
+            override suspend fun listPartsUsage(bookingId: String) =
+                RetrofitResponse.success(ApiEnvelope(data = emptyList<PartsUsageDto>()))
 
             override suspend fun uploadWorkEvidence(bookingId: String, file: okhttp3.MultipartBody.Part) =
                 RetrofitResponse.success(

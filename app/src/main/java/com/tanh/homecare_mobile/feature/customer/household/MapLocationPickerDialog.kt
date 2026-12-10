@@ -42,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -279,7 +280,7 @@ fun MapLocationPickerDialog(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Tìm địa chỉ, tên đường, chung cư...", fontSize = 13.sp) },
+                            placeholder = { HcSingleLineText("Tìm địa chỉ, tên đường, chung cư...", fontSize = 13.sp) },
                             singleLine = true,
                             trailingIcon = {
                                 if (isSearching) {

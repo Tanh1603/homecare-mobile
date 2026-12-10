@@ -155,6 +155,7 @@ data class RefuseCustomerPartRequest(
 @Serializable
 data class RecordPartsUsageRequest(
     val partsRequestId: String? = null,
+    val orderLineId: String? = null,
     val partName: String,
     val partCode: String? = null,
     val quantity: Int = 1,
@@ -173,12 +174,16 @@ data class PartsUsageDto(
     val id: String,
     val bookingId: String,
     val partsRequestId: String? = null,
+    val orderLineId: String? = null,
     val partName: String,
+    val partCode: String? = null,
     val quantity: Int = 1,
     val partSource: String,
+    val unitPrice: Long? = null,
     val partsWarrantyStatus: String = "UNVERIFIED",
     val warrantyIssuer: String? = null,
-    val warrantyDurationDays: Int? = 0
+    val warrantyDurationDays: Int? = 0,
+    val createdAt: String? = null
 )
 
 @Serializable
@@ -187,9 +192,20 @@ data class TechWaitingForPartsRequest(
 )
 
 @Serializable
+data class TechResumeFromPartsRequest(
+    val note: String? = null
+)
+
+@Serializable
 data class TechCustomerNoShowRequest(
     val evidenceId: String,
     val callLogNote: String
+)
+
+@Serializable
+data class TechOfferDecisionRequest(
+    val generation: Long? = null,
+    val reason: String? = null
 )
 
 data class ValidationResult(
@@ -234,7 +250,10 @@ object TechnicianWorkflowValidator {
     }
 
     fun canAddNote(status: String): Boolean {
-        return status.equals("ASSIGNED", ignoreCase = true) || status.equals("IN_PROGRESS", ignoreCase = true)
+        return status.equals("ASSIGNED", ignoreCase = true) ||
+            status.equals("IN_PROGRESS", ignoreCase = true) ||
+            status.equals("WAITING_FOR_PARTS", ignoreCase = true) ||
+            status.equals("REVISION_REQUESTED", ignoreCase = true)
     }
 
     /**

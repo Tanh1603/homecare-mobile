@@ -582,9 +582,10 @@ class BookingViewModel(
 
         val key = pendingBooking?.takeIf { it.first == sanitized }?.second
             ?: UUID.randomUUID().toString().also { pendingBooking = sanitized to it }
+        val payloadWithKey = sanitized.copy(clientRequestId = key)
         _createState.value = BookingCreateUiState.Submitting
         viewModelScope.launch {
-            val res = repository.createBooking(sanitized, key)
+            val res = repository.createBooking(payloadWithKey, key)
             res.fold(
                 onSuccess = { booking ->
                     pendingBooking = null

@@ -3,6 +3,7 @@ package com.tanh.homecare_mobile.feature.technician.jobs
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,13 +39,13 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,10 +63,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.feature.technician.PartsRequestDto
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -78,6 +85,7 @@ fun TechWorkExecutionSheet(
     isLoading: Boolean,
     isSurvey: Boolean = false,
     hasPendingExtraCostApproval: Boolean = false,
+    partsRequests: List<PartsRequestDto> = emptyList(),
     evidenceUploads: List<EvidenceUploadItem> = emptyList(),
     onPickEvidenceUris: ((List<Uri>) -> Unit)? = null,
     onRetryEvidence: (localId: String) -> Unit = {},
@@ -85,7 +93,7 @@ fun TechWorkExecutionSheet(
     onUploadEvidence: (fileName: String, contentType: String, bytes: ByteArray, onUploaded: (String) -> Unit) -> Unit = { _, _, _, _ -> },
     onCreatePartsRequest: (partName: String, quantity: Int, partSource: String, unitPrice: Long?, compatibilityNote: String?, evidenceRef: String?) -> Unit = { _, _, _, _, _, _ -> },
     onRefuseCustomerPart: (partName: String, refusalReason: String, evidenceRef: String?) -> Unit = { _, _, _ -> },
-    onRecordPartsUsage: (partName: String, quantity: Int, partSource: String, unitPrice: Long?, partsWarrantyStatus: String, warrantyIssuer: String?, warrantyDays: Int, evidenceRef: String?) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onRecordPartsUsage: (partName: String, quantity: Int, partSource: String, unitPrice: Long?, partsWarrantyStatus: String, warrantyIssuer: String?, warrantyDays: Int, evidenceRef: String?, partsRequestId: String?, orderLineId: String?) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
     onDismiss: () -> Unit,
     onSubmit: (
         kind: String,
@@ -97,11 +105,11 @@ fun TechWorkExecutionSheet(
     ) -> Unit
 ) {
     val context = LocalContext.current
-    var note by remember { mutableStateOf("") }
-    var suggestedMaterials by remember { mutableStateOf("") }
+    var note by remember(bookingId, actionKind) { mutableStateOf("") }
+    var suggestedMaterials by remember(bookingId, actionKind) { mutableStateOf("") }
     val isSurveyResult = isSurvey && actionKind == "DIAGNOSED"
     val networkAvailable = LocalNetworkAvailable.current
-    val legacyUploadedIds = remember { mutableStateListOf<String>() }
+    val legacyUploadedIds = remember(bookingId, actionKind) { mutableStateListOf<String>() }
     val uploadedEvidenceIds = remember(evidenceUploads, legacyUploadedIds.size) {
         if (evidenceUploads.isNotEmpty()) {
             evidenceUploads.mapNotNull {
@@ -140,20 +148,26 @@ fun TechWorkExecutionSheet(
         }
     }
 
-    var partName by remember { mutableStateOf("") }
-    var partQuantityText by remember { mutableStateOf("1") }
-    var partUnitPriceText by remember { mutableStateOf("") }
-    var partWarrantyDaysText by remember { mutableStateOf("0") }
-    var partSource by remember { mutableStateOf<String?>(null) }
-    var partsWarrantyStatus by remember { mutableStateOf("UNVERIFIED") }
-    var warrantyIssuer by remember { mutableStateOf("PROVIDER") }
-    var partEvidenceRef by remember { mutableStateOf("") }
-    var customerPartRefusalReason by remember { mutableStateOf("") }
+    var partName by remember(bookingId, actionKind) { mutableStateOf("") }
+    var partQuantityText by remember(bookingId, actionKind) { mutableStateOf("1") }
+    var partUnitPriceText by remember(bookingId, actionKind) { mutableStateOf("") }
+    var partWarrantyDaysText by remember(bookingId, actionKind) { mutableStateOf("0") }
+    var partSource by remember(bookingId, actionKind) { mutableStateOf<String?>(null) }
+    var partsWarrantyStatus by remember(bookingId, actionKind) { mutableStateOf("UNVERIFIED") }
+    var warrantyIssuer by remember(bookingId, actionKind) { mutableStateOf("PROVIDER") }
+    var partEvidenceRef by remember(bookingId, actionKind) { mutableStateOf("") }
+    var customerPartRefusalReason by remember(bookingId, actionKind) { mutableStateOf("") }
+    var selectedApprovedRequestId by remember(bookingId, actionKind) { mutableStateOf<String?>(null) }
+    var partOrderLineId by remember(bookingId, actionKind) { mutableStateOf("") }
 
     val resolvedPartEvidenceRef = partEvidenceRef.trim().ifBlank { uploadedEvidenceIds.firstOrNull().orEmpty() }
     val parsedQty = partQuantityText.toIntOrNull()?.coerceAtLeast(1) ?: 1
     val parsedUnitPrice = partUnitPriceText.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val allowExtraCostOnWorkUpdate = !isSurvey && (actionKind == "DIAGNOSED" || actionKind == "NOTE")
     val totalExtraCost = if (partName.isNotBlank() && parsedUnitPrice > 0L) parsedUnitPrice * parsedQty else 0L
+    val approvedExternalRequests = partsRequests.filter {
+        it.partSource == "EXTERNAL_SUPPLIER" && it.status == "PROVIDER_APPROVED"
+    }
 
     val quickChips = if (isSurvey) emptyList() else when (actionKind) {
         "ARRIVED" -> listOf(
@@ -166,10 +180,19 @@ fun TechWorkExecutionSheet(
             "Cảm biến nhiệt dàn lạnh bị đứt mạch, cần thay mới",
             "Ống thoát nước ngưng bị nghẹt rêu bẩn, không hư linh kiện"
         )
-        "IN_PROGRESS", "STARTED", "NOTE" -> listOf(
+        "IN_PROGRESS", "STARTED" -> listOf(
             "Đang tháo vệ sinh lồng quạt và dàn trao đổi nhiệt",
             "Đang thay thế linh kiện theo báo giá khách đã duyệt",
             "Đang nạp bổ sung gas và đo dòng tải máy nén"
+        )
+        "WAITING_FOR_PARTS" -> listOf(
+            "Chờ nhập linh kiện thay thế chính hãng từ kho/hãng",
+            "Chờ khách hàng phê duyệt báo giá vật tư phát sinh",
+            "Linh kiện khách chuẩn bị không tương thích, cần đổi lại"
+        )
+        "CUSTOMER_NO_SHOW" -> listOf(
+            "Đã gọi 3 cuộc không nghe máy, đã chờ tại địa chỉ đủ 30 phút",
+            "Khách báo vắng đột xuất qua điện thoại, đề nghị điều phối lại"
         )
         "COMPLETED" -> listOf(
             "Thiết bị vận hành êm, độ lạnh sâu đạt chuẩn, khách đã nghiệm thu",
@@ -178,7 +201,7 @@ fun TechWorkExecutionSheet(
         else -> emptyList()
     }
 
-    val checklistItems = remember {
+    val checklistItems = remember(bookingId, actionKind) {
         mutableStateListOf(
             "Thiết bị vận hành ổn định, dòng điện đạt chuẩn" to false,
             "Đã chụp ảnh nghiệm thu sau sửa chữa" to false,
@@ -186,7 +209,7 @@ fun TechWorkExecutionSheet(
             "Khách hàng đã kiểm tra và xác nhận hoàn thành" to false
         )
     }
-    var showPartsSection by remember { mutableStateOf(false) }
+    var showPartsSection by remember(bookingId, actionKind) { mutableStateOf(false) }
     val allChecklistConfirmed = checklistItems.all { it.second }
 
     var showDiscardDialog by remember { mutableStateOf(false) }
@@ -223,6 +246,7 @@ fun TechWorkExecutionSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = HcSpacing.lg)
@@ -233,8 +257,10 @@ fun TechWorkExecutionSheet(
                     "ARRIVED" -> if (isSurvey) "Đến nơi khảo sát" else "B1: Đã đến nơi & ảnh trước sửa"
                     "DIAGNOSED" -> if (isSurvey) "Kết quả khảo sát" else "B2: Chẩn đoán & vật tư"
                     "IN_PROGRESS", "STARTED" -> "B3: Bắt đầu sửa chữa"
+                    "WAITING_FOR_PARTS" -> "Tạm hoãn · Chờ linh kiện"
+                    "CUSTOMER_NO_SHOW" -> "Báo khách vắng mặt"
                     "COMPLETED" -> "B4: Nghiệm thu & bàn giao"
-                    else -> "Ghi chú kỹ thuật"
+                    else -> "Thêm ghi chú hiện trường"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold
@@ -243,19 +269,31 @@ fun TechWorkExecutionSheet(
             Spacer(modifier = Modifier.height(HcSpacing.xs))
 
             Text(
-                text = if (isSurvey) "Tổ chức dùng kết quả khảo sát để lập báo giá."
-                else "Cập nhật hiện trường được gửi đến khách hàng.",
+                text = when {
+                    isSurvey -> "Tổ chức dùng kết quả khảo sát để lập báo giá."
+                    actionKind == "CUSTOMER_NO_SHOW" ->
+                        "Chỉ gửi sau khi đã gọi điện xác nhận và chờ tại địa điểm tối thiểu 30 phút."
+                    actionKind == "WAITING_FOR_PARTS" ->
+                        "Công việc sẽ tạm dừng tối đa 14 ngày để đợi linh kiện thay thế."
+                    actionKind == "NOTE" ->
+                        "Ghi chú bổ sung và ảnh đính kèm (tùy chọn) sẽ được lưu vào biên bản."
+                    else -> "Cập nhật hiện trường được gửi đến khách hàng."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(HcSpacing.md))
 
-            // 1. Before / After Evidence Photo Capture Section (for ARRIVED, DIAGNOSED, COMPLETED)
-            if (!isSurvey && actionKind in setOf("ARRIVED", "DIAGNOSED", "COMPLETED")) {
+            // 1. Before / After / Incident Evidence Photo Capture Notice
+            val showEvidenceSection = actionKind != "WAITING_FOR_PARTS" && !isSurvey
+            if (showEvidenceSection && actionKind in setOf("ARRIVED", "DIAGNOSED", "COMPLETED", "CUSTOMER_NO_SHOW")) {
                 Text(
-                    text = if (actionKind == "COMPLETED") "Ảnh hiện trường SAU sửa chữa (Nghiệm thu):"
-                    else "Ảnh hiện trường TRƯỚC sửa chữa (Hiện trạng):",
+                    text = when (actionKind) {
+                        "COMPLETED" -> "Ảnh hiện trường SAU sửa chữa (Bắt buộc):"
+                        "CUSTOMER_NO_SHOW" -> "Ảnh xác thực tại địa chỉ khách (Bắt buộc):"
+                        else -> "Ảnh hiện trường TRƯỚC sửa chữa (Hiện trạng):"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -264,6 +302,7 @@ fun TechWorkExecutionSheet(
                     text = when {
                         hasActiveUploads -> "Đang tải lên ảnh minh chứng..."
                         uploadedEvidenceIds.isNotEmpty() -> "Đã xác nhận ${uploadedEvidenceIds.size} ảnh minh chứng."
+                        actionKind == "CUSTOMER_NO_SHOW" -> "Chụp rõ biển số nhà hoặc cổng nơi bạn đã chờ 30 phút."
                         else -> "Chọn ảnh hiện trường rõ nét (JPG, PNG, WEBP · tối đa 5MB)."
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -273,7 +312,7 @@ fun TechWorkExecutionSheet(
             }
 
             // 2. Collapsible Parts Request / Usage Section
-            if (!isSurvey && (actionKind == "DIAGNOSED" || actionKind == "IN_PROGRESS")) {
+            if (!isSurvey && actionKind in setOf("DIAGNOSED", "IN_PROGRESS", "NOTE")) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -347,19 +386,66 @@ fun TechWorkExecutionSheet(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             "PROVIDER_INVENTORY" to "Kho đối tác",
-                            "PROVIDER_SUPPLIER" to "NCC của đối tác",
-                            "EXTERNAL_SUPPLIER" to "Mua ngoài (cần quản lý duyệt)",
+                            "PROVIDER_SUPPLIER" to "NCC đối tác",
+                            "EXTERNAL_SUPPLIER" to "Mua ngoài",
                             "CUSTOMER_SUPPLIED" to "Khách cung cấp"
                         ).forEach { (value, label) ->
                             FilterChip(
                                 selected = partSource == value,
                                 onClick = {
                                     partSource = value
+                                    if (value != "EXTERNAL_SUPPLIER") {
+                                        selectedApprovedRequestId = null
+                                    } else if (selectedApprovedRequestId == null) {
+                                        val firstApproved = approvedExternalRequests.firstOrNull()
+                                        if (firstApproved != null) {
+                                            selectedApprovedRequestId = firstApproved.id
+                                            if (partName.isBlank()) partName = firstApproved.partName
+                                            partQuantityText = firstApproved.quantity.toString()
+                                            if (firstApproved.unitPrice != null && partUnitPriceText.isBlank()) {
+                                                partUnitPriceText = firstApproved.unitPrice.toString()
+                                            }
+                                        }
+                                    }
                                     if (value == "CUSTOMER_SUPPLIED") {
                                         partsWarrantyStatus = "NONE"
                                     }
                                 },
-                                label = { Text(label) }
+                                label = { Text(label, maxLines = 1) }
+                            )
+                        }
+                    }
+                    if (partSource == "EXTERNAL_SUPPLIER") {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        if (approvedExternalRequests.isNotEmpty()) {
+                            Text(
+                                text = "Chọn yêu cầu đã được Quản lý duyệt để ghi nhận lắp:",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                approvedExternalRequests.forEach { req ->
+                                    FilterChip(
+                                        selected = selectedApprovedRequestId == req.id,
+                                        onClick = {
+                                            selectedApprovedRequestId = if (selectedApprovedRequestId == req.id) null else req.id
+                                            if (selectedApprovedRequestId != null) {
+                                                partName = req.partName
+                                                partQuantityText = req.quantity.toString()
+                                                if (req.unitPrice != null) {
+                                                    partUnitPriceText = req.unitPrice.toString()
+                                                }
+                                            }
+                                        },
+                                        label = { Text("${req.partName} × ${req.quantity}", maxLines = 1) }
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "Nguồn mua ngoài cần bấm 'Yêu cầu cấp' trước, chờ Quản lý duyệt trên Web rồi mới ghi nhận lắp được.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -406,18 +492,26 @@ fun TechWorkExecutionSheet(
                         HcTextField(
                             value = partEvidenceRef,
                             onValueChange = { partEvidenceRef = it },
-                            label = "Minh chứng linh kiện (tự lấy ảnh đã tải nếu để trống)",
-                            placeholder = "https://... hoặc mã chứng từ"
+                            label = "Minh chứng linh kiện",
+                            placeholder = "Mã chứng từ hoặc tự dùng ảnh đã tải"
                         )
                     }
                     if (partSource == "CUSTOMER_SUPPLIED") {
                         Spacer(modifier = Modifier.height(6.dp))
                         HcTextField(
+                            value = partOrderLineId,
+                            onValueChange = { partOrderLineId = it },
+                            label = "Mã dòng đơn hàng HomeCare (tùy chọn)",
+                            placeholder = "UUID orderLineId nếu khách mua trên app"
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HcTextField(
                             value = customerPartRefusalReason,
                             onValueChange = { customerPartRefusalReason = it },
-                            label = "Lý do từ chối linh kiện khách (nếu không tương thích)",
+                            label = "Lý do từ chối linh kiện khách",
                             placeholder = "VD: Sai thông số điện áp / hư hỏng sẵn"
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
                         OutlinedButton(
                             onClick = {
                                 onRefuseCustomerPart(
@@ -427,16 +521,24 @@ fun TechWorkExecutionSheet(
                                 )
                             },
                             enabled = !isLoading && networkAvailable && customerPartRefusalReason.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                         ) {
-                            Text("Từ chối linh kiện khách (chuyển chờ linh kiện)")
+                            Text(
+                                "Từ chối linh kiện khách",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     if (partName.isNotBlank() && partSource != null) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        HcAdaptiveButtonRow(
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             OutlinedButton(
                                 onClick = {
@@ -450,9 +552,9 @@ fun TechWorkExecutionSheet(
                                     )
                                 },
                                 enabled = !isLoading && networkAvailable,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Yêu cầu cấp linh kiện")
+                                HcSingleLineText("Yêu cầu cấp")
                             }
                             OutlinedButton(
                                 onClick = {
@@ -466,19 +568,22 @@ fun TechWorkExecutionSheet(
                                         effectiveWarrantyStatus,
                                         if (effectiveWarrantyStatus == "AVAILABLE") warrantyIssuer else null,
                                         partWarrantyDaysText.toIntOrNull() ?: 0,
-                                        resolvedPartEvidenceRef.ifBlank { null }
+                                        resolvedPartEvidenceRef.ifBlank { null },
+                                        if (partSource == "EXTERNAL_SUPPLIER") selectedApprovedRequestId else null,
+                                        if (partSource == "CUSTOMER_SUPPLIED") partOrderLineId.trim().ifBlank { null } else null
                                     )
                                 },
                                 enabled = !isLoading && networkAvailable &&
+                                    !(partSource == "EXTERNAL_SUPPLIER" && selectedApprovedRequestId.isNullOrBlank()) &&
                                     !(partsWarrantyStatus == "AVAILABLE" && partSource != "CUSTOMER_SUPPLIED" && resolvedPartEvidenceRef.isBlank()),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Ghi nhận đã lắp")
+                                HcSingleLineText("Ghi nhận đã lắp")
                             }
                         }
                     }
 
-                    if (totalExtraCost > 0L) {
+                    if (totalExtraCost > 0L && allowExtraCostOnWorkUpdate) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier
@@ -498,36 +603,54 @@ fun TechWorkExecutionSheet(
                                 color = MaterialTheme.hcSemanticColors.warning
                             )
                         }
+                    } else if (totalExtraCost > 0L && !allowExtraCostOnWorkUpdate) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Bước B3 không tự gửi báo giá phát sinh lên biên bản. Vui lòng dùng 'Yêu cầu cấp' / 'Ghi nhận đã lắp' hoặc gửi chi phí phát sinh qua mục Ghi chú.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(HcSpacing.md))
             }
 
             // 3. Quick suggestion chips
-            Text(
-                text = stringResource(R.string.tech_work_quick_notes_title),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(HcSpacing.xs))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                quickChips.forEach { chipText ->
-                    FilterChip(
-                        selected = note == chipText,
-                        onClick = { note = chipText },
-                        label = { Text(chipText, style = MaterialTheme.typography.bodySmall) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    )
+            if (quickChips.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.tech_work_quick_notes_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(HcSpacing.xs))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    quickChips.forEach { chipText ->
+                        val selected = note == chipText
+                        Surface(
+                            onClick = { note = chipText },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = chipText,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
                 }
+                Spacer(modifier = Modifier.height(HcSpacing.md))
             }
-
-            Spacer(modifier = Modifier.height(HcSpacing.md))
 
             // 4. Pre-completion Checklist for COMPLETED
             if (actionKind == "COMPLETED") {
@@ -572,9 +695,19 @@ fun TechWorkExecutionSheet(
                 label = when {
                     isSurveyResult -> "Tình trạng và kết quả kiểm tra"
                     actionKind == "COMPLETED" -> "Biên bản kết quả nghiệm thu (bắt buộc)"
+                    actionKind == "CUSTOMER_NO_SHOW" -> "Nhật ký gọi điện & thời gian chờ (bắt buộc)"
+                    actionKind == "WAITING_FOR_PARTS" -> "Lý do chờ linh kiện (bắt buộc)"
+                    actionKind == "DIAGNOSED" -> "Kết quả kiểm tra & chẩn đoán lỗi"
+                    actionKind == "NOTE" -> "Nội dung ghi chú bổ sung"
                     else -> "Ghi chú hiện trường"
                 },
-                placeholder = "Nhập kết quả kiểm tra, thông số kỹ thuật...",
+                placeholder = when (actionKind) {
+                    "CUSTOMER_NO_SHOW" -> "VD: Gọi 3 lần lúc 14:00–14:30 nhưng khách không nghe máy..."
+                    "WAITING_FOR_PARTS" -> "VD: Đợi bo mạch / tụ điện thay thế từ kho đối tác..."
+                    "NOTE" -> "Nhập ghi chú bổ sung tại hiện trường..."
+                    "COMPLETED" -> "Tóm tắt công việc đã hoàn thành và bàn giao cho khách..."
+                    else -> "Nhập kết quả kiểm tra, thông số kỹ thuật..."
+                },
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -592,26 +725,36 @@ fun TechWorkExecutionSheet(
                 Spacer(modifier = Modifier.height(HcSpacing.md))
             }
 
-            OutlinedButton(
-                onClick = {
-                    if (onPickEvidenceUris != null) {
-                        multiImagePickerLauncher.launch("image/*")
-                    } else {
-                        legacyImagePickerLauncher.launch("image/*")
-                    }
-                },
-                enabled = !isLoading && networkAvailable,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    when {
-                        hasActiveUploads -> "Đang tải ảnh minh chứng..."
-                        uploadedEvidenceIds.isEmpty() -> "Đính kèm ảnh minh chứng"
-                        else -> "Đã tải ${uploadedEvidenceIds.size} ảnh minh chứng (thêm)"
-                    }
-                )
+            if (actionKind != "WAITING_FOR_PARTS") {
+                OutlinedButton(
+                    onClick = {
+                        if (onPickEvidenceUris != null) {
+                            multiImagePickerLauncher.launch("image/*")
+                        } else {
+                            legacyImagePickerLauncher.launch("image/*")
+                        }
+                    },
+                    enabled = !isLoading && networkAvailable,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        when {
+                            hasActiveUploads -> "Đang tải ảnh minh chứng..."
+                            actionKind == "CUSTOMER_NO_SHOW" && uploadedEvidenceIds.isEmpty() ->
+                                "Chụp / chọn ảnh tại địa chỉ khách *"
+                            actionKind == "COMPLETED" && uploadedEvidenceIds.isEmpty() ->
+                                "Đính kèm ảnh sau sửa chữa *"
+                            uploadedEvidenceIds.isEmpty() -> "Đính kèm ảnh minh chứng"
+                            else -> "Đã tải ${uploadedEvidenceIds.size} ảnh minh chứng (thêm)"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             if (evidenceUploads.isNotEmpty()) {
@@ -748,7 +891,7 @@ fun TechWorkExecutionSheet(
                 text = when {
                     hasActiveUploads -> "Đang tải ảnh minh chứng..."
                     actionKind == "ARRIVED" -> "Xác nhận đã đến nơi"
-                    actionKind == "DIAGNOSED" -> if (isSurvey) "Hoàn tất khảo sát" else if (totalExtraCost > 0) "Lưu chẩn đoán & báo giá (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else "Xác nhận đã chẩn đoán"
+                    actionKind == "DIAGNOSED" -> if (isSurvey) "Hoàn tất khảo sát" else if (allowExtraCostOnWorkUpdate && totalExtraCost > 0) "Lưu chẩn đoán (+${String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)})" else "Xác nhận đã chẩn đoán"
                     actionKind == "IN_PROGRESS" || actionKind == "STARTED" -> "Xác nhận bắt đầu sửa chữa"
                     actionKind == "WAITING_FOR_PARTS" -> "Xác nhận chờ linh kiện"
                     actionKind == "CUSTOMER_NO_SHOW" -> "Báo khách vắng mặt"
@@ -770,9 +913,9 @@ fun TechWorkExecutionSheet(
                     onSubmit(
                         actionKind,
                         savedNote,
-                        if (isSurvey) 0L else totalExtraCost,
+                        if (allowExtraCostOnWorkUpdate) totalExtraCost else 0L,
                         uploadedEvidenceIds.toList(),
-                        partSource.takeUnless { isSurvey },
+                        null,
                         null
                     )
                 },

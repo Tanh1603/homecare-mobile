@@ -84,9 +84,11 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotation
 import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import androidx.compose.material3.OutlinedTextField
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,6 +123,7 @@ fun BookingDetailScreen(
     var claimCategory by remember { mutableStateOf("WORKMANSHIP") }
     var claimDescription by remember { mutableStateOf("") }
     var showRescheduleSheet by remember { mutableStateOf(false) }
+    var showFreeRescheduleSheet by remember { mutableStateOf(false) }
     var rejectingRevisedQuote by remember { mutableStateOf<QuotationDto?>(null) }
     var revisedQuoteRejectReason by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -169,18 +172,16 @@ fun BookingDetailScreen(
                 claimDescription = ""
             }
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            HcAdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = { claimCategory = "WORKMANSHIP" },
-                    modifier = Modifier.weight(1f)
+                    onClick = { claimCategory = "WORKMANSHIP" }
                 ) {
-                    Text(if (claimCategory == "WORKMANSHIP") "✓ Tay nghề" else "Tay nghề")
+                    HcSingleLineText(if (claimCategory == "WORKMANSHIP") "✓ Tay nghề" else "Tay nghề")
                 }
                 OutlinedButton(
-                    onClick = { claimCategory = "PARTS" },
-                    modifier = Modifier.weight(1f)
+                    onClick = { claimCategory = "PARTS" }
                 ) {
-                    Text(if (claimCategory == "PARTS") "✓ Linh kiện" else "Linh kiện")
+                    HcSingleLineText(if (claimCategory == "PARTS") "✓ Linh kiện" else "Linh kiện")
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -333,6 +334,21 @@ fun BookingDetailScreen(
                 Spacer(Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showFreeRescheduleSheet && booking != null) {
+        val initialWindow = if (!booking.preferredStart.isNullOrBlank() && !booking.preferredEnd.isNullOrBlank()) {
+            BookingTimeWindow(booking.preferredStart, booking.preferredEnd)
+        } else null
+        RepairAppointmentSheet(
+            minimumRepairTime = null,
+            initialWindow = initialWindow,
+            onDismiss = { showFreeRescheduleSheet = false },
+            onSelect = { window ->
+                showFreeRescheduleSheet = false
+                viewModel.freeReschedule(booking.id, window.start, window.end, "Khách chọn đổi lịch miễn phí")
+            }
+        )
     }
 
     if (showRescheduleSheet && booking != null) {
@@ -588,16 +604,29 @@ fun BookingDetailScreen(
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                val confirmedTechName = booking.assignedTechnicianName?.takeIf { booking.isTechnicianConfirmed }
                                 Text(
-                                    text = booking.assignedTechnicianName ?: "Đang chờ đơn vị điều phối kỹ thuật viên",
+                                    text = when {
+                                        confirmedTechName != null -> confirmedTechName
+                                        booking.assignmentStatus.equals("UNFULFILLABLE", ignoreCase = true) ->
+                                            "Chưa tìm được kỹ thuật viên thay thế"
+                                        booking.status == "ASSIGNED" ->
+                                            "Đang chờ kỹ thuật viên xác nhận"
+                                        else -> "Đang chờ đơn vị điều phối kỹ thuật viên"
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp
                                 )
                                 Text(
-                                    text = if (booking.assignedTechnicianName != null) {
-                                        "Kỹ thuật viên đã được phân công"
-                                    } else {
-                                        "Đơn vị tiếp nhận sẽ phân công kỹ thuật viên phù hợp"
+                                    text = when {
+                                        confirmedTechName != null -> "Kỹ thuật viên đã xác nhận nhận việc"
+                                        booking.assignmentStatus.equals("REASSIGNING", ignoreCase = true) ->
+                                            "Hệ thống đang tìm kỹ thuật viên thay thế phù hợp"
+                                        booking.assignmentStatus.equals("UNFULFILLABLE", ignoreCase = true) ->
+                                            booking.reassignmentReason ?: "Bạn có thể đổi lịch miễn phí hoặc hủy lịch"
+                                        booking.status == "ASSIGNED" ->
+                                            "Tên kỹ thuật viên sẽ được xác nhận ngay khi thợ chấp nhận lịch"
+                                        else -> "Đơn vị tiếp nhận sẽ phân công kỹ thuật viên phù hợp"
                                     },
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -657,18 +686,16 @@ fun BookingDetailScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     if (wu.extraCostStatus == "PENDING_APPROVAL") {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        HcAdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
                                             Button(
-                                                onClick = { viewModel.approveExtraCost(booking.id, wu.id, true) },
-                                                modifier = Modifier.weight(1f)
+                                                onClick = { viewModel.approveExtraCost(booking.id, wu.id, true) }
                                             ) {
-                                                Text("Đồng ý")
+                                                HcSingleLineText("Đồng ý")
                                             }
                                             OutlinedButton(
-                                                onClick = { viewModel.approveExtraCost(booking.id, wu.id, false, "Khách hàng từ chối") },
-                                                modifier = Modifier.weight(1f)
+                                                onClick = { viewModel.approveExtraCost(booking.id, wu.id, false, "Khách hàng từ chối") }
                                             ) {
-                                                Text("Từ chối")
+                                                HcSingleLineText("Từ chối")
                                             }
                                         }
                                     }
@@ -753,17 +780,15 @@ fun BookingDetailScreen(
                                     )
                                 }
                                 if (quote.status == "SENT") {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    HcAdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
                                         Button(
                                             onClick = { viewModel.acceptRevisedQuotation(booking.id, quote.id, quote.version) },
-                                            enabled = !uiState.isSubmittingRevisedQuote,
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("Đồng ý") }
+                                            enabled = !uiState.isSubmittingRevisedQuote
+                                        ) { HcSingleLineText("Đồng ý") }
                                         OutlinedButton(
                                             onClick = { rejectingRevisedQuote = quote },
-                                            enabled = !uiState.isSubmittingRevisedQuote,
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("Từ chối") }
+                                            enabled = !uiState.isSubmittingRevisedQuote
+                                        ) { HcSingleLineText("Từ chối") }
                                     }
                                 }
                             }
@@ -795,15 +820,13 @@ fun BookingDetailScreen(
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                 } else {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    HcAdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
                                         Button(
-                                            onClick = { viewModel.confirmReschedule(booking.id, true) },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("Đồng ý") }
+                                            onClick = { viewModel.confirmReschedule(booking.id, true) }
+                                        ) { HcSingleLineText("Đồng ý") }
                                         OutlinedButton(
-                                            onClick = { viewModel.confirmReschedule(booking.id, false, "Không phù hợp") },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("Từ chối") }
+                                            onClick = { viewModel.confirmReschedule(booking.id, false, "Không phù hợp") }
+                                        ) { HcSingleLineText("Từ chối") }
                                     }
                                 }
                             }
@@ -811,7 +834,40 @@ fun BookingDetailScreen(
                     }
                 }
 
-                if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerReschedule(booking) &&
+                val isUnfulfillable = booking.freeRescheduleAvailable ||
+                    booking.assignmentStatus.equals("UNFULFILLABLE", ignoreCase = true)
+                if (isUnfulfillable) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Không có kỹ thuật viên thay thế cho khung giờ hiện tại",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                booking.reassignmentReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                                    Text(
+                                        text = reason,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                                Button(
+                                    onClick = { showFreeRescheduleSheet = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                                ) {
+                                    Text("Đổi lịch miễn phí", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                } else if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerReschedule(booking) &&
                     booking.pendingRescheduleStart.isNullOrBlank()
                 ) {
                     item {
@@ -875,16 +931,14 @@ fun BookingDetailScreen(
                                 ) {
                                     Text(stringResource(R.string.activity_accept_work))
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                HcAdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
                                     OutlinedButton(
-                                        onClick = { showRevisionSheet = true },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text("Yêu cầu sửa lại") }
+                                        onClick = { showRevisionSheet = true }
+                                    ) { HcSingleLineText("Yêu cầu sửa lại") }
                                     OutlinedButton(
                                         onClick = { showDisputeSheet = true },
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text("Mở tranh chấp") }
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                    ) { HcSingleLineText("Mở tranh chấp") }
                                 }
                             }
                         }

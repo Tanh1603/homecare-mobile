@@ -20,4 +20,24 @@ class BookingTimeSlotTest {
             Instant.parse(appointment.start), Instant.parse(appointment.end)
         ))
     }
+
+    @Test
+    fun fixedBookingUses30MinStartStepsAndExactDurationWithoutTwoHourHardcode() {
+        val nowMillis = Instant.parse("2026-12-04T02:10:00Z").toEpochMilli() // 09:10 VN
+        val todaySlots = availableHourSlotsForDay(nowMillis, dayOffset = 0, isWindowRange = false)
+        assertEquals(9, todaySlots.first().startHour)
+        assertEquals(30, todaySlots.first().startMinute) // Next valid slot is 09:30 VN
+
+        val custom90 = computeCustomBookingWindow(
+            nowMillis = nowMillis,
+            dayOffset = 0,
+            hourSlot = todaySlots.first(),
+            isWindowRange = false,
+            durationMinutes = 90
+        )
+        assertEquals(Instant.parse("2026-12-04T02:30:00Z"), Instant.parse(custom90.start))
+        assertEquals(Duration.ofMinutes(90), Duration.between(
+            Instant.parse(custom90.start), Instant.parse(custom90.end)
+        ))
+    }
 }

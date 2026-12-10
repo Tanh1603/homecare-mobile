@@ -61,7 +61,9 @@ internal data class BookingDayOption(
 internal data class BookingHourSlot(
     val startHour: Int,
     val endHour: Int,
-    val label: String
+    val label: String,
+    val startMinute: Int = 0,
+    val endMinute: Int = 0
 )
 
 internal val BOOKING_HOUR_SLOTS = listOf(
@@ -72,6 +74,26 @@ internal val BOOKING_HOUR_SLOTS = listOf(
     BookingHourSlot(17, 19, "17:00–19:00"),
     BookingHourSlot(19, 21, "19:00–21:00")
 )
+
+internal val BOOKING_HALF_HOUR_SLOTS: List<BookingHourSlot> = buildList {
+    var totalMinutes = 8 * 60
+    val lastStartMinutes = 20 * 60 + 30
+    while (totalMinutes <= lastStartMinutes) {
+        val h = totalMinutes / 60
+        val m = totalMinutes % 60
+        val endTotal = totalMinutes + 30
+        add(
+            BookingHourSlot(
+                startHour = h,
+                endHour = endTotal / 60,
+                label = String.format(Locale.US, "%02d:%02d", h, m),
+                startMinute = m,
+                endMinute = endTotal % 60
+            )
+        )
+        totalMinutes += 30
+    }
+}
 
 internal fun buildUpcomingBookingDays(nowMillis: Long, count: Int = 6): List<BookingDayOption> {
     val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
@@ -91,12 +113,18 @@ internal fun buildUpcomingBookingDays(nowMillis: Long, count: Int = 6): List<Boo
     }
 }
 
-internal fun availableHourSlotsForDay(nowMillis: Long, dayOffset: Int): List<BookingHourSlot> {
-    if (dayOffset > 0) return BOOKING_HOUR_SLOTS
-    val currentHour = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
+internal fun availableHourSlotsForDay(
+    nowMillis: Long,
+    dayOffset: Int,
+    isWindowRange: Boolean = true
+): List<BookingHourSlot> {
+    val source = if (isWindowRange) BOOKING_HOUR_SLOTS else BOOKING_HALF_HOUR_SLOTS
+    if (dayOffset > 0) return source
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
         timeInMillis = nowMillis
-    }.get(Calendar.HOUR_OF_DAY)
-    return BOOKING_HOUR_SLOTS.filter { it.startHour > currentHour }
+    }
+    val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    return source.filter { it.startHour * 60 + it.startMinute > currentMinutes }
 }
 
 internal fun computeCustomBookingWindow(
@@ -111,12 +139,14 @@ internal fun computeCustomBookingWindow(
         timeInMillis = nowMillis
         add(Calendar.DAY_OF_MONTH, dayOffset)
         set(Calendar.HOUR_OF_DAY, hourSlot.startHour)
-        set(Calendar.MINUTE, 0)
+        set(Calendar.MINUTE, hourSlot.startMinute)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
     val endMillis = if (isWindowRange) {
-        startMillis + TimeUnit.HOURS.toMillis((hourSlot.endHour - hourSlot.startHour).coerceAtLeast(1).toLong())
+        val rangeMins = ((hourSlot.endHour * 60 + hourSlot.endMinute) - (hourSlot.startHour * 60 + hourSlot.startMinute))
+            .coerceAtLeast(30)
+        startMillis + TimeUnit.MINUTES.toMillis(rangeMins.toLong())
     } else {
         startMillis + TimeUnit.MINUTES.toMillis(durationMinutes.coerceAtLeast(1).toLong())
     }
