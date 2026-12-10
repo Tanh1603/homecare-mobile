@@ -134,6 +134,12 @@ fun TechJobDetailScreen(
                             job.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS")) {
                             Text("Chờ tổ chức gửi báo giá", style = MaterialTheme.typography.titleSmall)
                         }
+                        Spacer(modifier = Modifier.height(HcSpacing.sm))
+                        HcOutlinedButton(
+                            text = "Nhật ký Audit",
+                            onClick = { onNavigateToTimeline(bookingId) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             } else if (job != null) {
@@ -189,7 +195,7 @@ fun TechJobDetailScreen(
                                             )
                                         }
                                         HcOutlinedButton(
-                                            text = "Khách vắng mặt",
+                                            text = "Khách vắng",
                                             onClick = { onOpenExecutionSheet("CUSTOMER_NO_SHOW") },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -208,10 +214,10 @@ fun TechJobDetailScreen(
                                     }
                                     HcPrimaryButton(
                                         text = when (nextActionKind) {
-                                            "ARRIVED" -> "Bước 1/4: Xác nhận đã đến nơi"
-                                            "DIAGNOSED" -> "Bước 2/4: Chẩn đoán & Báo giá phát sinh"
-                                            "IN_PROGRESS" -> "Bước 3/4: Bắt đầu sửa chữa"
-                                            else -> "Bước 4/4: Gửi nghiệm thu cho khách"
+                                            "ARRIVED" -> "B1: Đã đến nơi"
+                                            "DIAGNOSED" -> "B2: Chẩn đoán & Báo giá"
+                                            "IN_PROGRESS" -> "B3: Bắt đầu sửa"
+                                            else -> "B4: Gửi nghiệm thu"
                                         },
                                         onClick = { onOpenExecutionSheet(nextActionKind) },
                                         modifier = Modifier.weight(1.6f)
@@ -219,6 +225,12 @@ fun TechJobDetailScreen(
                                 }
                             }
                         }
+                        Spacer(modifier = Modifier.height(HcSpacing.sm))
+                        HcOutlinedButton(
+                            text = "Nhật ký Audit",
+                            onClick = { onNavigateToTimeline(bookingId) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -352,17 +364,23 @@ fun TechJobDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                         ) {
                             HcOutlinedButton(
-                                text = "Dẫn đường Maps",
+                                text = "Dẫn đường",
                                 onClick = { openMapsForBooking(context, job) },
                                 modifier = Modifier.weight(1f)
                             )
                             HcOutlinedButton(
-                                text = "Gọi khách hàng",
+                                text = "Gọi khách",
                                 onClick = { dialCustomerForBooking(context, job) },
                                 modifier = Modifier.weight(1f),
                                 enabled = customerPhone.isNotBlank()
                             )
                         }
+                        Spacer(modifier = Modifier.height(HcSpacing.sm))
+                        HcOutlinedButton(
+                            text = "Nhật ký Audit",
+                            onClick = { onNavigateToTimeline(bookingId) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -417,6 +435,12 @@ fun TechJobDetailScreen(
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.height(HcSpacing.sm))
+                        HcOutlinedButton(
+                            text = "Nhật ký Audit",
+                            onClick = { onNavigateToTimeline(bookingId) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -428,21 +452,12 @@ fun TechJobDetailScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(HcSpacing.md)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "BIÊN BẢN CẬP NHẬT TẠI HIỆN TRƯỜNG (${job.workUpdates.size})",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            TextButton(onClick = { onNavigateToTimeline(bookingId) }) {
-                                Text("Nhật ký Audit", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.ExtraBold)
-                            }
-                        }
+                        Text(
+                            text = "BIÊN BẢN CẬP NHẬT TẠI HIỆN TRƯỜNG (${job.workUpdates.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         if (job.workUpdates.isNotEmpty()) {
                             job.workUpdates.forEach { update ->
@@ -477,6 +492,12 @@ fun TechJobDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Spacer(modifier = Modifier.height(HcSpacing.sm))
+                        HcOutlinedButton(
+                            text = "Nhật ký Audit",
+                            onClick = { onNavigateToTimeline(bookingId) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 

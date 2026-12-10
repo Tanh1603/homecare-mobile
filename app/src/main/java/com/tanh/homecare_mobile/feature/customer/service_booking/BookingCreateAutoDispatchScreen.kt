@@ -599,7 +599,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
             val retryAvailabilityPreview = {
                 val addressId = selectedAddressId
                 if (!isWarrantyClaim && BookingViewModel.isValidUuid(selectedServiceId)
-                    && !addressId.isNullOrBlank() && selectedTimeSlot != null) {
+                    && !addressId.isNullOrBlank() && (bookingWindow != null || selectedTimeSlot != null)) {
                     bookingWindowAnchorMillis = System.currentTimeMillis()
                 } else {
                     viewModel.clearAvailabilityPreview()
@@ -728,18 +728,19 @@ fun Modifier.BookingCreateAutoDispatchScreen(
 
             Button(
                 onClick = {
-                    val slot = selectedTimeSlot ?: return@Button
                     val service = selectedService ?: return@Button
                     val addressId = selectedAddressId
                     if (addressId.isNullOrBlank()) {
                         scope.launch { snackbarHostState.showSnackbar("Vui lòng chọn hoặc thêm địa chỉ.") }
                         return@Button
                     }
-                    val window = bookingWindow ?: if (needsQuote || isWarrantyClaim) {
-                        slot.window(System.currentTimeMillis())
-                    } else {
-                        slot.appointment(System.currentTimeMillis(), service.estimatedDurationMinutes)
-                    }
+                    val window = bookingWindow ?: selectedTimeSlot?.let { slot ->
+                        if (needsQuote || isWarrantyClaim) {
+                            slot.window(System.currentTimeMillis())
+                        } else {
+                            slot.appointment(System.currentTimeMillis(), service.estimatedDurationMinutes)
+                        }
+                    } ?: return@Button
                     viewModel.submitServiceOrder(
                         service = service,
                         warrantyId = warrantyId?.trim()?.takeIf { it.isNotEmpty() },
@@ -755,7 +756,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                         purpose = purpose?.trim()?.takeIf { it.isNotEmpty() }
                     )
                 },
-                enabled = selectedTimeSlot != null && selectedService != null &&
+                enabled = (bookingWindow != null || selectedTimeSlot != null) && selectedService != null &&
                     createState !is BookingCreateUiState.Submitting &&
                     createState !is BookingCreateUiState.QuoteRequestSent && !isUploadingIssueMedia,
                 shape = RoundedCornerShape(12.dp),

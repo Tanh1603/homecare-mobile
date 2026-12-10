@@ -910,7 +910,7 @@ private fun CompactHomeProductCard(
 
     Card(
         modifier = Modifier
-            .width(172.dp)
+            .width(176.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -923,7 +923,7 @@ private fun CompactHomeProductCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(104.dp)
+                    .height(112.dp)
             )
             Column(
                 modifier = Modifier.padding(HcSpacing.md),
@@ -938,27 +938,51 @@ private fun CompactHomeProductCard(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Text(
+                    text = product.formattedPrice,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .basicMarquee()
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = RoundedCornerShape(HcRadius.sm),
+                        color = if (product.isAvailableInStock) {
+                            MaterialTheme.hcSemanticColors.successContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        },
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(end = HcSpacing.xs)
+                    ) {
                         Text(
-                            text = product.formattedPrice,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            text = if (product.inStock) "Còn hàng" else "Hết hàng",
+                            text = product.stockLabelVi,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (product.inStock) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.onErrorContainer
+                            color = if (product.isAvailableInStock) {
+                                MaterialTheme.hcSemanticColors.success
+                            } else {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
                         )
                     }
                     FilledTonalIconButton(
                         onClick = onAddToCart,
-                        enabled = product.inStock,
+                        enabled = product.isAvailableInStock,
                         modifier = Modifier.size(48.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -1009,7 +1033,7 @@ fun ProductGridCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                if (!product.inStock) {
+                if (!product.isAvailableInStock) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -1070,21 +1094,42 @@ fun ProductGridCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                Text(
+                    text = product.formattedPrice,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .basicMarquee()
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = product.formattedPrice,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1f)
+                        text = product.stockLabelVi,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (product.isAvailableInStock) {
+                            MaterialTheme.hcSemanticColors.success
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = HcSpacing.xs)
                     )
                     FilledTonalIconButton(
                         onClick = onAddToCart,
-                        enabled = product.inStock,
+                        enabled = product.isAvailableInStock,
                         modifier = Modifier.size(48.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
