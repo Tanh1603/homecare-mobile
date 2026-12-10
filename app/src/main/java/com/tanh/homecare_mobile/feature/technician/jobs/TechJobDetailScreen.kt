@@ -91,8 +91,8 @@ fun TechJobDetailScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val job = uiState.activeJob?.takeIf { it.id == bookingId }
-    var showDeclineDialog by remember { mutableStateOf(false) }
-    var declineReason by remember { mutableStateOf("") }
+    var showDeclineDialog by remember(job?.id, job?.assignmentGeneration) { mutableStateOf(false) }
+    var declineReason by remember(job?.id, job?.assignmentGeneration) { mutableStateOf("") }
     var showMoreActionsMenu by remember { mutableStateOf(false) }
 
     val lockedStatuses = setOf(
@@ -103,17 +103,14 @@ fun TechJobDetailScreen(
         "CLOSED_UNRESOLVED"
     )
     val completedStepsForActions = job?.let { TechnicianWorkflowValidator.resolveCompletedStepCount(it) } ?: 0
-    val isPendingOfferGlobal = job != null && job.status == "ASSIGNED" &&
-        (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
-            job.assignmentStatus.equals("PLANNED", ignoreCase = true)) &&
-        !job.technicianCommitted
-    val hasSecondaryMenu = job != null &&
-        !isPendingOfferGlobal &&
+    val isPendingOffer = job != null && TechnicianWorkflowValidator.hasPendingOffer(job)
+    val canWork = job != null && TechnicianWorkflowValidator.canWorkOnAssignment(job)
+    val hasSecondaryMenu = job != null && canWork && !uiState.isSubmittingAction &&
         job.status !in lockedStatuses &&
         completedStepsForActions >= 1 &&
         job.purpose != "DIAGNOSTIC"
 
-    if (showDeclineDialog && job != null) {
+    if (showDeclineDialog && job != null && isPendingOffer) {
         AlertDialog(
             onDismissRequest = { showDeclineDialog = false },
             title = { Text("Từ chối nhận ca", fontWeight = FontWeight.Bold) },
@@ -130,10 +127,12 @@ fun TechJobDetailScreen(
             },
             confirmButton = {
                 TextButton(
+                    enabled = !uiState.isSubmittingAction,
                     onClick = {
                         showDeclineDialog = false
-                        viewModel.declineJobOffer(job.id, job.assignmentGeneration, declineReason.ifBlank { null })
-                        onNavigateBack()
+                        viewModel.declineJobOffer(
+                            job.id, job.assignmentGeneration, declineReason.ifBlank { null }, onNavigateBack
+                        )
                     }
                 ) { Text("Xác nhận từ chối", color = MaterialTheme.colorScheme.error) }
             },
@@ -175,7 +174,7 @@ fun TechJobDetailScreen(
                             tint = MaterialTheme.colorScheme.onPrimary
                         )
                     }
-                    if (hasSecondaryMenu && job != null) {
+                    if (hasSecondaryMenu) {
                         Box {
                             IconButton(onClick = { showMoreActionsMenu = true }) {
                                 Icon(
@@ -219,10 +218,6 @@ fun TechJobDetailScreen(
             )
         },
         bottomBar = {
-            val isPendingOffer = job != null && job.status == "ASSIGNED" &&
-                (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
-                    job.assignmentStatus.equals("PLANNED", ignoreCase = true)) &&
-                !job.technicianCommitted
             if (isPendingOffer) {
                 val pendingJob = checkNotNull(job)
                 Surface(
@@ -251,11 +246,13 @@ fun TechJobDetailScreen(
                         ) {
                             HcOutlinedButton(
                                 text = "Từ chối ca",
-                                onClick = { showDeclineDialog = true }
+                                onClick = { showDeclineDialog = true },
+                                enabled = !uiState.isSubmittingAction
                             )
                             HcPrimaryButton(
                                 text = "Nhận việc",
-                                onClick = { viewModel.acceptJobOffer(pendingJob.id, pendingJob.assignmentGeneration) }
+                                onClick = { viewModel.acceptJobOffer(pendingJob.id, pendingJob.assignmentGeneration) },
+                                isLoading = uiState.isSubmittingAction
                             )
                         }
                     }
@@ -281,6 +278,7 @@ fun TechJobDetailScreen(
                                 HcPrimaryButton(
                                     text = if (surveyAction == "ARRIVED") "Xác nhận đã đến nơi" else "Hoàn tất khảo sát",
                                     onClick = { onOpenExecutionSheet(surveyAction) },
+                                    enabled = !uiState.isSubmittingAction,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else if (job.status == "COMPLETED") {
@@ -291,7 +289,7 @@ fun TechJobDetailScreen(
                         }
                     }
                 }
-            } else if (job != null) {
+            } else if (job != null && (canWork || job.status in lockedStatuses)) {
                 val completedStepCount = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
                 val nextActionKind = TechnicianWorkflowValidator.resolveNextActionKind(job)
 
@@ -352,6 +350,7 @@ fun TechJobDetailScreen(
                                     else -> "B4: Gửi nghiệm thu"
                                 },
                                 onClick = { onOpenExecutionSheet(nextActionKind) },
+                                enabled = !uiState.isSubmittingAction,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -379,7 +378,7 @@ fun TechJobDetailScreen(
                 if (job.purpose != "DIAGNOSTIC") FieldWorkflowStepperCard(
                     completedSteps = completedSteps,
                     onStepClick = { stepKind ->
-                        if (job.status !in lockedStatuses &&
+                        if (canWork && !uiState.isSubmittingAction && job.status !in lockedStatuses &&
                             job.status != "WAITING_FOR_PARTS" &&
                             stepKind == TechnicianWorkflowValidator.resolveNextActionKind(job)
                         ) {

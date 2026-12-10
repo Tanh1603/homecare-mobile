@@ -24,6 +24,7 @@ import com.tanh.homecare_mobile.core.media.ContentUriMediaSource
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.feature.technician.TechnicianDependencies
 import com.tanh.homecare_mobile.feature.technician.TechnicianMainScaffold
+import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import com.tanh.homecare_mobile.feature.technician.history.TechServiceHistoryScreen
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobDashboardScreen
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobDetailScreen
@@ -76,9 +77,12 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     },
                     onStartJobDirectly = { bookingId ->
                         val job = (techUiState.assignedJobs + techUiState.inProgressJobs).firstOrNull { it.id == bookingId }
-                        val nextAction = job?.let {
+                        val nextAction = job?.takeIf {
+                            !techUiState.isSubmittingAction &&
+                                TechnicianWorkflowValidator.canWorkOnAssignment(it)
+                        }?.let {
                             if (it.purpose == "DIAGNOSTIC") {
-                                com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.nextSurveyAction(it)
+                                TechnicianWorkflowValidator.nextSurveyAction(it)
                             } else "ARRIVED"
                         }
                         if (nextAction == null) {
@@ -191,7 +195,11 @@ internal fun NavGraphBuilder.technicianNavGraph(
         TechJobDetailScreen(
             bookingId = bookingId,
             viewModel = techJobViewModel,
-            onNavigateBack = { navController.safePopBackStack(AppRoutes.TECHNICIAN_HOME) },
+            onNavigateBack = {
+                if (navController.currentBackStackEntry == backStackEntry) {
+                    navController.safePopBackStack(AppRoutes.TECHNICIAN_HOME)
+                }
+            },
             onOpenExecutionSheet = { kind -> activeSheetKind = kind },
             onNavigateToTimeline = { bId -> navController.navigate("${AppRoutes.TECHNICIAN_TIMELINE}/$bId") },
             onOpenIssueMedia = { mediaId ->

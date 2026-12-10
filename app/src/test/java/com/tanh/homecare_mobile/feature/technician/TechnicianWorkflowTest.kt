@@ -3,6 +3,7 @@ package com.tanh.homecare_mobile.feature.technician
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.CorrelationAndIdempotencyInterceptor
 import com.tanh.homecare_mobile.core.network.EtagStore
+import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.IssueMediaUrlDto
@@ -63,6 +64,26 @@ class TechnicianWorkflowTest {
         assertFalse(TechnicianWorkflowValidator.canStartWork("COMPLETED"))
         assertFalse(TechnicianWorkflowValidator.canStartWork("CANCELLED"))
         assertFalse(TechnicianWorkflowValidator.canStartWork("IN_PROGRESS"))
+    }
+
+    @Test
+    fun surveyCannotStartOnAnUncommittedAssignment() {
+        val survey = BookingDto(id = "survey", serviceId = "service", address = "Địa chỉ khách",
+            status = "ASSIGNED", purpose = "DIAGNOSTIC")
+        assertNull(TechnicianWorkflowValidator.nextSurveyAction(survey.copy(assignmentStatus = "OFFERED")))
+        assertNull(TechnicianWorkflowValidator.nextSurveyAction(survey.copy(assignmentStatus = "REASSIGNING")))
+        assertEquals("ARRIVED", TechnicianWorkflowValidator.nextSurveyAction(survey.copy(assignmentStatus = "COMMITTED")))
+    }
+
+    @Test
+    fun bookingPayloadWithoutAssignmentFieldsKeepsLegacyExecution() {
+        val booking = HomeCareApiClient.json.decodeFromString<BookingDto>(
+            """{"id":"bk-legacy","serviceId":"service","address":"Địa chỉ khách","status":"ASSIGNED"}"""
+        )
+        assertNull(booking.assignmentStatus)
+        assertEquals(0L, booking.assignmentGeneration)
+        assertFalse(TechnicianWorkflowValidator.hasPendingOffer(booking))
+        assertTrue(TechnicianWorkflowValidator.canWorkOnAssignment(booking))
     }
 
     @Test

@@ -121,6 +121,7 @@ fun TechJobDashboardScreen(
                         job = promotedNextJob,
                         onClick = { onNavigateToJobDetail(promotedNextJob.id) },
                         onStart = { onStartJobDirectly(promotedNextJob.id) },
+                        actionsEnabled = !uiState.isSubmittingAction,
                         showFieldActions = true,
                         onAcceptOffer = { viewModel.acceptJobOffer(promotedNextJob.id, promotedNextJob.assignmentGeneration) },
                         onDeclineOffer = { viewModel.declineJobOffer(promotedNextJob.id, promotedNextJob.assignmentGeneration) }
@@ -194,6 +195,7 @@ fun TechJobDashboardScreen(
                         job = job,
                         onClick = { onNavigateToJobDetail(job.id) },
                         onStart = { onStartJobDirectly(job.id) },
+                        actionsEnabled = !uiState.isSubmittingAction,
                         onAcceptOffer = { viewModel.acceptJobOffer(job.id, job.assignmentGeneration) },
                         onDeclineOffer = { viewModel.declineJobOffer(job.id, job.assignmentGeneration) }
                     )
