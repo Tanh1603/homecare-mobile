@@ -916,7 +916,7 @@ private fun ApplianceInfoTab(
                                     if (!isIncompatible && !device.isArchived) {
                                         OutlinedButton(
                                             onClick = { onBuyCompatiblePartClick(rec.product) },
-                                            enabled = rec.product.inStock,
+                                            enabled = rec.product.isAvailableInStock,
                                             shape = RoundedCornerShape(HcRadius.md),
                                             modifier = Modifier.heightIn(min = HcTouchTarget.buttonHeight)
                                         ) {

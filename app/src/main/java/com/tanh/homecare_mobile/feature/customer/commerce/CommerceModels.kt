@@ -31,6 +31,8 @@ data class ProductDto(
 ) {
     val hasWarranty: Boolean get() = warrantyMonths > 0
     val isReturnable: Boolean get() = returnWindowDays > 0
+    val isAvailableInStock: Boolean get() = inStock && availableQty > 0
+    val stockLabelVi: String get() = if (isAvailableInStock) "Còn $availableQty" else "Hết hàng"
 
     val resolvedUnitPrice: Long
         get() = unitPrice?.toLong() ?: (price.amount.toLongOrNull() ?: 0L)
