@@ -432,16 +432,14 @@ internal fun AssignedJobCard(
     job: BookingDto,
     onClick: () -> Unit,
     onStart: () -> Unit,
+    actionsEnabled: Boolean,
     showFieldActions: Boolean = false,
     onAcceptOffer: (() -> Unit)? = null,
     onDeclineOffer: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val customerPhone = job.addressSnapshot?.phoneNumber?.trim().orEmpty()
-    val isPendingOffer = job.status == "ASSIGNED" &&
-        (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
-            job.assignmentStatus.equals("PLANNED", ignoreCase = true)) &&
-        !job.technicianCommitted
+    val isPendingOffer = TechnicianWorkflowValidator.hasPendingOffer(job)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -593,7 +591,8 @@ internal fun AssignedJobCard(
                     if (onDeclineOffer != null) {
                         HcOutlinedButton(
                             text = "Từ chối",
-                            onClick = onDeclineOffer
+                            onClick = onDeclineOffer,
+                            enabled = actionsEnabled
                         )
                     } else {
                         HcOutlinedButton(
@@ -603,23 +602,27 @@ internal fun AssignedJobCard(
                     }
                     HcPrimaryButton(
                         text = "Nhận việc",
-                        onClick = onAcceptOffer
+                        onClick = onAcceptOffer,
+                        enabled = actionsEnabled
                     )
                 } else {
                     HcOutlinedButton(
                         text = stringResource(R.string.tech_action_detail),
                         onClick = onClick
                     )
-                    HcPrimaryButton(
-                        text = stringResource(
-                            if (job.purpose == "DIAGNOSTIC") {
-                                R.string.tech_action_arrive_diagnostic
-                            } else {
-                                R.string.tech_action_arrive_default
-                            }
-                        ),
-                        onClick = onStart
-                    )
+                    if (TechnicianWorkflowValidator.canWorkOnAssignment(job)) {
+                        HcPrimaryButton(
+                            text = stringResource(
+                                if (job.purpose == "DIAGNOSTIC") {
+                                    R.string.tech_action_arrive_diagnostic
+                                } else {
+                                    R.string.tech_action_arrive_default
+                                }
+                            ),
+                            onClick = onStart,
+                            enabled = actionsEnabled
+                        )
+                    }
                 }
             }
             if (showFieldActions) {

@@ -121,10 +121,10 @@ class TechnicianJobViewModel(
         }
     }
 
-    fun loadJobs() {
+    fun loadJobs(clearError: Boolean = true) {
         if (jobsRefresh?.isActive == true) return
         jobsRefresh = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            _uiState.update { it.copy(isLoading = true, errorMessage = if (clearError) null else it.errorMessage) }
             val result = repository.listJobs()
             ensureActive()
             result.onSuccess { allJobs ->
@@ -425,7 +425,12 @@ class TechnicianJobViewModel(
             }
         }
 
-        val active = _uiState.value.activeJob
+        val active = _uiState.value.activeJob?.takeIf { it.id == bookingId }
+            ?: _uiState.value.assignedJobs.firstOrNull { it.id == bookingId }
+        if (active != null && !TechnicianWorkflowValidator.canWorkOnAssignment(active)) {
+            _uiState.update { it.copy(errorMessage = "Chỉ có thể cập nhật tiến độ sau khi đã xác nhận nhận việc.") }
+            return
+        }
         val currentStatus = active?.status ?: "ASSIGNED"
 
         if (kind.equals("COMPLETED", ignoreCase = true)) {
@@ -514,52 +519,61 @@ class TechnicianJobViewModel(
     }
 
     fun acceptJobOffer(bookingId: String, generation: Long?) {
+        if (_uiState.value.isSubmittingAction) return
         _uiState.value = _uiState.value.copy(isSubmittingAction = true, errorMessage = null)
         viewModelScope.launch {
             repository.acceptJobOffer(bookingId, generation).onSuccess { updated ->
                 _uiState.update {
                     it.copy(
                         isSubmittingAction = false,
-                        activeJob = updated,
+                        activeJob = it.activeJob?.takeUnless { current -> current.id == bookingId } ?: updated,
                         actionSuccessMessage = "Đã xác nhận nhận việc"
                     )
                 }
                 loadJobs()
                 loadTimeline(bookingId)
             }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isSubmittingAction = false,
-                        errorMessage = err.localizedMessage ?: "Không thể nhận việc."
-                    )
-                }
-                loadJobs()
+                refreshAfterOfferFailure(bookingId, err.localizedMessage ?: "Không thể nhận việc.")
             }
         }
     }
 
-    fun declineJobOffer(bookingId: String, generation: Long?, reason: String? = null) {
+    fun declineJobOffer(
+        bookingId: String,
+        generation: Long?,
+        reason: String? = null,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_uiState.value.isSubmittingAction) return
         _uiState.value = _uiState.value.copy(isSubmittingAction = true, errorMessage = null)
         viewModelScope.launch {
             repository.declineJobOffer(bookingId, generation, reason).onSuccess {
                 _uiState.update {
                     it.copy(
                         isSubmittingAction = false,
-                        activeJob = null,
+                        activeJob = it.activeJob?.takeUnless { current -> current.id == bookingId },
                         actionSuccessMessage = "Đã từ chối ca và chuyển điều phối người khác"
                     )
                 }
                 loadJobs()
+                onSuccess()
             }.onFailure { err ->
-                _uiState.update {
-                    it.copy(
-                        isSubmittingAction = false,
-                        errorMessage = err.localizedMessage ?: "Không thể từ chối việc."
-                    )
-                }
-                loadJobs()
+                refreshAfterOfferFailure(bookingId, err.localizedMessage ?: "Không thể từ chối việc.")
             }
         }
+    }
+
+    private suspend fun refreshAfterOfferFailure(bookingId: String, message: String) {
+        val refreshed = repository.getJobDetail(bookingId).getOrNull()
+        _uiState.update {
+            it.copy(
+                isSubmittingAction = false,
+                activeJob = if (it.activeJob?.id == bookingId) refreshed else it.activeJob,
+                errorMessage = message
+            )
+        }
+        jobsRefresh?.cancel()
+        loadJobs(clearError = false)
     }
 
     fun createPartsRequest(

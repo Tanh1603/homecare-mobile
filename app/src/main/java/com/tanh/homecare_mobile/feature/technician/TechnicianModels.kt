@@ -215,11 +215,19 @@ data class ValidationResult(
 
 object TechnicianWorkflowValidator {
 
+    fun hasPendingOffer(job: BookingDto): Boolean =
+        job.status == "ASSIGNED" &&
+            (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
+                job.assignmentStatus.equals("PLANNED", ignoreCase = true))
+
+    fun canWorkOnAssignment(job: BookingDto): Boolean =
+        job.assignmentStatus == null || job.assignmentStatus.equals("COMMITTED", ignoreCase = true)
+
     fun hasSurveyResult(job: BookingDto): Boolean =
         job.workUpdates.any { it.kind == "DIAGNOSED" && !it.note.isNullOrBlank() }
 
     fun nextSurveyAction(job: BookingDto): String? {
-        if (job.purpose != "DIAGNOSTIC" || hasSurveyResult(job)) return null
+        if (job.purpose != "DIAGNOSTIC" || !canWorkOnAssignment(job) || hasSurveyResult(job)) return null
         return when (job.status) {
             "ASSIGNED", "IN_PROGRESS" -> if (job.workUpdates.any { it.kind == "ARRIVED" }) "DIAGNOSED" else "ARRIVED"
             else -> null

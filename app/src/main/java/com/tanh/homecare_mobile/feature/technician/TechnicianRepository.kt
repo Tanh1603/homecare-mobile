@@ -117,7 +117,7 @@ class TechnicianRepository(
             } else {
                 error("Không thể nhận việc (${response.code()}). Lệnh điều phối có thể đã thay đổi.")
             }
-        }
+        }.onFailure { EtagStore.clear(bookingKey) }
     }
 
     suspend fun declineJobOffer(
@@ -145,7 +145,7 @@ class TechnicianRepository(
             } else {
                 error("Không thể từ chối việc (${response.code()}). Lệnh điều phối có thể đã thay đổi.")
             }
-        }
+        }.onFailure { EtagStore.clear(bookingKey) }
     }
 
     suspend fun submitCompletionForAcceptance(

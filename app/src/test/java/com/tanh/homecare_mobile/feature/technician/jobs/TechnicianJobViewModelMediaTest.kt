@@ -21,6 +21,7 @@ import com.tanh.homecare_mobile.feature.technician.RefuseCustomerPartRequest
 import com.tanh.homecare_mobile.feature.technician.ScheduleChangeRequestDto
 import com.tanh.homecare_mobile.feature.technician.CreateScheduleChangeRequestDto
 import com.tanh.homecare_mobile.feature.technician.TechCustomerNoShowRequest
+import com.tanh.homecare_mobile.feature.technician.TechOfferDecisionRequest
 import com.tanh.homecare_mobile.feature.technician.TechResumeFromPartsRequest
 import com.tanh.homecare_mobile.feature.technician.TechSubmitCompletionRequest
 import com.tanh.homecare_mobile.feature.technician.TechWaitingForPartsRequest
@@ -134,7 +135,9 @@ class TechnicianJobViewModelMediaTest {
         var completionCalls = 0
         var lastSubmittedEvidenceIds: List<String> = emptyList()
         var noShowCalls = 0
-        private val job = BookingDto(
+        var workUpdateCalls = 0
+        val offerDecisions = mutableListOf<Pair<String?, Long?>>()
+        var job = BookingDto(
             id = "bk-1",
             serviceId = "svc-1",
             address = "Q1",
@@ -154,11 +157,19 @@ class TechnicianJobViewModelMediaTest {
         override suspend fun getBooking(bookingId: String) =
             RetrofitResponse.success(ApiEnvelope(data = job))
 
-        override suspend fun createWorkUpdate(bookingId: String, idempotencyKey: String, request: TechWorkUpdateRequest, ifMatch: String?) =
-            RetrofitResponse.success(ApiEnvelope(data = job))
+        override suspend fun createWorkUpdate(bookingId: String, idempotencyKey: String, request: TechWorkUpdateRequest, ifMatch: String?): RetrofitResponse<ApiEnvelope<BookingDto>> {
+            workUpdateCalls++
+            return RetrofitResponse.success(ApiEnvelope(data = job))
+        }
 
-        override suspend fun acceptJobOffer(bookingId: String, ifMatch: String?, request: com.tanh.homecare_mobile.feature.technician.TechOfferDecisionRequest) =
-            RetrofitResponse.success(ApiEnvelope(data = job.copy(assignmentStatus = "COMMITTED", technicianCommitted = true)))
+        override suspend fun acceptJobOffer(bookingId: String, ifMatch: String?, request: TechOfferDecisionRequest): RetrofitResponse<ApiEnvelope<BookingDto>> {
+            offerDecisions += ifMatch to request.generation
+            if (request.generation != job.assignmentGeneration) {
+                return RetrofitResponse.error(409, "".toResponseBody(null))
+            }
+            job = job.copy(assignmentStatus = "COMMITTED", technicianCommitted = true)
+            return RetrofitResponse.success(ApiEnvelope(data = job))
+        }
 
         override suspend fun declineJobOffer(bookingId: String, ifMatch: String?, request: com.tanh.homecare_mobile.feature.technician.TechOfferDecisionRequest) =
             RetrofitResponse.success(ApiEnvelope(data = job.copy(assignmentStatus = "REASSIGNING", technicianCommitted = false)))
@@ -289,6 +300,45 @@ class TechnicianJobViewModelMediaTest {
             .dispatcher(Dispatcher(DirectExecutorService()))
             .addInterceptor(interceptor)
             .build()
+
+    @Test
+    fun `stale offer refreshes open detail and uses new generation and ETag on retry`() = runTest {
+        val api = FakeTechApi().apply {
+            job = job.copy(status = "ASSIGNED", assignmentStatus = "OFFERED", assignmentGeneration = 3L)
+        }
+        val vm = TechnicianJobViewModel(TechnicianRepository(api))
+        vm.loadJobDetail(api.job.id)
+        advanceUntilIdle()
+
+        api.job = api.job.copy(assignmentGeneration = 4L, version = 5L)
+        vm.acceptJobOffer(api.job.id, 3L)
+        vm.acceptJobOffer(api.job.id, 3L)
+        advanceUntilIdle()
+
+        assertEquals(4L, vm.uiState.value.activeJob?.assignmentGeneration)
+        assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("409"))
+        assertFalse(vm.uiState.value.isSubmittingAction)
+        vm.acceptJobOffer(api.job.id, vm.uiState.value.activeJob?.assignmentGeneration)
+        advanceUntilIdle()
+
+        assertEquals(listOf("\"v2\"" to 3L, "\"v5\"" to 4L), api.offerDecisions)
+        assertEquals("COMMITTED", vm.uiState.value.activeJob?.assignmentStatus)
+    }
+
+    @Test
+    fun `work update requires a committed assignment when the API provides its status`() = runTest {
+        val api = FakeTechApi().apply {
+            job = job.copy(status = "ASSIGNED", assignmentStatus = "REASSIGNING")
+        }
+        val vm = TechnicianJobViewModel(TechnicianRepository(api))
+        vm.loadJobDetail(api.job.id)
+        advanceUntilIdle()
+        vm.updateProgress(api.job.id, "ARRIVED", null)
+        advanceUntilIdle()
+
+        assertEquals(0, api.workUpdateCalls)
+        assertTrue(vm.uiState.value.errorMessage.orEmpty().isNotBlank())
+    }
 
     @Test
     fun `partial multi-image failure preserves succeeded item and retries only failed item`() = runTest {
