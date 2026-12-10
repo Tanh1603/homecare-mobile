@@ -221,13 +221,59 @@ class CustomerActivityViewModelTest {
         assertEquals("Đã tồn tại yêu cầu bảo hành", viewModel.uiState.value.errorMessage)
     }
 
+    @Test
+    fun loadOrderDetailUpdatesSelectedOrderAndList() = runTest {
+        advanceUntilIdle()
+
+        val updatedOrder = sampleOrder.copy(
+            status = "AWAITING_PAYMENT",
+            paymentStatus = "UNPAID",
+            shippingAddress = "456 Lê Lợi, Q1, TP.HCM"
+        )
+        fakeCommerceRepo.detailedOrders["ord-01"] = updatedOrder
+
+        viewModel.loadOrderDetail("ord-01")
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoadingOrderDetail)
+        assertEquals(updatedOrder, state.selectedOrder)
+        assertEquals("AWAITING_PAYMENT", state.orders.first { it.id == "ord-01" }.status)
+        assertEquals(1, fakeCommerceRepo.getOrderCalls)
+
+        viewModel.clearSelectedOrder()
+        assertNull(viewModel.uiState.value.selectedOrder)
+    }
+
+    @Test
+    fun refreshIfStaleReloadsImmediatelyWhenMinAgeIsZero() = runTest {
+        advanceUntilIdle()
+        val initialCalls = fakeCommerceRepo.listOrdersCalls
+
+        viewModel.refreshIfStale(minAgeMillis = 0L)
+        advanceUntilIdle()
+
+        assertEquals(initialCalls + 1, fakeCommerceRepo.listOrdersCalls)
+    }
+
     private class FakeCommerceRepo(val orders: List<OrderResponse>) : CommerceRepository {
+        val detailedOrders = mutableMapOf<String, OrderResponse>()
+        var listOrdersCalls = 0
+        var getOrderCalls = 0
+
         override suspend fun getProducts(query: String?, category: String?, minPrice: Long?, maxPrice: Long?, inStock: Boolean?, page: Int, size: Int, sort: String?): Result<List<ProductDto>> = Result.success(emptyList())
         override suspend fun getFeaturedServices(): Result<List<ServiceOfferingItemDto>> = Result.success(emptyList())
         override suspend fun getProductDetail(productId: String): Result<ProductDto> = Result.failure(NotImplementedError())
         override suspend fun createOrder(items: List<OrderLineRequest>, shippingAddress: String): Result<OrderResponse> = Result.failure(NotImplementedError())
-        override suspend fun listOrders(page: Int, size: Int): Result<List<OrderResponse>> = Result.success(orders)
-        override suspend fun getOrder(orderId: String): Result<OrderResponse> = Result.failure(NotImplementedError())
+        override suspend fun listOrders(page: Int, size: Int): Result<List<OrderResponse>> {
+            listOrdersCalls++
+            return Result.success(orders)
+        }
+        override suspend fun getOrder(orderId: String): Result<OrderResponse> {
+            getOrderCalls++
+            val resolved = detailedOrders[orderId] ?: orders.firstOrNull { it.id == orderId }
+            return if (resolved != null) Result.success(resolved) else Result.failure(NoSuchElementException(orderId))
+        }
         override suspend fun createPaymentAttempt(orderId: String, returnUrl: String): Result<PaymentAttemptResponse> = Result.failure(NotImplementedError())
         override suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String): Result<OrderReturnResponse> = Result.failure(NotImplementedError())
     }

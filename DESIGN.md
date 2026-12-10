@@ -27,20 +27,20 @@ colors:
 typography:
   headline:
     fontFamily: "Be Vietnam Pro (res/font, offline)"
-    fontSize: "24sp"
+    fontSize: "22sp"
     fontWeight: 600
-    lineHeight: 1.33
-    letterSpacing: "-0.25sp"
+    lineHeight: 1.36
+    letterSpacing: "-0.2sp"
   title:
     fontFamily: "Be Vietnam Pro (res/font, offline)"
     fontSize: "18sp"
     fontWeight: 600
-    lineHeight: 1.33
+    lineHeight: 1.44
   body:
     fontFamily: "Be Vietnam Pro (res/font, offline)"
-    fontSize: "16sp"
+    fontSize: "14sp"
     fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: 1.43
   label:
     fontFamily: "Be Vietnam Pro (res/font, offline)"
     fontSize: "14sp"
@@ -121,11 +121,11 @@ Brand and surface roles come from `MaterialTheme.colorScheme` (`LightColorScheme
 **Display & Body Font:** Offline `Be Vietnam Pro` (`BeVietnamProFontFamily`, Regular 400 / Medium 500 / SemiBold 600 / Bold 700 under `app/src/main/res/font/be_vietnam_pro_*.ttf`, license at `LICENSES/BeVietnamPro-OFL.txt`) assigned across all Material 3 `Typography` roles and `HcTypography`.
 **Label/Mono Font:** `FontFamily.Monospace` (`HcTypography.monoCode`, `11.sp`) strictly for copyable booking/order/device codes — never for ordinary metadata captions (`labelMedium`, `12.sp`).
 
-### Hierarchy
-- **Headline Large / Medium** (`24.sp` SemiBold / `20.sp` SemiBold): Screen and top section headings (`Page title = 24sp`).
-- **Title Large / Medium** (`18.sp` SemiBold / `16.sp` SemiBold): Section titles (`18sp`), service/job titles (`16sp`), and card titles.
-- **Body Large / Medium** (`16.sp` / `14.sp` Normal): Primary reading and instruction copy.
-- **Label Large / Medium** (`14.sp` / `12.sp` Medium–SemiBold): Control labels, metadata (`12–13sp`), and navigation items; price highlights (`HcPriceText`) use `20.sp` SemiBold, while metric emphasis uses `HcTypography.metricValue` (`22.sp` ExtraBold) and `heroStatValue` (`26.sp` ExtraBold).
+### Hierarchy (Balanced Comfortable)
+- **Display / Headline Large / Medium** (`32.sp` Bold / `22.sp` SemiBold / `20.sp` SemiBold): Screen and primary headings (`Page title = 22sp`).
+- **Title Large / Medium / Small** (`18.sp` SemiBold / `16.sp` Medium / `14.sp` Medium): Section titles (`18sp`), card titles (`16sp Medium`), and compact labels.
+- **Body Large / Medium / Small** (`16.sp` / `14.sp` / `13.sp` Normal): Primary reading and supporting body copy.
+- **Label Large / Medium / Small** (`14.sp` / `12.sp` Medium): Control labels, status pills (`badgeLabel = 12sp Medium`), metadata captions (`captionLabel = 12sp Regular`), and navigation items; price highlights (`HcTypography.priceLarge`) use `18.sp` SemiBold, while metric emphasis uses `HcTypography.metricValue` (`22.sp` Bold) and `heroStatValue` (`26.sp` Bold).
 
 ### Named Rules
 **The Elastic sp Rule.** Declare every text size in `sp` and verify screens at `font_scale = 1.3` (`adb shell settings put system font_scale 1.3`) so stepper columns and filter chips never clip.

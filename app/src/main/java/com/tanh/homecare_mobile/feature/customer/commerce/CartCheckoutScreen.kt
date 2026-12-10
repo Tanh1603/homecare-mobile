@@ -134,7 +134,11 @@ fun CartCheckoutScreen(
             onPaymentFinished = { isSuccess, responseCode ->
                 viewModel.handlePaymentResult(isSuccess, launching.orderId, responseCode)
             },
-            onCancel = { viewModel.resetState() },
+            onCancel = {
+                val pendingOrderId = launching.orderId
+                viewModel.resetState()
+                onPaymentResult(pendingOrderId, "24")
+            },
             modifier = modifier
         )
         return

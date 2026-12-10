@@ -41,4 +41,19 @@ class VnpayReturnUrlParserTest {
         assertTrue(result!!.isSuccess)
         assertEquals("00", result.responseCode)
     }
+
+    @Test
+    fun parsesHttpOrdersPaymentResultReturnUrls() {
+        val successUrl = "http://localhost:3000/orders/payment-result?vnp_ResponseCode=00&vnp_TransactionStatus=00"
+        val successResult = parseVnpayReturnUrl(successUrl)
+        assertNotNull(successResult)
+        assertTrue(successResult!!.isSuccess)
+        assertEquals("00", successResult.responseCode)
+
+        val cancelledUrl = "https://homecare.local/orders/payment-result?vnp_ResponseCode=24&vnp_TransactionStatus=02"
+        val cancelledResult = parseVnpayReturnUrl(cancelledUrl)
+        assertNotNull(cancelledResult)
+        assertFalse(cancelledResult!!.isSuccess)
+        assertEquals("24", cancelledResult.responseCode)
+    }
 }

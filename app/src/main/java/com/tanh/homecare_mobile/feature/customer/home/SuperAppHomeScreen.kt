@@ -38,15 +38,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,8 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +80,7 @@ import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
@@ -460,65 +456,24 @@ private fun HomeHeaderActionIcons(
     val cartLabel = if (cartItemCount > 0) "Giỏ hàng, $cartItemCount sản phẩm" else "Giỏ hàng"
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(
+        HcBadgedIconButton(
+            icon = Icons.Default.Notifications,
+            contentDescription = notifLabel,
+            badgeCount = notificationCount,
             onClick = onNotificationsClick,
-            modifier = Modifier
-                .size(48.dp)
-                .semantics(mergeDescendants = true) { contentDescription = notifLabel }
-        ) {
-            BadgedBox(
-                badge = {
-                    if (notificationCount > 0) {
-                        Badge(
-                            containerColor = scheme.error,
-                            contentColor = scheme.onError,
-                            modifier = Modifier.clearAndSetSemantics {}
-                        ) {
-                            Text(
-                                text = if (notificationCount > 99) "99+" else "$notificationCount",
-                                fontSize = 10.sp
-                            )
-                        }
-                    }
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Notifications,
-                    contentDescription = null,
-                    tint = scheme.onSurface
-                )
-            }
-        }
-        IconButton(
+            iconTint = scheme.onSurface,
+            badgeContainerColor = scheme.error,
+            badgeContentColor = scheme.onError
+        )
+        HcBadgedIconButton(
+            icon = Icons.Default.ShoppingCart,
+            contentDescription = cartLabel,
+            badgeCount = cartItemCount,
             onClick = onCartClick,
-            modifier = Modifier
-                .size(48.dp)
-                .semantics(mergeDescendants = true) { contentDescription = cartLabel }
-        ) {
-            BadgedBox(
-                badge = {
-                    if (cartItemCount > 0) {
-                        Badge(
-                            containerColor = scheme.primary,
-                            contentColor = scheme.onPrimary,
-                            modifier = Modifier.clearAndSetSemantics {}
-                        ) {
-                            Text(
-                                text = if (cartItemCount > 99) "99+" else "$cartItemCount",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ShoppingCart,
-                    contentDescription = null,
-                    tint = scheme.onSurface
-                )
-            }
-        }
+            iconTint = scheme.onSurface,
+            badgeContainerColor = scheme.error,
+            badgeContentColor = scheme.onError
+        )
     }
 }
 

@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import com.tanh.homecare_mobile.core.network.EtagStore
+import kotlinx.coroutines.CancellationException
 import retrofit2.Response
 
 interface HouseholdRepository {
@@ -86,6 +88,8 @@ class DefaultHouseholdRepository(
             } else {
                 Result.failure(Exception("$errorMsg (${res.code()})"))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -99,6 +103,8 @@ class DefaultHouseholdRepository(
             val res = call()
             if (res.isSuccessful) Result.success(Unit)
             else Result.failure(Exception("$errorMsg (${res.code()})"))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -160,13 +166,43 @@ class DefaultHouseholdRepository(
         unwrapData("Failed to create device") { apiService.createDevice(request) }
 
     override suspend fun getDevice(deviceId: String): Result<DeviceDto> =
-        unwrapData("Device not found") { apiService.getDevice(deviceId) }
+        try {
+            val res = apiService.getDevice(deviceId)
+            val body = res.body()?.data
+            if (res.isSuccessful && body != null) {
+                val etag = res.headers()["ETag"]?.takeIf { it.isNotBlank() }
+                    ?: body.version?.let(EtagStore::formatEtag)
+                etag?.let { EtagStore.save("/api/v1/devices/$deviceId", it) }
+                Result.success(body)
+            } else {
+                Result.failure(Exception("Device not found (${res.code()})"))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     override suspend fun getDeviceLifecycle(deviceId: String): Result<DeviceLifecycleDto> =
         unwrapData("Device lifecycle not found") { apiService.getDeviceLifecycle(deviceId) }
 
     override suspend fun updateDevice(deviceId: String, request: UpdateDeviceRequest): Result<DeviceDto> =
-        unwrapData("Failed to update device") { apiService.updateDevice(deviceId, request) }
+        try {
+            val res = apiService.updateDevice(deviceId, request)
+            val body = res.body()?.data
+            if (res.isSuccessful && body != null) {
+                val etag = res.headers()["ETag"]?.takeIf { it.isNotBlank() }
+                    ?: body.version?.let(EtagStore::formatEtag)
+                etag?.let { EtagStore.save("/api/v1/devices/$deviceId", it) }
+                Result.success(body)
+            } else {
+                Result.failure(Exception("Failed to update device (${res.code()})"))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
 
     override suspend fun archiveDevice(deviceId: String): Result<DeviceDto> =
         unwrapData("Failed to archive device") { apiService.archiveDevice(deviceId) }
@@ -180,9 +216,11 @@ class DefaultHouseholdRepository(
     override suspend fun getDeviceWarranties(deviceId: String): Result<List<WarrantyDto>> {
         return try {
             val res = apiService.getDeviceWarranties(deviceId)
-            if (!res.isSuccessful) return Result.failure(IllegalStateException("Failed to load care history (${res.code()})."))
-            val data = res.body()?.data ?: return Result.failure(IllegalStateException("Care history response was empty."))
+            if (!res.isSuccessful) return Result.failure(IllegalStateException("Failed to load warranties (${res.code()})."))
+            val data = res.body()?.data ?: return Result.failure(IllegalStateException("Warranty response was empty."))
             Result.success(data.items)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -200,9 +238,11 @@ class DefaultHouseholdRepository(
     override suspend fun getDeviceCareRecords(deviceId: String): Result<List<CareRecordDto>> {
         return try {
             val res = apiService.getDeviceCareRecords(deviceId)
-            if (!res.isSuccessful) return Result.failure(IllegalStateException("Failed to load maintenance schedules (${res.code()})."))
-            val data = res.body()?.data ?: return Result.failure(IllegalStateException("Maintenance schedule response was empty."))
+            if (!res.isSuccessful) return Result.failure(IllegalStateException("Failed to load care history (${res.code()})."))
+            val data = res.body()?.data ?: return Result.failure(IllegalStateException("Care history response was empty."))
             Result.success(data.items)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -220,7 +260,14 @@ class DefaultHouseholdRepository(
     override suspend fun getDeviceMaintenanceSchedules(deviceId: String): Result<List<MaintenanceScheduleDto>> {
         return try {
             val res = apiService.getDeviceMaintenanceSchedules(deviceId)
-            Result.success(if (res.isSuccessful) res.body()?.data?.items ?: emptyList() else emptyList())
+            if (!res.isSuccessful) {
+                return Result.failure(IllegalStateException("Failed to load maintenance schedules (${res.code()})."))
+            }
+            val data = res.body()?.data
+                ?: return Result.failure(IllegalStateException("Maintenance schedule response was empty."))
+            Result.success(data.items)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

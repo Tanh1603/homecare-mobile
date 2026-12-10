@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,19 +17,28 @@ import kotlinx.coroutines.launch
 
 data class HouseholdUiState(
     val isLoading: Boolean = false,
+    val householdsError: String? = null,
     val isCreatingHousehold: Boolean = false,
     val households: List<HouseholdDto> = emptyList(),
     val selectedHousehold: HouseholdDto? = null,
     val devices: List<DeviceDto> = emptyList(),
+    val isLoadingDevices: Boolean = false,
+    val devicesError: String? = null,
     val allDevices: List<DeviceDto> = emptyList(),
     val isLoadingAllDevices: Boolean = false,
     val allDevicesError: String? = null,
     val isSavingDeviceDetail: Boolean = false,
+    val activeDeviceId: String? = null,
     val selectedDevice: DeviceDto? = null,
+    val isLoadingDeviceDetail: Boolean = false,
+    val deviceDetailError: String? = null,
     val lifecycle: DeviceLifecycleDto? = null,
+    val lifecycleError: String? = null,
     val compatibleParts: List<CompatiblePartRecommendationDto> = emptyList(),
     val isLoadingCompatibleParts: Boolean = false,
     val warranties: List<WarrantyDto> = emptyList(),
+    val isLoadingWarranties: Boolean = false,
+    val warrantiesError: String? = null,
     val careRecords: List<CareRecordDto> = emptyList(),
     val isLoadingCareHistory: Boolean = false,
     val careHistoryError: String? = null,
@@ -60,42 +72,75 @@ class HouseholdViewModel(
 
     private val wardsCache = mutableMapOf<String, List<LocationDto>>()
     private var wardsLoadJob: Job? = null
+    private var householdsJob: Job? = null
+    private var householdsRequestSeq = 0L
+    private var devicesJob: Job? = null
+    private var devicesRequestSeq = 0L
+    private var deviceDetailJob: Job? = null
+    private var deviceDetailRequestSeq = 0L
+    private var completionBookingsJob: Job? = null
 
     init {
         loadHouseholds()
     }
 
     fun loadHouseholds() {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        viewModelScope.launch {
+        householdsJob?.cancel()
+        val requestSeq = ++householdsRequestSeq
+        _uiState.update { it.copy(isLoading = true, householdsError = null) }
+        householdsJob = viewModelScope.launch {
             val res = repository.listHouseholds()
+            if (requestSeq != householdsRequestSeq) return@launch
             res.fold(
                 onSuccess = { list ->
                     val currentSelected = _uiState.value.selectedHousehold
                     val nextSelected = list.firstOrNull { it.id == currentSelected?.id }
                         ?: list.firstOrNull()
+                    val householdChanged = currentSelected?.id != nextSelected?.id
 
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            householdsError = null,
                             households = list,
-                            selectedHousehold = nextSelected
+                            selectedHousehold = nextSelected,
+                            devices = if (nextSelected == null || householdChanged) emptyList() else it.devices,
+                            devicesError = if (nextSelected == null || householdChanged) null else it.devicesError
                         )
                     }
 
                     if (nextSelected != null) {
                         loadDevices(nextSelected.id)
+                    } else {
+                        devicesJob?.cancel()
+                        devicesRequestSeq++
+                        _uiState.update { it.copy(isLoadingDevices = false) }
                     }
                 },
                 onFailure = { err ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = err.message) }
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            householdsError = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "Không thể tải danh sách ngôi nhà."
+                        )
+                    }
                 }
             )
         }
     }
 
     fun selectHousehold(household: HouseholdDto) {
-        _uiState.update { it.copy(selectedHousehold = household) }
+        val currentId = _uiState.value.selectedHousehold?.id
+        val switched = currentId != household.id
+        _uiState.update {
+            it.copy(
+                selectedHousehold = household,
+                devices = if (switched) emptyList() else it.devices,
+                devicesError = null,
+                isLoadingDevices = true
+            )
+        }
         loadDevices(household.id)
     }
 
@@ -133,14 +178,33 @@ class HouseholdViewModel(
     }
 
     fun loadDevices(householdId: String) {
-        viewModelScope.launch {
+        devicesJob?.cancel()
+        val requestSeq = ++devicesRequestSeq
+        _uiState.update { it.copy(isLoadingDevices = true, devicesError = null) }
+        devicesJob = viewModelScope.launch {
             val res = repository.listDevices(householdId)
+            val currentHouseholdId = _uiState.value.selectedHousehold?.id
+            if (requestSeq != devicesRequestSeq || (currentHouseholdId != null && currentHouseholdId != householdId)) {
+                return@launch
+            }
             res.fold(
                 onSuccess = { devList ->
-                    _uiState.update { it.copy(devices = devList) }
+                    _uiState.update {
+                        it.copy(
+                            isLoadingDevices = false,
+                            devices = devList,
+                            devicesError = null
+                        )
+                    }
                 },
                 onFailure = { err ->
-                    _uiState.update { it.copy(errorMessage = err.message) }
+                    _uiState.update {
+                        it.copy(
+                            isLoadingDevices = false,
+                            devicesError = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "Không thể tải danh sách thiết bị."
+                        )
+                    }
                 }
             )
         }
@@ -341,57 +405,165 @@ class HouseholdViewModel(
     }
 
     fun loadDeviceDetail(deviceId: String) {
-        viewModelScope.launch {
-            _uiState.update { state ->
-                state.copy(
-                    isLoadingCareHistory = true,
-                    isLoadingMaintenanceSchedules = true,
-                    careHistoryError = null,
-                    maintenanceSchedulesError = null
-                )
-            }
-            val devRes = repository.getDevice(deviceId)
-            val dev = devRes.getOrNull()
+        deviceDetailJob?.cancel()
+        val requestSeq = ++deviceDetailRequestSeq
+        val isSameDevice = _uiState.value.activeDeviceId == deviceId &&
+            _uiState.value.selectedDevice?.id == deviceId
 
-            val wRes = repository.getDeviceWarranties(deviceId)
-            val crRes = repository.getDeviceCareRecords(deviceId)
-            val msRes = repository.getDeviceMaintenanceSchedules(deviceId)
-            val lifecycleRes = repository.getDeviceLifecycle(deviceId)
+        if (!isSameDevice) {
+            completionBookingsJob?.cancel()
+        }
 
-            _uiState.update { state ->
-                state.copy(
-                    selectedDevice = dev,
-                    lifecycle = lifecycleRes.getOrNull(),
-                    warranties = wRes.getOrDefault(emptyList()),
-                    isLoadingCareHistory = false,
-                    careRecords = crRes.getOrElse { state.careRecords },
-                    careHistoryError = crRes.exceptionOrNull()?.message,
-                    isLoadingMaintenanceSchedules = false,
-                    maintenanceSchedules = msRes.getOrElse { state.maintenanceSchedules },
-                    maintenanceSchedulesError = msRes.exceptionOrNull()?.message
-                )
-            }
-
-            if (dev != null && commerceRepository != null) {
-                loadCompatibleParts(dev)
+        _uiState.update { state ->
+            val base = if (isSameDevice) {
+                state
             } else {
-                _uiState.update { it.copy(compatibleParts = emptyList(), isLoadingCompatibleParts = false) }
+                state.copy(
+                    selectedDevice = null,
+                    lifecycle = null,
+                    lifecycleError = null,
+                    warranties = emptyList(),
+                    warrantiesError = null,
+                    careRecords = emptyList(),
+                    careHistoryError = null,
+                    maintenanceSchedules = emptyList(),
+                    maintenanceSchedulesError = null,
+                    compatibleParts = emptyList(),
+                    isLoadingCompatibleParts = false,
+                    completionBookings = emptyList(),
+                    completionBookingsError = null
+                )
+            }
+            base.copy(
+                activeDeviceId = deviceId,
+                isLoadingDeviceDetail = true,
+                deviceDetailError = null,
+                isLoadingWarranties = true,
+                warrantiesError = null,
+                isLoadingCareHistory = true,
+                careHistoryError = null,
+                isLoadingMaintenanceSchedules = true,
+                maintenanceSchedulesError = null
+            )
+        }
+
+        deviceDetailJob = viewModelScope.launch {
+            val devRes = repository.getDevice(deviceId)
+            if (requestSeq != deviceDetailRequestSeq || _uiState.value.activeDeviceId != deviceId) {
+                return@launch
+            }
+
+            if (devRes.isFailure) {
+                val errMsg = devRes.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                    ?: "Không thể tải thông tin thiết bị."
+                _uiState.update { state ->
+                    if (requestSeq != deviceDetailRequestSeq || state.activeDeviceId != deviceId) {
+                        state
+                    } else {
+                        state.copy(
+                            isLoadingDeviceDetail = false,
+                            deviceDetailError = errMsg,
+                            isLoadingWarranties = false,
+                            isLoadingCareHistory = false,
+                            isLoadingMaintenanceSchedules = false,
+                            isLoadingCompatibleParts = false
+                        )
+                    }
+                }
+                return@launch
+            }
+
+            val dev = devRes.getOrThrow()
+            _uiState.update { state ->
+                if (requestSeq != deviceDetailRequestSeq || state.activeDeviceId != deviceId) {
+                    state
+                } else {
+                    state.copy(
+                        selectedDevice = dev,
+                        devices = state.devices.map { if (it.id == dev.id) dev else it },
+                        isLoadingDeviceDetail = false,
+                        deviceDetailError = null,
+                        isLoadingCompatibleParts = commerceRepository != null
+                    )
+                }
+            }
+
+            coroutineScope {
+                val wDeferred = async { repository.getDeviceWarranties(deviceId) }
+                val crDeferred = async { repository.getDeviceCareRecords(deviceId) }
+                val msDeferred = async { repository.getDeviceMaintenanceSchedules(deviceId) }
+                val lcDeferred = async { repository.getDeviceLifecycle(deviceId) }
+                val partsDeferred = if (commerceRepository != null) {
+                    async { fetchCompatibleParts(dev) }
+                } else {
+                    null
+                }
+
+                val wRes = wDeferred.await()
+                val crRes = crDeferred.await()
+                val msRes = msDeferred.await()
+                val lifecycleRes = lcDeferred.await()
+                val partsRes = partsDeferred?.await()
+
+                if (requestSeq != deviceDetailRequestSeq || _uiState.value.activeDeviceId != deviceId) {
+                    return@coroutineScope
+                }
+
+                _uiState.update { state ->
+                    if (requestSeq != deviceDetailRequestSeq || state.activeDeviceId != deviceId) {
+                        state
+                    } else {
+                        val sameResolvedDevice = state.selectedDevice?.id == deviceId
+                        state.copy(
+                            lifecycle = lifecycleRes.getOrElse { if (sameResolvedDevice) state.lifecycle else null },
+                            lifecycleError = lifecycleRes.exceptionOrNull()?.message?.takeIf { it.isNotBlank() },
+                            isLoadingWarranties = false,
+                            warranties = wRes.getOrElse { if (sameResolvedDevice) state.warranties else emptyList() },
+                            warrantiesError = wRes.exceptionOrNull()?.let { err ->
+                                err.message?.takeIf { it.isNotBlank() } ?: "Không thể tải thông tin bảo hành."
+                            },
+                            isLoadingCareHistory = false,
+                            careRecords = crRes.getOrElse { if (sameResolvedDevice) state.careRecords else emptyList() },
+                            careHistoryError = crRes.exceptionOrNull()?.let { err ->
+                                err.message?.takeIf { it.isNotBlank() } ?: "Không thể tải lịch sử chăm sóc."
+                            },
+                            isLoadingMaintenanceSchedules = false,
+                            maintenanceSchedules = msRes.getOrElse { if (sameResolvedDevice) state.maintenanceSchedules else emptyList() },
+                            maintenanceSchedulesError = msRes.exceptionOrNull()?.let { err ->
+                                err.message?.takeIf { it.isNotBlank() } ?: "Không thể tải lịch bảo dưỡng."
+                            },
+                            compatibleParts = partsRes ?: if (sameResolvedDevice) state.compatibleParts else emptyList(),
+                            isLoadingCompatibleParts = false
+                        )
+                    }
+                }
             }
         }
     }
 
-    private suspend fun loadCompatibleParts(device: DeviceDto) {
-        val repo = commerceRepository ?: return
-        _uiState.update { it.copy(isLoadingCompatibleParts = true) }
-        val products = repo.getProducts(page = 1, size = 20).getOrDefault(emptyList())
-            .filter { it.productType == "SMALL_PART" || it.productType == "SUPPLY" }
-        val resolved = products.mapNotNull { product ->
-            val compat = repo.getPartCompatibility(
-                partProductId = product.id,
-                deviceType = device.deviceType,
-                deviceBrand = device.brand,
-                deviceModel = device.model.orEmpty()
-            ).getOrNull() ?: return@mapNotNull null
+    private suspend fun fetchCompatibleParts(device: DeviceDto): List<CompatiblePartRecommendationDto> {
+        val repo = commerceRepository ?: return emptyList()
+        val products = try {
+            repo.getProducts(page = 1, size = 20).getOrDefault(emptyList())
+                .filter { it.productType == "SMALL_PART" || it.productType == "SUPPLY" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return products.mapNotNull { product ->
+            val compat = try {
+                repo.getPartCompatibility(
+                    partProductId = product.id,
+                    deviceType = device.deviceType,
+                    deviceBrand = device.brand,
+                    deviceModel = device.model.orEmpty()
+                ).getOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@mapNotNull null
             CompatiblePartRecommendationDto(
                 product = product,
                 compatibilityStatus = compat.status,
@@ -404,12 +576,6 @@ class HouseholdViewModel(
                 else -> 2
             }
         }
-        _uiState.update {
-            it.copy(
-                compatibleParts = resolved,
-                isLoadingCompatibleParts = false
-            )
-        }
     }
 
     fun loadCompletionBookingsForDevice(deviceId: String) {
@@ -418,6 +584,7 @@ class HouseholdViewModel(
             _uiState.update { it.copy(completionBookingsError = "Không thể tải danh sách booking.") }
             return
         }
+        completionBookingsJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoadingCompletionBookings = true,
@@ -425,22 +592,34 @@ class HouseholdViewModel(
                 completionBookings = emptyList()
             )
         }
-        viewModelScope.launch {
+        completionBookingsJob = viewModelScope.launch {
             repo.listBookings().fold(
                 onSuccess = { bookings ->
-                    _uiState.update {
-                        it.copy(
-                            isLoadingCompletionBookings = false,
-                            completionBookings = bookings.filter { booking ->
-                                booking.deviceId == deviceId
-                                    && !booking.status.equals("CANCELLED", ignoreCase = true)
-                            }
-                        )
+                    _uiState.update { state ->
+                        if (state.activeDeviceId != null && state.activeDeviceId != deviceId) {
+                            state
+                        } else {
+                            state.copy(
+                                isLoadingCompletionBookings = false,
+                                completionBookings = bookings.filter { booking ->
+                                    booking.deviceId == deviceId
+                                        && !booking.status.equals("CANCELLED", ignoreCase = true)
+                                }
+                            )
+                        }
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update {
-                        it.copy(isLoadingCompletionBookings = false, completionBookingsError = error.message)
+                    _uiState.update { state ->
+                        if (state.activeDeviceId != null && state.activeDeviceId != deviceId) {
+                            state
+                        } else {
+                            state.copy(
+                                isLoadingCompletionBookings = false,
+                                completionBookingsError = error.message?.takeIf { it.isNotBlank() }
+                                    ?: "Không thể tải danh sách Booking."
+                            )
+                        }
                     }
                 }
             )
