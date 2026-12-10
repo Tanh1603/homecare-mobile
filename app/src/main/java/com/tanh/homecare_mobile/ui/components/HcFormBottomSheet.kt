@@ -170,21 +170,20 @@ fun HcFormBottomSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Sticky Action Footer
-            Row(
+            HcAdaptiveButtonRow(
+                horizontalSpacing = HcSpacing.md,
+                verticalSpacing = HcSpacing.sm,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = HcSpacing.lg, vertical = HcSpacing.md),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.md)
+                    .padding(horizontal = HcSpacing.lg, vertical = HcSpacing.md)
             ) {
                 OutlinedButton(
                     enabled = !isSubmitting,
                     onClick = attemptDismiss,
                     shape = RoundedCornerShape(HcRadius.md),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(HcTouchTarget.buttonHeight)
+                    modifier = Modifier.height(HcTouchTarget.buttonHeight)
                 ) {
-                    Text(cancelLabel)
+                    HcSingleLineText(cancelLabel)
                 }
                 Button(
                     enabled = confirmEnabled && !isSubmitting,
@@ -194,9 +193,7 @@ fun HcFormBottomSheet(
                         containerColor = resolvedConfirmContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(HcTouchTarget.buttonHeight)
+                    modifier = Modifier.height(HcTouchTarget.buttonHeight)
                 ) {
                     if (isSubmitting) {
                         CircularProgressIndicator(
@@ -205,9 +202,9 @@ fun HcFormBottomSheet(
                             strokeWidth = 2.dp
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(submittingLabel, fontWeight = FontWeight.SemiBold)
+                        HcSingleLineText(submittingLabel, fontWeight = FontWeight.SemiBold)
                     } else {
-                        Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+                        HcSingleLineText(confirmLabel, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

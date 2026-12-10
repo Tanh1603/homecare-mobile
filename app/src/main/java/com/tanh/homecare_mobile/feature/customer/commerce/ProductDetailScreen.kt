@@ -34,10 +34,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcNoImagePlaceholder
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -195,15 +197,14 @@ fun ProductDetailScreen(
                     shadowElevation = 8.dp,
                     color = MaterialTheme.colorScheme.surface
                 ) {
-                    Row(
+                    HcAdaptiveButtonRow(
+                        horizontalSpacing = 12.dp,
+                        verticalSpacing = 8.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(16.dp)
                     ) {
                         OutlinedButton(
-                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
                                 when (val result = cartManager.addProduct(prd, selectedQuantity)) {
@@ -223,11 +224,10 @@ fun ProductDetailScreen(
                         ) {
                             Icon(Icons.Default.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Thêm vào giỏ")
+                            HcSingleLineText("Thêm vào giỏ")
                         }
 
                         Button(
-                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
                                 when (val result = cartManager.addProduct(prd, selectedQuantity)) {
@@ -243,7 +243,7 @@ fun ProductDetailScreen(
                                 }
                             }
                         ) {
-                            Text("Mua ngay", fontWeight = FontWeight.Bold)
+                            HcSingleLineText("Mua ngay", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

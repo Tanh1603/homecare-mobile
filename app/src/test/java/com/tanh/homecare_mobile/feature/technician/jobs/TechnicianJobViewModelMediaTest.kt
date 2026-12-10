@@ -21,6 +21,7 @@ import com.tanh.homecare_mobile.feature.technician.RefuseCustomerPartRequest
 import com.tanh.homecare_mobile.feature.technician.ScheduleChangeRequestDto
 import com.tanh.homecare_mobile.feature.technician.CreateScheduleChangeRequestDto
 import com.tanh.homecare_mobile.feature.technician.TechCustomerNoShowRequest
+import com.tanh.homecare_mobile.feature.technician.TechResumeFromPartsRequest
 import com.tanh.homecare_mobile.feature.technician.TechSubmitCompletionRequest
 import com.tanh.homecare_mobile.feature.technician.TechWaitingForPartsRequest
 import com.tanh.homecare_mobile.feature.technician.TechWorkUpdateRequest
@@ -156,6 +157,12 @@ class TechnicianJobViewModelMediaTest {
         override suspend fun createWorkUpdate(bookingId: String, idempotencyKey: String, request: TechWorkUpdateRequest, ifMatch: String?) =
             RetrofitResponse.success(ApiEnvelope(data = job))
 
+        override suspend fun acceptJobOffer(bookingId: String, ifMatch: String?, request: com.tanh.homecare_mobile.feature.technician.TechOfferDecisionRequest) =
+            RetrofitResponse.success(ApiEnvelope(data = job.copy(assignmentStatus = "COMMITTED", technicianCommitted = true)))
+
+        override suspend fun declineJobOffer(bookingId: String, ifMatch: String?, request: com.tanh.homecare_mobile.feature.technician.TechOfferDecisionRequest) =
+            RetrofitResponse.success(ApiEnvelope(data = job.copy(assignmentStatus = "REASSIGNING", technicianCommitted = false)))
+
         override suspend fun submitCompletion(bookingId: String, ifMatch: String?, request: TechSubmitCompletionRequest): RetrofitResponse<ApiEnvelope<BookingDto>> {
             if (submitDelayMs > 0) delay(submitDelayMs)
             completionCalls++
@@ -165,6 +172,9 @@ class TechnicianJobViewModelMediaTest {
 
         override suspend fun markWaitingForParts(bookingId: String, ifMatch: String?, request: TechWaitingForPartsRequest) =
             RetrofitResponse.success(ApiEnvelope(data = job))
+
+        override suspend fun resumeFromWaitingForParts(bookingId: String, ifMatch: String?, request: TechResumeFromPartsRequest) =
+            RetrofitResponse.success(ApiEnvelope(data = job.copy(status = "IN_PROGRESS")))
 
         override suspend fun reportCustomerNoShow(bookingId: String, ifMatch: String?, request: TechCustomerNoShowRequest): RetrofitResponse<ApiEnvelope<BookingDto>> {
             noShowCalls++
@@ -233,6 +243,9 @@ class TechnicianJobViewModelMediaTest {
 
         override suspend fun recordPartsUsage(bookingId: String, idempotencyKey: String, request: RecordPartsUsageRequest) =
             RetrofitResponse.success(ApiEnvelope(data = PartsUsageDto(id = "pu-1", bookingId = bookingId, partName = request.partName, quantity = request.quantity, partSource = request.partSource)))
+
+        override suspend fun listPartsUsage(bookingId: String) =
+            RetrofitResponse.success(ApiEnvelope(data = emptyList<PartsUsageDto>()))
 
         override suspend fun getMyCredentials() =
             RetrofitResponse.success(ApiEnvelope(data = emptyList<com.tanh.homecare_mobile.feature.technician.TechCredentialDto>()))

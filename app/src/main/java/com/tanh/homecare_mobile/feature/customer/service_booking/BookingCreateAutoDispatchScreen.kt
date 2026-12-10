@@ -141,38 +141,40 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     var selectedTimeSlot by rememberSaveable { mutableStateOf<BookingTimeSlot?>(null) }
     var useCustomSchedule by rememberSaveable { mutableStateOf(false) }
     var customDayOffset by rememberSaveable { mutableIntStateOf(1) }
-    var customHourStart by rememberSaveable { mutableIntStateOf(8) }
+    var customStartTotalMinutes by rememberSaveable { mutableIntStateOf(8 * 60) }
     var successBookingId by remember { mutableStateOf<String?>(null) }
 
     val isWarrantyClaim = !warrantyId.isNullOrBlank()
     val hasPreferredProvider = !preferredProviderId.isNullOrBlank()
     val needsQuote = !isWarrantyClaim && selectedService?.priceType == "QUOTE_REQUIRED"
+    val isWindowRange = needsQuote || isWarrantyClaim
     var bookingWindowAnchorMillis by rememberSaveable(
         selectedServiceId, selectedAddressId, selectedDeviceId, selectedTimeSlot,
-        useCustomSchedule, customDayOffset, customHourStart,
+        useCustomSchedule, customDayOffset, customStartTotalMinutes,
         selectedService?.estimatedDurationMinutes, needsQuote, isWarrantyClaim
     ) { mutableLongStateOf(System.currentTimeMillis()) }
     val upcomingDays = remember(bookingWindowAnchorMillis) {
         buildUpcomingBookingDays(bookingWindowAnchorMillis)
     }
-    val availableCustomSlots = remember(bookingWindowAnchorMillis, customDayOffset) {
-        availableHourSlotsForDay(bookingWindowAnchorMillis, customDayOffset)
+    val availableCustomSlots = remember(bookingWindowAnchorMillis, customDayOffset, isWindowRange) {
+        availableHourSlotsForDay(bookingWindowAnchorMillis, customDayOffset, isWindowRange = isWindowRange)
     }
-    val selectedCustomHourSlot = availableCustomSlots.firstOrNull { it.startHour == customHourStart }
-        ?: availableCustomSlots.firstOrNull()
+    val selectedCustomHourSlot = availableCustomSlots.firstOrNull {
+        it.startHour * 60 + it.startMinute == customStartTotalMinutes
+    } ?: availableCustomSlots.firstOrNull()
     val bookingWindow = if (useCustomSchedule) {
         selectedCustomHourSlot?.let { slot ->
             computeCustomBookingWindow(
                 nowMillis = bookingWindowAnchorMillis,
                 dayOffset = customDayOffset,
                 hourSlot = slot,
-                isWindowRange = needsQuote || isWarrantyClaim,
+                isWindowRange = isWindowRange,
                 durationMinutes = selectedService?.estimatedDurationMinutes ?: 60
             )
         }
     } else {
         selectedTimeSlot?.let { slot ->
-            if (needsQuote || isWarrantyClaim) slot.window(bookingWindowAnchorMillis)
+            if (isWindowRange) slot.window(bookingWindowAnchorMillis)
             else slot.appointment(bookingWindowAnchorMillis, selectedService?.estimatedDurationMinutes ?: 60)
         }
     }
@@ -408,19 +410,24 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     onClick = {
                         useCustomSchedule = true
                         selectedTimeSlot = null
-                        val firstSlot = availableHourSlotsForDay(System.currentTimeMillis(), customDayOffset).firstOrNull()
+                        val firstSlot = availableHourSlotsForDay(
+                            System.currentTimeMillis(), customDayOffset, isWindowRange = isWindowRange
+                        ).firstOrNull()
                         if (firstSlot != null) {
-                            customHourStart = firstSlot.startHour
+                            customStartTotalMinutes = firstSlot.startHour * 60 + firstSlot.startMinute
                         } else {
                             customDayOffset = 1
-                            customHourStart = BOOKING_HOUR_SLOTS.first().startHour
+                            val tomorrowFirst = availableHourSlotsForDay(
+                                System.currentTimeMillis(), 1, isWindowRange = isWindowRange
+                            ).first()
+                            customStartTotalMinutes = tomorrowFirst.startHour * 60 + tomorrowFirst.startMinute
                         }
                     },
                     label = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Chọn ngày & khung giờ khác")
+                            Text("Chọn ngày & giờ bắt đầu khác (bước 30 phút)")
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -432,9 +439,13 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                                 selected = customDayOffset == day.dayOffset,
                                 onClick = {
                                     customDayOffset = day.dayOffset
-                                    val validSlots = availableHourSlotsForDay(bookingWindowAnchorMillis, day.dayOffset)
-                                    if (validSlots.none { it.startHour == customHourStart }) {
-                                        validSlots.firstOrNull()?.let { customHourStart = it.startHour }
+                                    val validSlots = availableHourSlotsForDay(
+                                        bookingWindowAnchorMillis, day.dayOffset, isWindowRange = isWindowRange
+                                    )
+                                    if (validSlots.none { it.startHour * 60 + it.startMinute == customStartTotalMinutes }) {
+                                        validSlots.firstOrNull()?.let {
+                                            customStartTotalMinutes = it.startHour * 60 + it.startMinute
+                                        }
                                     }
                                 },
                                 label = { Text(day.label) }
@@ -448,21 +459,25 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                             color = MaterialTheme.colorScheme.error
                         )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            availableCustomSlots.chunked(2).forEach { pair ->
+                        val columns = if (isWindowRange) 2 else 3
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            availableCustomSlots.chunked(columns).forEach { rowSlots ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    pair.forEach { slot ->
+                                    rowSlots.forEach { slot ->
+                                        val slotMinutes = slot.startHour * 60 + slot.startMinute
                                         FilterChip(
-                                            selected = selectedCustomHourSlot?.startHour == slot.startHour,
-                                            onClick = { customHourStart = slot.startHour },
-                                            label = { Text(slot.label) },
+                                            selected = selectedCustomHourSlot?.let {
+                                                it.startHour * 60 + it.startMinute == slotMinutes
+                                            } == true,
+                                            onClick = { customStartTotalMinutes = slotMinutes },
+                                            label = { Text(slot.label, maxLines = 1) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
-                                    if (pair.size == 1) {
+                                    repeat(columns - rowSlots.size) {
                                         Spacer(Modifier.weight(1f))
                                     }
                                 }
@@ -472,8 +487,11 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 }
             }
             if (!needsQuote && !isWarrantyClaim && selectedService != null) {
+                val endLabel = formatLocalBookingTime(bookingWindow?.end)
+                val durationLabel = selectedService.estimatedDurationMinutes.coerceAtLeast(1)
                 Text(
-                    "Lịch được tính theo thời lượng dịch vụ ${selectedService.estimatedDurationMinutes.coerceAtLeast(1)} phút.",
+                    if (endLabel != null) "Thời lượng dịch vụ $durationLabel phút · dự kiến xong lúc $endLabel."
+                    else "Lịch được tính theo thời lượng dịch vụ $durationLabel phút.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -641,26 +659,41 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                             }
                             is AvailabilityPreviewUiState.Loaded -> {
                                 val preview = state.preview
-                                val summaryText = when (preview.status) {
-                                    "AVAILABLE" -> "Có thể phục vụ khung giờ này (dự kiến, chưa giữ chỗ)."
-                                    "MISSING_REQUIRED_INFO" -> "Cần bổ sung thông tin thiết bị trước khi đặt trực tiếp."
-                                    "DEPENDENCY_UNAVAILABLE" -> "Hệ thống kiểm tra tạm thời gián đoạn."
+                                val isUnknown = preview.outcomeStatus.equals("UNKNOWN", ignoreCase = true)
+                                val summaryText = when {
+                                    isUnknown -> "Hệ thống điều phối đang kiểm tra quá tải tạm thời, vui lòng thử lại."
+                                    preview.status == "AVAILABLE" && preview.feasibleViaReplan ->
+                                        "Có thể điều phối ca phù hợp cho khung giờ này (dự kiến, chưa giữ chỗ)."
+                                    preview.status == "AVAILABLE" ->
+                                        "Có thể phục vụ khung giờ này (dự kiến, chưa giữ chỗ)."
+                                    preview.status == "MISSING_REQUIRED_INFO" ->
+                                        "Cần bổ sung thông tin thiết bị trước khi đặt trực tiếp."
+                                    preview.status == "DEPENDENCY_UNAVAILABLE" ->
+                                        "Hệ thống kiểm tra tạm thời gián đoạn."
                                     else -> "Chưa thể phục vụ khung giờ hoặc thiết bị này."
                                 }
                                 Text(
                                     text = summaryText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
-                                    color = when (preview.status) {
-                                        "AVAILABLE" -> MaterialTheme.hcSemanticColors.success
-                                        "UNAVAILABLE" -> MaterialTheme.colorScheme.onErrorContainer
+                                    color = when {
+                                        isUnknown -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        preview.status == "AVAILABLE" -> MaterialTheme.hcSemanticColors.success
+                                        preview.status == "UNAVAILABLE" -> MaterialTheme.colorScheme.onErrorContainer
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     }
                                 )
+                                if (preview.status == "AVAILABLE") {
+                                    Text(
+                                        text = "Đã trừ thời gian chuẩn bị, di chuyển & thu dọn (${preview.bufferPrepMinutes + preview.bufferTravelMinutes}p trước / ${preview.bufferCleanupMinutes}p sau).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 preview.messages.forEach { msg ->
                                     Text(text = "• $msg", style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (preview.status == "DEPENDENCY_UNAVAILABLE") {
+                                if (preview.status == "DEPENDENCY_UNAVAILABLE" || isUnknown) {
                                     Button(
                                         onClick = retryAvailabilityPreview,
                                         shape = RoundedCornerShape(8.dp)

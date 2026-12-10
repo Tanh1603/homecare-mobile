@@ -84,8 +84,10 @@ import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotationPrice
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -601,26 +603,22 @@ private fun OrderSummaryCard(
 
             if (order.isPendingPayment) {
                 Spacer(Modifier.height(HcSpacing.md))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                HcAdaptiveButtonRow(
+                    horizontalSpacing = HcSpacing.sm,
+                    verticalSpacing = HcSpacing.sm,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     if (order.isCancellableUnpaid) {
                         OutlinedButton(
                             onClick = onCancel,
                             shape = RoundedCornerShape(HcRadius.md),
                             contentPadding = PaddingValues(horizontal = HcSpacing.md, vertical = 8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = HcTouchTarget.minSize)
+                            modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
                         ) {
-                            Text(
+                            HcSingleLineText(
                                 text = "Hủy đơn",
                                 fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.error,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.basicMarquee()
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -629,18 +627,13 @@ private fun OrderSummaryCard(
                         enabled = !isPaymentLaunching,
                         shape = RoundedCornerShape(HcRadius.md),
                         contentPadding = PaddingValues(horizontal = HcSpacing.md, vertical = 8.dp),
-                        modifier = Modifier
-                            .weight(if (order.isCancellableUnpaid) 1.35f else 1f)
-                            .heightIn(min = HcTouchTarget.minSize)
+                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
                     ) {
                         Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(
+                        HcSingleLineText(
                             text = "Thanh toán VNPAY",
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -925,24 +918,20 @@ private fun OrderDetailBottomSheet(
             }
 
             if (order.isPendingPayment) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                HcAdaptiveButtonRow(
+                    horizontalSpacing = HcSpacing.sm,
+                    verticalSpacing = HcSpacing.sm,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     if (order.isCancellableUnpaid) {
                         OutlinedButton(
                             onClick = onCancel,
                             shape = RoundedCornerShape(HcRadius.md),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = HcTouchTarget.minSize)
+                            modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
                         ) {
-                            Text(
+                            HcSingleLineText(
                                 text = "Hủy đơn",
-                                color = MaterialTheme.colorScheme.error,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.basicMarquee()
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
@@ -950,18 +939,11 @@ private fun OrderDetailBottomSheet(
                         onClick = onPay,
                         enabled = !isPaymentLaunching,
                         shape = RoundedCornerShape(HcRadius.md),
-                        modifier = Modifier
-                            .weight(if (order.isCancellableUnpaid) 1.35f else 1f)
-                            .heightIn(min = HcTouchTarget.minSize)
+                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
                     ) {
                         Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Thanh toán VNPAY",
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
-                        )
+                        HcSingleLineText(text = "Thanh toán VNPAY")
                     }
                 }
             } else if (order.isPaid && order.installOfferingId != null) {

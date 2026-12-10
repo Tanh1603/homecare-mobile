@@ -93,7 +93,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -867,7 +869,7 @@ private fun CatalogFilterBottomSheet(
                     OutlinedTextField(
                         value = minPriceDraft,
                         onValueChange = { minPriceDraft = it },
-                        label = { Text("Từ (VNĐ)") },
+                        label = { HcSingleLineText("Từ (VNĐ)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true
@@ -875,7 +877,7 @@ private fun CatalogFilterBottomSheet(
                     OutlinedTextField(
                         value = maxPriceDraft,
                         onValueChange = { maxPriceDraft = it },
-                        label = { Text("Đến (VNĐ)") },
+                        label = { HcSingleLineText("Đến (VNĐ)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true
@@ -957,7 +959,7 @@ private fun CatalogFilterBottomSheet(
                                             attrDraft + (field.code to raw.trim())
                                         }
                                     },
-                                    label = { Text("Nhập giá trị lọc") },
+                                    label = { HcSingleLineText("Nhập giá trị lọc") },
                                     keyboardOptions = if (field.fieldType == "NUMBER") {
                                         KeyboardOptions(keyboardType = KeyboardType.Number)
                                     } else {
@@ -972,14 +974,15 @@ private fun CatalogFilterBottomSheet(
                 }
             }
 
-            Row(
+            HcAdaptiveButtonRow(
+                horizontalSpacing = 10.dp,
+                verticalSpacing = 8.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(top = 8.dp, bottom = 20.dp)
             ) {
-                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) {
-                    Text("Đặt lại")
+                OutlinedButton(onClick = onReset) {
+                    HcSingleLineText("Đặt lại")
                 }
                 Button(
                     onClick = {
@@ -991,10 +994,9 @@ private fun CatalogFilterBottomSheet(
                             attrDraft,
                             sortDraft
                         )
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 ) {
-                    Text("Áp dụng")
+                    HcSingleLineText("Áp dụng")
                 }
             }
         }

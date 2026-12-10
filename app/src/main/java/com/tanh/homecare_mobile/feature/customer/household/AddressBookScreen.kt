@@ -78,10 +78,12 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -564,7 +566,7 @@ fun AddAddressBottomSheet(
         OutlinedTextField(
             value = label,
             onValueChange = { label = it },
-            label = { Text("Nhãn gợi nhớ *") },
+            label = { HcSingleLineText("Nhãn gợi nhớ *") },
             singleLine = true,
             shape = RoundedCornerShape(HcRadius.md),
             modifier = Modifier.fillMaxWidth()
@@ -574,7 +576,7 @@ fun AddAddressBottomSheet(
             OutlinedTextField(
                 value = recipientName,
                 onValueChange = { recipientName = it },
-                label = { Text("Người nhận *") },
+                label = { HcSingleLineText("Người nhận *") },
                 singleLine = true,
                 shape = RoundedCornerShape(HcRadius.md),
                 modifier = Modifier.weight(1f)
@@ -582,7 +584,7 @@ fun AddAddressBottomSheet(
             OutlinedTextField(
                 value = phoneNumber,
                 onValueChange = { phoneNumber = it },
-                label = { Text("Số điện thoại *") },
+                label = { HcSingleLineText("Số điện thoại *") },
                 singleLine = true,
                 shape = RoundedCornerShape(HcRadius.md),
                 modifier = Modifier.weight(1f)
@@ -696,18 +698,18 @@ fun AddAddressBottomSheet(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                HcAdaptiveButtonRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedButton(
                         onClick = { showMapPicker = true },
-                        shape = RoundedCornerShape(HcRadius.sm),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(HcRadius.sm)
                     ) {
                         Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (pickedLat != null) "Chọn lại trên bản đồ" else "Mở bản đồ chọn vị trí", fontSize = 12.sp)
+                        HcSingleLineText(if (pickedLat != null) "Chọn lại trên bản đồ" else "Mở bản đồ chọn vị trí", fontSize = 12.sp)
                     }
                     if (pickedLat != null) {
                         TextButton(onClick = {
@@ -716,7 +718,7 @@ fun AddAddressBottomSheet(
                             latText = ""
                             lngText = ""
                         }) {
-                            Text("Bỏ ghim", fontSize = 12.sp)
+                            HcSingleLineText("Bỏ ghim", fontSize = 12.sp)
                         }
                     }
                 }

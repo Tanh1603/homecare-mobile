@@ -182,7 +182,8 @@ data class CreateBookingRequest(
     val issueMediaIds: List<String> = emptyList(),
     val orderId: String? = null,
     val orderLineId: String? = null,
-    val purpose: String? = null
+    val purpose: String? = null,
+    val clientRequestId: String? = null
 )
 
 @Serializable
@@ -207,7 +208,12 @@ data class AvailabilityPreviewDto(
     val inspectionFee: Long = 0L,
     val inspectionFeePolicy: String = "NO_FEE",
     val compatibilityStatus: String = "UNKNOWN",
-    val compatibilityMode: String = "NOT_APPLICABLE"
+    val compatibilityMode: String = "NOT_APPLICABLE",
+    val feasibleViaReplan: Boolean = false,
+    val outcomeStatus: String? = null,
+    val bufferPrepMinutes: Int = 10,
+    val bufferTravelMinutes: Int = 15,
+    val bufferCleanupMinutes: Int = 5
 )
 
 @Serializable
@@ -293,6 +299,13 @@ data class BookingDto(
     val issueMediaIds: List<String> = emptyList(),
     val status: String, // REQUESTED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED
     val allocationStatus: String? = null, // ALLOCATION_PENDING, ALLOCATED, ALLOCATION_FAILED
+    val assignmentStatus: String? = null, // UNASSIGNED, PLANNED, OFFERED, COMMITTED, REASSIGNING, UNFULFILLABLE
+    val assignmentGeneration: Long = 0L,
+    val offerExpiresAt: String? = null,
+    val assignmentCommittedAt: String? = null,
+    val technicianCommitted: Boolean = false,
+    val freeRescheduleAvailable: Boolean = false,
+    val reassignmentReason: String? = null,
     val quotedPrice: Long = 0L,
     val version: Long? = null,
     val createdAt: String? = null,
@@ -316,21 +329,49 @@ data class BookingDto(
     val hasPendingExtraCostApproval: Boolean
         get() = workUpdates.any { it.extraCostStatus == "PENDING_APPROVAL" }
 
+    val isTechnicianConfirmed: Boolean
+        get() = technicianCommitted ||
+            assignmentStatus.equals("COMMITTED", ignoreCase = true) ||
+            status in setOf(
+                "IN_PROGRESS",
+                "WAITING_FOR_PARTS",
+                "COMPLETED_PENDING_ACCEPTANCE",
+                "ACCEPTED",
+                "COMPLETED",
+                "REVISION_REQUESTED",
+                "CUSTOMER_NO_SHOW",
+                "CLOSED_UNRESOLVED"
+            )
+
     val formattedPrice: String
         get() = if (isWarrantyClaim) "0 ₫ (Bảo hành chính hãng)"
         else String.format(java.util.Locale.GERMANY, "%,d ₫", quotedPrice)
 
     val statusVi: String
-        get() = when (status) {
-            "REQUESTED", "PENDING" -> "Đang tìm thợ kỹ thuật..."
-            "CONFIRMED" -> "Đã xác nhận đặt lịch"
-            "ASSIGNED" -> "Đã phân công thợ kỹ thuật"
-            "IN_PROGRESS" -> "Đang thực hiện công việc"
-            "COMPLETED" -> "Đã hoàn thành"
-            "CANCELLED" -> "Đã hủy"
+        get() = when {
+            assignmentStatus.equals("UNFULFILLABLE", ignoreCase = true) || freeRescheduleAvailable ->
+                "Chưa có KTV thay thế — mời đổi lịch miễn phí"
+            status == "ASSIGNED" && assignmentStatus.equals("REASSIGNING", ignoreCase = true) ->
+                "Đang điều phối kỹ thuật viên thay thế"
+            status == "ASSIGNED" && (assignmentStatus.equals("OFFERED", ignoreCase = true) ||
+                assignmentStatus.equals("PLANNED", ignoreCase = true)) && !technicianCommitted ->
+                "Đang chờ kỹ thuật viên xác nhận"
+            status == "REQUESTED" || status == "PENDING" -> "Đang tìm thợ kỹ thuật..."
+            status == "CONFIRMED" -> "Đã xác nhận đặt lịch"
+            status == "ASSIGNED" -> "Đã có kỹ thuật viên xác nhận"
+            status == "IN_PROGRESS" -> "Đang thực hiện công việc"
+            status == "COMPLETED" -> "Đã hoàn thành"
+            status == "CANCELLED" -> "Đã hủy"
             else -> status
         }
 }
+
+@Serializable
+data class FreeRescheduleRequest(
+    val preferredStart: String,
+    val preferredEnd: String,
+    val reason: String? = null
+)
 
 @Serializable
 data class QuotationItemDto(

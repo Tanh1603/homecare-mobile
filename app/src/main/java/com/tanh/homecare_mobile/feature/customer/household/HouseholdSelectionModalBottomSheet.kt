@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
@@ -228,7 +229,7 @@ fun CreateHouseholdDialog(
                 name = it
                 isError = false
             },
-            label = { Text("Tên gợi nhớ (VD: Nhà riêng, Chung cư S2) *") },
+            label = { HcSingleLineText("Tên gợi nhớ (VD: Nhà riêng, Chung cư S2) *") },
             singleLine = true,
             enabled = !isSubmitting,
             modifier = Modifier.fillMaxWidth(),

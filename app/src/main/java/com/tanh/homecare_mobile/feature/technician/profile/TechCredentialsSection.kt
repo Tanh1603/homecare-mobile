@@ -84,6 +84,7 @@ import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.feature.technician.UpsertTechCredentialRequest
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.theme.HcLightSurfaceVariant
 import com.tanh.homecare_mobile.ui.theme.HcLightTextSecondary
 import com.tanh.homecare_mobile.ui.theme.HcRadius
@@ -603,7 +604,7 @@ fun TechCredentialsSection(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
+                                            HcSingleLineText(
                                                 text = if (card.credentialId == null) {
                                                     "Nộp chứng chỉ"
                                                 } else {
@@ -869,7 +870,7 @@ private fun TechCredentialUploadSheet(
         OutlinedTextField(
             value = certificateNumber,
             onValueChange = { certificateNumber = it },
-            label = { Text("Số hiệu chứng chỉ (tùy chọn)") },
+            label = { HcSingleLineText("Số hiệu chứng chỉ (tùy chọn)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -878,7 +879,7 @@ private fun TechCredentialUploadSheet(
         OutlinedTextField(
             value = issuedBy,
             onValueChange = { issuedBy = it },
-            label = { Text("Đơn vị cấp (tùy chọn)") },
+            label = { HcSingleLineText("Đơn vị cấp (tùy chọn)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -893,12 +894,12 @@ private fun TechCredentialUploadSheet(
                 value = expiryDateInput,
                 onValueChange = { expiryDateInput = it },
                 label = {
-                    Text(
+                    HcSingleLineText(
                         if (card.requiresExpiry) "Ngày hết hạn *"
                         else "Ngày hết hạn (tùy chọn)"
                     )
                 },
-                placeholder = { Text("YYYY-MM-DD") },
+                placeholder = { HcSingleLineText("YYYY-MM-DD") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 modifier = Modifier.weight(1f)

@@ -51,8 +51,10 @@ import androidx.core.net.toUri
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
+import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -255,6 +257,8 @@ internal fun ActiveJobCard(
                 )
             }
         }
+    } else if (job.status == "WAITING_FOR_PARTS") {
+        "Tạm hoãn · Chờ linh kiện (Mở chi tiết để tiếp tục)"
     } else {
         stringResource(
             when (nextAction) {
@@ -428,10 +432,16 @@ internal fun AssignedJobCard(
     job: BookingDto,
     onClick: () -> Unit,
     onStart: () -> Unit,
-    showFieldActions: Boolean = false
+    showFieldActions: Boolean = false,
+    onAcceptOffer: (() -> Unit)? = null,
+    onDeclineOffer: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val customerPhone = job.addressSnapshot?.phoneNumber?.trim().orEmpty()
+    val isPendingOffer = job.status == "ASSIGNED" &&
+        (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
+            job.assignmentStatus.equals("PLANNED", ignoreCase = true)) &&
+        !job.technicianCommitted
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -546,39 +556,83 @@ internal fun AssignedJobCard(
 
             Spacer(modifier = Modifier.height(HcSpacing.md))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-            ) {
-                HcOutlinedButton(
-                    text = stringResource(R.string.tech_action_detail),
-                    onClick = onClick,
-                    modifier = Modifier.weight(0.9f)
-                )
-                HcPrimaryButton(
-                    text = stringResource(
-                        if (job.purpose == "DIAGNOSTIC") {
-                            R.string.tech_action_arrive_diagnostic
-                        } else {
-                            R.string.tech_action_arrive_default
+            if (isPendingOffer) {
+                Surface(
+                    color = MaterialTheme.hcSemanticColors.warningContainer,
+                    shape = RoundedCornerShape(HcRadius.sm),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = HcSpacing.sm, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "LỆNH CHỜ BẠN XÁC NHẬN NHẬN VIỆC",
+                            style = HcTypography.badgeLabel,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.hcSemanticColors.warning
+                        )
+                        job.offerExpiresAt?.takeIf { it.isNotBlank() }?.let { exp ->
+                            Text(
+                                text = "Hạn phản hồi: ${com.tanh.homecare_mobile.core.format.formatLocalBookingTime(exp) ?: exp}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    ),
-                    onClick = onStart,
-                    modifier = Modifier.weight(1.5f)
-                )
+                    }
+                }
+                Spacer(modifier = Modifier.height(HcSpacing.sm))
+            }
+
+            HcAdaptiveButtonRow(
+                horizontalSpacing = HcSpacing.sm,
+                verticalSpacing = HcSpacing.sm,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isPendingOffer && onAcceptOffer != null) {
+                    if (onDeclineOffer != null) {
+                        HcOutlinedButton(
+                            text = "Từ chối",
+                            onClick = onDeclineOffer
+                        )
+                    } else {
+                        HcOutlinedButton(
+                            text = stringResource(R.string.tech_action_detail),
+                            onClick = onClick
+                        )
+                    }
+                    HcPrimaryButton(
+                        text = "Nhận việc",
+                        onClick = onAcceptOffer
+                    )
+                } else {
+                    HcOutlinedButton(
+                        text = stringResource(R.string.tech_action_detail),
+                        onClick = onClick
+                    )
+                    HcPrimaryButton(
+                        text = stringResource(
+                            if (job.purpose == "DIAGNOSTIC") {
+                                R.string.tech_action_arrive_diagnostic
+                            } else {
+                                R.string.tech_action_arrive_default
+                            }
+                        ),
+                        onClick = onStart
+                    )
+                }
             }
             if (showFieldActions) {
                 Spacer(modifier = Modifier.height(HcSpacing.sm))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                HcAdaptiveButtonRow(
+                    horizontalSpacing = HcSpacing.sm,
+                    verticalSpacing = HcSpacing.xs,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     TextButton(
                         onClick = { openMapsForBooking(context, job) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.LocationOn,
@@ -587,7 +641,7 @@ internal fun AssignedJobCard(
                             tint = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
+                        HcSingleLineText(
                             text = "Dẫn đường",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.secondary
@@ -596,9 +650,7 @@ internal fun AssignedJobCard(
                     TextButton(
                         onClick = { dialCustomerForBooking(context, job) },
                         enabled = customerPhone.isNotBlank(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Call,
@@ -606,7 +658,7 @@ internal fun AssignedJobCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
+                        HcSingleLineText(
                             text = "Gọi khách",
                             style = MaterialTheme.typography.labelLarge
                         )

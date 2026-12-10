@@ -177,6 +177,13 @@ interface BookingApiService {
         @Body request: RescheduleBookingRequest
     ): Response<ApiEnvelope<BookingDto>>
 
+    @POST("bookings/{bookingId}/free-reschedule")
+    suspend fun freeReschedule(
+        @Path("bookingId") bookingId: String,
+        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Body request: FreeRescheduleRequest
+    ): Response<ApiEnvelope<BookingDto>>
+
     @POST("bookings/{bookingId}/reschedule-confirm")
     suspend fun confirmReschedule(
         @Path("bookingId") bookingId: String,

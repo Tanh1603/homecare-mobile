@@ -297,6 +297,32 @@ class CustomerActivityViewModel(
         }
     }
 
+    fun freeReschedule(
+        bookingId: String,
+        preferredStart: String,
+        preferredEnd: String,
+        reason: String? = null
+    ) {
+        viewModelScope.launch {
+            bookingRepository.freeReschedule(
+                bookingId,
+                com.tanh.homecare_mobile.feature.customer.service_booking.FreeRescheduleRequest(
+                    preferredStart,
+                    preferredEnd,
+                    reason
+                )
+            ).fold(
+                onSuccess = { updated ->
+                    _uiState.update { it.copy(selectedBooking = updated, errorMessage = null) }
+                    loadAll()
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(errorMessage = err.message) }
+                }
+            )
+        }
+    }
+
     fun confirmReschedule(bookingId: String, approved: Boolean, reason: String? = null) {
         viewModelScope.launch {
             bookingRepository.confirmReschedule(bookingId, approved, reason).fold(

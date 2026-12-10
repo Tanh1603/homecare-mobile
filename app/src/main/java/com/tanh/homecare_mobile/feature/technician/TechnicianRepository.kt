@@ -96,6 +96,58 @@ class TechnicianRepository(
         }
     }
 
+    suspend fun acceptJobOffer(bookingId: String, generation: Long? = null): Result<BookingDto> {
+        val bookingKey = "/api/v1/bookings/$bookingId"
+        return runCatching {
+            val ifMatch = EtagStore.get(bookingKey) ?: run {
+                getJobDetail(bookingId).getOrThrow()
+                EtagStore.get(bookingKey) ?: error("Không lấy được phiên bản công việc.")
+            }
+            val response = apiService.acceptJobOffer(
+                bookingId = bookingId,
+                ifMatch = ifMatch,
+                request = TechOfferDecisionRequest(generation = generation)
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                val updatedEtag = response.headers()["ETag"]?.takeIf { it.isNotBlank() }
+                    ?: remote.version?.let(EtagStore::formatEtag)
+                if (updatedEtag != null) EtagStore.save(bookingKey, updatedEtag)
+                remote
+            } else {
+                error("Không thể nhận việc (${response.code()}). Lệnh điều phối có thể đã thay đổi.")
+            }
+        }
+    }
+
+    suspend fun declineJobOffer(
+        bookingId: String,
+        generation: Long? = null,
+        reason: String? = null
+    ): Result<BookingDto> {
+        val bookingKey = "/api/v1/bookings/$bookingId"
+        return runCatching {
+            val ifMatch = EtagStore.get(bookingKey) ?: run {
+                getJobDetail(bookingId).getOrThrow()
+                EtagStore.get(bookingKey) ?: error("Không lấy được phiên bản công việc.")
+            }
+            val response = apiService.declineJobOffer(
+                bookingId = bookingId,
+                ifMatch = ifMatch,
+                request = TechOfferDecisionRequest(generation = generation, reason = reason)
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                val updatedEtag = response.headers()["ETag"]?.takeIf { it.isNotBlank() }
+                    ?: remote.version?.let(EtagStore::formatEtag)
+                if (updatedEtag != null) EtagStore.save(bookingKey, updatedEtag)
+                remote
+            } else {
+                error("Không thể từ chối việc (${response.code()}). Lệnh điều phối có thể đã thay đổi.")
+            }
+        }
+    }
+
     suspend fun submitCompletionForAcceptance(
         bookingId: String,
         workSummary: String,
@@ -129,21 +181,58 @@ class TechnicianRepository(
         bookingId: String,
         reason: String
     ): Result<BookingDto> {
+        val bookingKey = "/api/v1/bookings/$bookingId"
         return try {
+            val ifMatch = EtagStore.get(bookingKey) ?: run {
+                getJobDetail(bookingId).getOrThrow()
+                EtagStore.get(bookingKey)
+                    ?: return Result.failure(Exception("Không lấy được phiên bản lịch hẹn. Vui lòng tải lại đơn."))
+            }
             val response = apiService.markWaitingForParts(
                 bookingId = bookingId,
-                ifMatch = EtagStore.get("/api/v1/bookings/$bookingId"),
+                ifMatch = ifMatch,
                 request = TechWaitingForPartsRequest(reason = reason.trim())
             )
             val remote = response.body()?.data
             if (response.isSuccessful && remote != null) {
                 EtagStore.save(
-                    "/api/v1/bookings/$bookingId",
+                    bookingKey,
                     response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
                 )
                 Result.success(remote)
             } else {
                 Result.failure(Exception("Chuyển chờ linh kiện thất bại (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resumeFromWaitingForParts(
+        bookingId: String,
+        note: String? = null
+    ): Result<BookingDto> {
+        val bookingKey = "/api/v1/bookings/$bookingId"
+        return try {
+            val ifMatch = EtagStore.get(bookingKey) ?: run {
+                getJobDetail(bookingId).getOrThrow()
+                EtagStore.get(bookingKey)
+                    ?: return Result.failure(Exception("Không lấy được phiên bản lịch hẹn. Vui lòng tải lại đơn."))
+            }
+            val response = apiService.resumeFromWaitingForParts(
+                bookingId = bookingId,
+                ifMatch = ifMatch,
+                request = TechResumeFromPartsRequest(note = note?.trim()?.takeIf { it.isNotBlank() })
+            )
+            val remote = response.body()?.data
+            if (response.isSuccessful && remote != null) {
+                EtagStore.save(
+                    bookingKey,
+                    response.headers()["ETag"] ?: EtagStore.formatEtag(remote.version ?: 0L)
+                )
+                Result.success(remote)
+            } else {
+                Result.failure(Exception("Tiếp tục sửa chữa thất bại (${response.code()})"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -467,5 +556,11 @@ class TechnicianRepository(
         )
         if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
         else throw Exception(res.errorBody()?.string() ?: "Ghi nhận sử dụng linh kiện thất bại (${res.code()})")
+    }
+
+    suspend fun listPartsUsage(bookingId: String): Result<List<PartsUsageDto>> = runCatching {
+        val res = apiService.listPartsUsage(bookingId)
+        if (res.isSuccessful && res.body()?.data != null) res.body()!!.data!!
+        else emptyList()
     }
 }

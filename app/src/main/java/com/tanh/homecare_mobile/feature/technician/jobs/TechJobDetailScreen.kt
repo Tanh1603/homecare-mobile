@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,13 +26,19 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -44,7 +51,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,10 +62,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
+import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
@@ -80,6 +91,57 @@ fun TechJobDetailScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val job = uiState.activeJob?.takeIf { it.id == bookingId }
+    var showDeclineDialog by remember { mutableStateOf(false) }
+    var declineReason by remember { mutableStateOf("") }
+    var showMoreActionsMenu by remember { mutableStateOf(false) }
+
+    val lockedStatuses = setOf(
+        "COMPLETED",
+        "COMPLETED_PENDING_ACCEPTANCE",
+        "ACCEPTED",
+        "CUSTOMER_NO_SHOW",
+        "CLOSED_UNRESOLVED"
+    )
+    val completedStepsForActions = job?.let { TechnicianWorkflowValidator.resolveCompletedStepCount(it) } ?: 0
+    val isPendingOfferGlobal = job != null && job.status == "ASSIGNED" &&
+        (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
+            job.assignmentStatus.equals("PLANNED", ignoreCase = true)) &&
+        !job.technicianCommitted
+    val hasSecondaryMenu = job != null &&
+        !isPendingOfferGlobal &&
+        job.status !in lockedStatuses &&
+        completedStepsForActions >= 1 &&
+        job.purpose != "DIAGNOSTIC"
+
+    if (showDeclineDialog && job != null) {
+        AlertDialog(
+            onDismissRequest = { showDeclineDialog = false },
+            title = { Text("Từ chối nhận ca", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Hệ thống sẽ tự động điều phối cho kỹ thuật viên phù hợp khác nếu trong thời hạn.")
+                    OutlinedTextField(
+                        value = declineReason,
+                        onValueChange = { declineReason = it },
+                        label = { Text("Lý do từ chối (tùy chọn)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeclineDialog = false
+                        viewModel.declineJobOffer(job.id, job.assignmentGeneration, declineReason.ifBlank { null })
+                        onNavigateBack()
+                    }
+                ) { Text("Xác nhận từ chối", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeclineDialog = false }) { Text("Đóng") }
+            }
+        )
+    }
 
     LaunchedEffect(bookingId) {
         viewModel.loadJobDetail(bookingId)
@@ -113,33 +175,120 @@ fun TechJobDetailScreen(
                             tint = MaterialTheme.colorScheme.onPrimary
                         )
                     }
+                    if (hasSecondaryMenu && job != null) {
+                        Box {
+                            IconButton(onClick = { showMoreActionsMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "Thao tác khác",
+                                    tint = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMoreActionsMenu,
+                                onDismissRequest = { showMoreActionsMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Thêm ghi chú hiện trường") },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        onOpenExecutionSheet("NOTE")
+                                    }
+                                )
+                                if (job.status == "IN_PROGRESS") {
+                                    DropdownMenuItem(
+                                        text = { Text("Tạm hoãn · Chờ linh kiện") },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            onOpenExecutionSheet("WAITING_FOR_PARTS")
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Báo khách vắng mặt") },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        onOpenExecutionSheet("CUSTOMER_NO_SHOW")
+                                    }
+                                )
+                            }
+                        }
+                    }
                 },
                 colors = hcPrimaryTopAppBarColors()
             )
         },
         bottomBar = {
-            if (job?.purpose == "DIAGNOSTIC") {
-                val surveyAction = TechnicianWorkflowValidator.nextSurveyAction(job)
-                Surface {
-                    Box(Modifier.fillMaxWidth().padding(HcSpacing.md)) {
-                        if (surveyAction != null) {
-                            HcPrimaryButton(
-                                text = if (surveyAction == "ARRIVED") "Xác nhận đã đến nơi" else "Hoàn tất khảo sát",
-                                onClick = { onOpenExecutionSheet(surveyAction) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (job.status == "COMPLETED") {
-                            Text("Đã hoàn tất khảo sát · Tổ chức phụ trách báo giá", style = MaterialTheme.typography.titleSmall)
-                        } else if (TechnicianWorkflowValidator.hasSurveyResult(job) &&
-                            job.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS")) {
-                            Text("Chờ tổ chức gửi báo giá", style = MaterialTheme.typography.titleSmall)
-                        }
-                        Spacer(modifier = Modifier.height(HcSpacing.sm))
-                        HcOutlinedButton(
-                            text = "Nhật ký Audit",
-                            onClick = { onNavigateToTimeline(bookingId) },
-                            modifier = Modifier.fillMaxWidth()
+            val isPendingOffer = job != null && job.status == "ASSIGNED" &&
+                (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
+                    job.assignmentStatus.equals("PLANNED", ignoreCase = true)) &&
+                !job.technicianCommitted
+            if (isPendingOffer) {
+                val pendingJob = checkNotNull(job)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 10.dp,
+                    shadowElevation = 10.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(HcSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                    ) {
+                        Text(
+                            text = pendingJob.offerExpiresAt?.let {
+                                "Lệnh chờ xác nhận • Hạn phản hồi: ${com.tanh.homecare_mobile.core.format.formatLocalBookingTime(it) ?: it}"
+                            } ?: "Lệnh chờ bạn xác nhận nhận việc",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.hcSemanticColors.warning
                         )
+                        HcAdaptiveButtonRow(
+                            horizontalSpacing = HcSpacing.sm,
+                            verticalSpacing = HcSpacing.sm,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            HcOutlinedButton(
+                                text = "Từ chối ca",
+                                onClick = { showDeclineDialog = true }
+                            )
+                            HcPrimaryButton(
+                                text = "Nhận việc",
+                                onClick = { viewModel.acceptJobOffer(pendingJob.id, pendingJob.assignmentGeneration) }
+                            )
+                        }
+                    }
+                }
+            } else if (job?.purpose == "DIAGNOSTIC") {
+                val surveyAction = TechnicianWorkflowValidator.nextSurveyAction(job)
+                if (surveyAction != null ||
+                    job.status == "COMPLETED" ||
+                    (TechnicianWorkflowValidator.hasSurveyResult(job) && job.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS"))
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 10.dp,
+                        shadowElevation = 10.dp
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(HcSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                        ) {
+                            if (surveyAction != null) {
+                                HcPrimaryButton(
+                                    text = if (surveyAction == "ARRIVED") "Xác nhận đã đến nơi" else "Hoàn tất khảo sát",
+                                    onClick = { onOpenExecutionSheet(surveyAction) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else if (job.status == "COMPLETED") {
+                                Text("Đã hoàn tất khảo sát · Tổ chức phụ trách báo giá", style = MaterialTheme.typography.titleSmall)
+                            } else {
+                                Text("Chờ tổ chức gửi báo giá", style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
                     }
                 }
             } else if (job != null) {
@@ -151,12 +300,13 @@ fun TechJobDetailScreen(
                     tonalElevation = 10.dp,
                     shadowElevation = 10.dp
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(HcSpacing.md)
+                            .padding(HcSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
                     ) {
-                        if (completedStepCount >= 4 || job.status in setOf("COMPLETED", "COMPLETED_PENDING_ACCEPTANCE", "ACCEPTED", "CUSTOMER_NO_SHOW", "CLOSED_UNRESOLVED")) {
+                        if (completedStepCount >= 4 || job.status in lockedStatuses) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -180,57 +330,31 @@ fun TechJobDetailScreen(
                                     )
                                 }
                             }
+                        } else if (job.status == "WAITING_FOR_PARTS") {
+                            Text(
+                                text = "Đang tạm hoãn chờ linh kiện. Khi đã có hàng hoặc khách duyệt phát sinh, bấm để tiếp tục sửa.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.hcSemanticColors.warning,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            HcPrimaryButton(
+                                text = "Tiếp tục sửa chữa",
+                                onClick = { viewModel.resumeFromWaitingForParts(job.id) },
+                                isLoading = uiState.isSubmittingAction,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
-                                if (completedStepCount >= 1) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
-                                    ) {
-                                        if (job.status == "IN_PROGRESS") {
-                                            HcOutlinedButton(
-                                                text = "Chờ linh kiện",
-                                                onClick = { onOpenExecutionSheet("WAITING_FOR_PARTS") },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        HcOutlinedButton(
-                                            text = "Khách vắng",
-                                            onClick = { onOpenExecutionSheet("CUSTOMER_NO_SHOW") },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-                                ) {
-                                    if (completedStepCount >= 1) {
-                                        HcOutlinedButton(
-                                            text = "+ Ghi chú",
-                                            onClick = { onOpenExecutionSheet("NOTE") },
-                                            modifier = Modifier.weight(0.8f)
-                                        )
-                                    }
-                                    HcPrimaryButton(
-                                        text = when (nextActionKind) {
-                                            "ARRIVED" -> "B1: Đã đến nơi"
-                                            "DIAGNOSED" -> "B2: Chẩn đoán & Báo giá"
-                                            "IN_PROGRESS" -> "B3: Bắt đầu sửa"
-                                            else -> "B4: Gửi nghiệm thu"
-                                        },
-                                        onClick = { onOpenExecutionSheet(nextActionKind) },
-                                        modifier = Modifier.weight(1.6f)
-                                    )
-                                }
-                            }
+                            HcPrimaryButton(
+                                text = when (nextActionKind) {
+                                    "ARRIVED" -> "B1: Đã đến nơi"
+                                    "DIAGNOSED" -> "B2: Chẩn đoán & Báo giá"
+                                    "IN_PROGRESS" -> "B3: Bắt đầu sửa"
+                                    else -> "B4: Gửi nghiệm thu"
+                                },
+                                onClick = { onOpenExecutionSheet(nextActionKind) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        Spacer(modifier = Modifier.height(HcSpacing.sm))
-                        HcOutlinedButton(
-                            text = "Nhật ký Audit",
-                            onClick = { onNavigateToTimeline(bookingId) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }
@@ -252,17 +376,11 @@ fun TechJobDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
             ) {
                 // 1. 4-Step Field Progress Stepper Card
-                val lockedStatuses = setOf(
-                    "COMPLETED",
-                    "COMPLETED_PENDING_ACCEPTANCE",
-                    "ACCEPTED",
-                    "CUSTOMER_NO_SHOW",
-                    "CLOSED_UNRESOLVED"
-                )
                 if (job.purpose != "DIAGNOSTIC") FieldWorkflowStepperCard(
                     completedSteps = completedSteps,
                     onStepClick = { stepKind ->
                         if (job.status !in lockedStatuses &&
+                            job.status != "WAITING_FOR_PARTS" &&
                             stepKind == TechnicianWorkflowValidator.resolveNextActionKind(job)
                         ) {
                             onOpenExecutionSheet(stepKind)
@@ -359,28 +477,21 @@ fun TechJobDetailScreen(
                         Spacer(modifier = Modifier.height(HcSpacing.md))
 
                         val customerPhone = job.addressSnapshot?.phoneNumber?.trim().orEmpty()
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                        HcAdaptiveButtonRow(
+                            horizontalSpacing = HcSpacing.sm,
+                            verticalSpacing = HcSpacing.sm,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             HcOutlinedButton(
                                 text = "Dẫn đường",
-                                onClick = { openMapsForBooking(context, job) },
-                                modifier = Modifier.weight(1f)
+                                onClick = { openMapsForBooking(context, job) }
                             )
                             HcOutlinedButton(
                                 text = "Gọi khách",
                                 onClick = { dialCustomerForBooking(context, job) },
-                                modifier = Modifier.weight(1f),
                                 enabled = customerPhone.isNotBlank()
                             )
                         }
-                        Spacer(modifier = Modifier.height(HcSpacing.sm))
-                        HcOutlinedButton(
-                            text = "Nhật ký Audit",
-                            onClick = { onNavigateToTimeline(bookingId) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
 
@@ -438,6 +549,154 @@ fun TechJobDetailScreen(
                     }
                 }
 
+                // 4b. Parts Requests & Installed Usage Card
+                if (job.purpose != "DIAGNOSTIC" &&
+                    (uiState.partsRequests.isNotEmpty() || uiState.partsUsage.isNotEmpty() || job.status == "WAITING_FOR_PARTS")
+                ) {
+                    val canRecordPartUsageNow = job.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS", "REVISION_REQUESTED")
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(HcSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "LINH KIỆN & VẬT TƯ THAY THẾ",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            if (uiState.partsRequests.isNotEmpty()) {
+                                uiState.partsRequests.forEach { req ->
+                                    val statusLabel = when (req.status) {
+                                        "PENDING_PROVIDER_APPROVAL" -> "Chờ đơn vị duyệt"
+                                        "PROVIDER_APPROVED" -> "Đã duyệt — sẵn sàng lắp"
+                                        "PROVIDER_REJECTED" -> "Đơn vị từ chối"
+                                        "CUSTOMER_PART_REFUSED" -> "Từ chối đồ khách"
+                                        "USED" -> "Đã lắp đặt"
+                                        "CANCELLED" -> "Đã hủy"
+                                        else -> req.status
+                                    }
+                                    val sourceLabel = when (req.partSource) {
+                                        "PROVIDER_INVENTORY" -> "Kho đối tác"
+                                        "PROVIDER_SUPPLIER" -> "NCC đối tác"
+                                        "EXTERNAL_SUPPLIER" -> "Mua ngoài"
+                                        "CUSTOMER_SUPPLIED" -> "Khách cung cấp"
+                                        else -> req.partSource
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${req.partName} × ${req.quantity}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = statusLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (req.status == "PROVIDER_APPROVED") {
+                                                    MaterialTheme.hcSemanticColors.success
+                                                } else if (req.status == "PROVIDER_REJECTED" || req.status == "CUSTOMER_PART_REFUSED") {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.secondary
+                                                }
+                                            )
+                                        }
+                                        val priceSuffix = req.unitPrice?.takeIf { it > 0L }?.let {
+                                            " · " + String.format(java.util.Locale.GERMANY, "%,d ₫", it)
+                                        }.orEmpty()
+                                        Text(
+                                            text = "Nguồn: $sourceLabel$priceSuffix",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (!req.refusalReason.isNullOrBlank()) {
+                                            Text(
+                                                text = "Lý do: ${req.refusalReason}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        if (canRecordPartUsageNow && req.status == "PROVIDER_APPROVED") {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val wStatus = if (req.partSource == "CUSTOMER_SUPPLIED") "NONE" else "UNVERIFIED"
+                                                    viewModel.recordPartsUsage(
+                                                        bookingId = job.id,
+                                                        partName = req.partName,
+                                                        quantity = req.quantity,
+                                                        partSource = req.partSource,
+                                                        unitPrice = req.unitPrice,
+                                                        partsWarrantyStatus = wStatus,
+                                                        evidenceRef = req.evidenceRef,
+                                                        partsRequestId = req.id
+                                                    )
+                                                },
+                                                enabled = !uiState.isLoading && !uiState.isSubmittingAction,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = 44.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Xác nhận đã lắp linh kiện này",
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (uiState.partsUsage.isEmpty()) {
+                                Text(
+                                    text = "Chưa có yêu cầu linh kiện. Mở bước hiện trường để gửi yêu cầu hoặc ghi nhận lắp đặt.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            if (uiState.partsUsage.isNotEmpty()) {
+                                Text(
+                                    text = "Vật tư đã ghi nhận lắp (${uiState.partsUsage.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                uiState.partsUsage.forEach { usage ->
+                                    val unitPriceText = usage.unitPrice?.takeIf { it > 0L }?.let {
+                                        " · " + String.format(java.util.Locale.GERMANY, "%,d ₫", it)
+                                    }.orEmpty()
+                                    Text(
+                                        text = "• ${usage.partName} × ${usage.quantity}$unitPriceText",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 5. Recent Work Updates & Audit Log Preview
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -446,12 +705,22 @@ fun TechJobDetailScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(HcSpacing.md)) {
-                        Text(
-                            text = "BIÊN BẢN CẬP NHẬT TẠI HIỆN TRƯỜNG (${job.workUpdates.size})",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "BIÊN BẢN CẬP NHẬT TẠI HIỆN TRƯỜNG (${job.workUpdates.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { onNavigateToTimeline(bookingId) }) {
+                                Text("Nhật ký Audit")
+                            }
+                        }
 
                         if (job.workUpdates.isNotEmpty()) {
                             job.workUpdates.forEach { update ->
@@ -486,16 +755,10 @@ fun TechJobDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(modifier = Modifier.height(HcSpacing.sm))
-                        HcOutlinedButton(
-                            text = "Nhật ký Audit",
-                            onClick = { onNavigateToTimeline(bookingId) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(90.dp))
+                Spacer(modifier = Modifier.height(24.dp))
             }
         }
     }
