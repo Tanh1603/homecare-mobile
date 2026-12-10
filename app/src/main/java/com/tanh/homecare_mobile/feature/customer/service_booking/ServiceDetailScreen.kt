@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -67,6 +70,7 @@ import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcNoImagePlaceholder
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,7 +131,7 @@ fun ServiceDetailScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (srv.priceType == "QUOTE_REQUIRED") "Khảo sát & Báo giá" else "Giá dịch vụ niêm yết",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -144,17 +148,20 @@ fun ServiceDetailScreen(
                         Button(
                             onClick = { onBookService(srv.id, srv.providerId) },
                             enabled = srv.active,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(HcRadius.md),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                            modifier = Modifier.width(156.dp)
+                            modifier = Modifier
+                                .widthIn(min = 128.dp)
+                                .heightIn(min = HcTouchTarget.minSize)
                         ) {
                             Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
+                                text = "Đặt lịch",
                                 fontSize = 13.sp,
                                 maxLines = 1,
-                                softWrap = false
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
                             )
                         }
                     }
@@ -270,6 +277,9 @@ fun ServiceDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(HcRadius.md),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        shape = RoundedCornerShape(HcRadius.lg),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(HcSpacing.base),
@@ -334,6 +344,9 @@ fun ServiceDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(HcRadius.md),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        shape = RoundedCornerShape(HcRadius.lg),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(HcSpacing.base),
@@ -449,8 +462,9 @@ fun ServiceDetailScreen(
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            shape = RoundedCornerShape(HcRadius.lg),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -494,8 +508,9 @@ fun ServiceDetailScreen(
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            shape = RoundedCornerShape(HcRadius.lg),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),

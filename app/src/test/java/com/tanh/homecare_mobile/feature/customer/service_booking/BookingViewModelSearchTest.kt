@@ -136,4 +136,54 @@ class BookingViewModelSearchTest {
         assertEquals(listOf("s-fresh"), vm.catalogState.value.services.map { it.id })
         assertTrue(callCount >= 3)
     }
+
+    @Test
+    fun scopedSearchViewModelIsolatesStateAndSupportsDeferredInitialLoad() = runTest {
+        var searchCalls = 0
+        val repo = object : BookingRepository {
+            override suspend fun listServices(category: String?) = Result.success(emptyList<ServiceOfferingDto>())
+            override suspend fun listServiceCategories() = Result.success(
+                listOf(ServiceCategoryDto(id = "c1", code = "AC", name = "Điều hòa"))
+            )
+            override suspend fun listCategoryFields(categoryCode: String) = Result.success(emptyList<ServiceCategoryFieldDto>())
+            override suspend fun searchServices(filter: CatalogSearchFilter): Result<CatalogPageResult> {
+                searchCalls++
+                return Result.success(
+                    CatalogPageResult(
+                        items = listOf(
+                            ServiceOfferingDto("s-${filter.q ?: "all"}", "p-1", "Partner", filter.q ?: "All", "AC")
+                        ),
+                        totalElements = 1L,
+                        hasMore = false
+                    )
+                )
+            }
+            override suspend fun getProvider(providerId: String) = Result.failure<ProviderDto>(UnsupportedOperationException())
+            override suspend fun createBooking(request: CreateBookingRequest) = Result.failure<BookingDto>(UnsupportedOperationException())
+            override suspend fun listBookings(status: String?) = Result.success(emptyList<BookingDto>())
+            override suspend fun getBooking(bookingId: String) = Result.failure<BookingDto>(UnsupportedOperationException())
+        }
+
+        val tabVm = BookingViewModel(repo)
+        val searchVm = BookingViewModel(repo, loadInitialServices = false)
+        advanceUntilIdle()
+
+        assertEquals(1, searchCalls)
+        assertEquals(1, tabVm.catalogState.value.services.size)
+        assertTrue(searchVm.catalogState.value.services.isEmpty())
+        assertEquals(1, searchVm.catalogState.value.categories.size)
+
+        searchVm.updateSearchQuery("vệ sinh", debounced = false)
+        advanceUntilIdle()
+
+        assertEquals("vệ sinh", searchVm.catalogState.value.searchQuery)
+        assertEquals("", tabVm.catalogState.value.searchQuery)
+        assertEquals(2, searchCalls)
+
+        searchVm.clearSearchToSuggestions()
+        advanceUntilIdle()
+        assertEquals("", searchVm.catalogState.value.searchQuery)
+        assertTrue(searchVm.catalogState.value.services.isEmpty())
+        assertEquals(2, searchCalls)
+    }
 }

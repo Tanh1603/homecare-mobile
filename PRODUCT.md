@@ -26,7 +26,7 @@ A **Service-First, offline-tolerant Material 3 mobile client**: Customer navigat
 
 ## Capabilities and Constraints
 
-- **Platform invariants**: Jetpack Compose + Material Design 3; edge-to-edge rendering with `WindowInsets` (status bar, navigation bar, cutout, IME clearance); predictive system Back support; `sp` typography verified up to `font_scale >= 1.3x`.
+- **Platform invariants**: Jetpack Compose + Material Design 3 with offline `Be Vietnam Pro` typography (`400`/`500`/`600`/`700`); contextual headers across the 5 Customer tabs (collapsing Home header, isolated full-screen Service Search with account-scoped DataStore recents, `SingleChoiceSegmentedButtonRow` on Activity); edge-to-edge rendering with single-boundary `WindowInsets`; predictive system Back support; `sp` typography verified up to `font_scale >= 1.3x`.
 - **Theming constraint**: Brand-locked HomeCare Emerald palette (`dynamicColor = false` by default in `Theme.kt`; Light primary `0xFF0F7A3A`, approved Dark primary target `0xFF15803D` with `Color.White` ink).
 - **Workflow & Financial separation**: Direct Service Requests, Diagnostic Visits, Repair Visits, and `Thanh toán trực tiếp` stay visually distinct from e-commerce `VNPAY Đơn hàng`.
 - **Plain Vietnamese copy**: Never display raw backend enums (`AC_CLEANING_MAINTENANCE`, `DIAGNOSTIC`, `ORG_TECH`), raw UTC timestamps (`Z`), or internal decision tags (`D-07`, `D-27`).

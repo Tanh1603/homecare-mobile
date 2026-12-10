@@ -2,16 +2,20 @@ package com.tanh.homecare_mobile.navigation
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.launch
 import androidx.navigation.NavGraphBuilder
@@ -19,6 +23,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
+import com.tanh.homecare_mobile.BuildConfig.APP_FLAVOR
+import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
@@ -43,7 +49,10 @@ import com.tanh.homecare_mobile.feature.customer.household.ApplianceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
 import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel
+import com.tanh.homecare_mobile.feature.customer.service_booking.CatalogPresentation
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDetailScreen
+import com.tanh.homecare_mobile.feature.customer.service_booking.RecentServiceSearchStore
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestQuotationScreen
@@ -53,27 +62,89 @@ internal fun NavGraphBuilder.customerNavGraph(
     tokenSessionManager: TokenSessionManager,
     session: State<RoleViewModels?>,
     cartManager: CartManager,
-    cartItemCount: Int,
     notificationSession: State<NotificationRepository?>
 ) {
     roleDestination(navController, session, AppRoutes.CUSTOMER_HOME) { backStackEntry ->
         val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
+        val cartItems by cartManager.items.collectAsState()
+        val cartItemCount = cartItems.sumOf { it.quantity }
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val activityViewModel = model(CustomerDependencies::provideActivityViewModel)
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val checkoutUiState by checkoutViewModel.uiState.collectAsState()
         val homeContext = LocalContext.current
+
+        var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
+        val homeListState = rememberLazyListState()
+        val servicesListState = rememberLazyListState()
+        val activityListState = rememberLazyListState()
+        var pendingServiceCategoryHint by rememberSaveable { mutableStateOf<String?>(null) }
+        var hasPendingServiceCategoryReset by rememberSaveable { mutableStateOf(false) }
+        var requestedActivityCategoryFilter by rememberSaveable { mutableStateOf<Int?>(null) }
+
+        val pendingTab by backStackEntry.savedStateHandle
+            .getStateFlow<String?>("pendingTab", null)
+            .collectAsState()
+        val pendingActivityFilter by backStackEntry.savedStateHandle
+            .getStateFlow<Int?>("pendingActivityFilter", null)
+            .collectAsState()
+        val refreshActivityFlag by backStackEntry.savedStateHandle
+            .getStateFlow("refreshActivity", false)
+            .collectAsState()
+        val refreshHouseholdsFlag by backStackEntry.savedStateHandle
+            .getStateFlow("refreshHouseholds", false)
+            .collectAsState()
+
+        LaunchedEffect(pendingTab, pendingActivityFilter, refreshActivityFlag, refreshHouseholdsFlag) {
+            when (pendingTab?.uppercase()) {
+                "HOME" -> currentTab = CustomerTab.HOME
+                "DEVICES" -> currentTab = CustomerTab.DEVICES
+                "SERVICES" -> currentTab = CustomerTab.SERVICES
+                "ACTIVITY" -> currentTab = CustomerTab.ACTIVITY
+                "PROFILE" -> currentTab = CustomerTab.PROFILE
+            }
+            if (pendingTab != null) {
+                backStackEntry.savedStateHandle["pendingTab"] = null
+            }
+            if (pendingActivityFilter != null) {
+                requestedActivityCategoryFilter = pendingActivityFilter
+                backStackEntry.savedStateHandle["pendingActivityFilter"] = null
+            }
+            if (refreshActivityFlag) {
+                backStackEntry.savedStateHandle["refreshActivity"] = false
+                activityViewModel.loadAll()
+            }
+            if (refreshHouseholdsFlag) {
+                backStackEntry.savedStateHandle["refreshHouseholds"] = false
+                householdViewModel.loadHouseholds()
+            }
+        }
+
+        LaunchedEffect(currentTab) {
+            if (currentTab == CustomerTab.ACTIVITY) {
+                activityViewModel.refreshIfStale()
+            }
+        }
+
         LaunchedEffect(checkoutUiState) {
+            if (!backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                return@LaunchedEffect
+            }
             when (val state = checkoutUiState) {
                 is CheckoutUiState.PaymentSuccess -> {
                     checkoutViewModel.resetState()
+                    activityViewModel.loadAll()
                     navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=${state.orderId}&status=00")
                 }
                 is CheckoutUiState.PaymentFailed -> {
                     checkoutViewModel.resetState()
+                    activityViewModel.loadAll()
                     navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=${state.orderId}&status=${state.responseCode}")
                 }
                 is CheckoutUiState.Error -> {
                     Toast.makeText(homeContext, state.message, Toast.LENGTH_SHORT).show()
                     checkoutViewModel.resetState()
+                    activityViewModel.loadAll()
                 }
                 else -> {}
             }
@@ -85,7 +156,10 @@ internal fun NavGraphBuilder.customerNavGraph(
                 onPaymentFinished = { isSuccess, responseCode ->
                     checkoutViewModel.handlePaymentResult(isSuccess, launchingPayment.orderId, responseCode)
                 },
-                onCancel = { checkoutViewModel.resetState() }
+                onCancel = {
+                    checkoutViewModel.resetState()
+                    activityViewModel.loadAll()
+                }
             )
             return@roleDestination
         }
@@ -96,24 +170,6 @@ internal fun NavGraphBuilder.customerNavGraph(
                 navScope.launch { repo.fetchUnreadCount() }
             }
             onPauseOrDispose {}
-        }
-        var currentTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
-        var pendingServiceCategoryHint by rememberSaveable { mutableStateOf<String?>(null) }
-        var hasPendingServiceCategoryReset by rememberSaveable { mutableStateOf(false) }
-        val pendingTab by backStackEntry.savedStateHandle
-            .getStateFlow<String?>("pendingTab", null)
-            .collectAsState()
-        LaunchedEffect(pendingTab) {
-            when (pendingTab?.uppercase()) {
-                "HOME" -> currentTab = CustomerTab.HOME
-                "DEVICES" -> currentTab = CustomerTab.DEVICES
-                "SERVICES" -> currentTab = CustomerTab.SERVICES
-                "ACTIVITY" -> currentTab = CustomerTab.ACTIVITY
-                "PROFILE" -> currentTab = CustomerTab.PROFILE
-            }
-            if (pendingTab != null) {
-                backStackEntry.savedStateHandle["pendingTab"] = null
-            }
         }
 
         BackHandler(enabled = currentTab != CustomerTab.HOME) {
@@ -132,7 +188,11 @@ internal fun NavGraphBuilder.customerNavGraph(
                         viewModel = model(CustomerDependencies::provideHomeViewModel),
                         cartItemCount = cartItemCount,
                         notificationCount = unreadNotificationCount,
-                        onNavigateToSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
+                        listState = homeListState,
+                        onNavigateToServiceSearch = {
+                            navController.navigate(AppRoutes.customerServiceCatalog(search = true))
+                        },
+                        onNavigateToProductSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
                         onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) },
                         onNavigateToNotifications = { navController.navigate(AppRoutes.CUSTOMER_NOTIFICATIONS) },
                         onNavigateToProductDetail = { productId ->
@@ -168,7 +228,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                 }
                 CustomerTab.DEVICES -> {
                     ApplianceInventoryListScreen(
-                        viewModel = model(CustomerDependencies::provideHouseholdViewModel),
+                        viewModel = householdViewModel,
                         onManageAddressesClick = {
                             navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK)
                         },
@@ -196,6 +256,8 @@ internal fun NavGraphBuilder.customerNavGraph(
                     }
                     ServiceCatalogScreen(
                         viewModel = bookingViewModel,
+                        presentation = CatalogPresentation.Tab,
+                        listState = servicesListState,
                         onBackClick = { currentTab = CustomerTab.HOME },
                         onServiceSelected = { serviceId, providerId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
@@ -210,7 +272,12 @@ internal fun NavGraphBuilder.customerNavGraph(
                 }
                 CustomerTab.ACTIVITY -> {
                     CustomerActivityListScreen(
-                        viewModel = model(CustomerDependencies::provideActivityViewModel),
+                        viewModel = activityViewModel,
+                        listState = activityListState,
+                        externalCategoryFilter = requestedActivityCategoryFilter,
+                        onExternalCategoryFilterConsumed = { requestedActivityCategoryFilter = null },
+                        isPaymentLaunching = checkoutUiState is CheckoutUiState.CreatingOrder ||
+                            checkoutUiState is CheckoutUiState.LaunchingPayment,
                         onNavigateToBookingDetail = { bookingId ->
                             navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId")
                         },
@@ -265,9 +332,13 @@ internal fun NavGraphBuilder.customerNavGraph(
     }
 
     roleDestination(navController, session, AppRoutes.CUSTOMER_PRODUCT_SEARCH) {
+        val cartItems by cartManager.items.collectAsState()
+        val cartItemCount = cartItems.sumOf { it.quantity }
         ProductSearchCatalogScreen(
             repository = CustomerDependencies.commerceRepository,
+            cartItemCount = cartItemCount,
             onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
+            onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) },
             onNavigateToProductDetail = { productId ->
                 navController.navigate("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId")
             },
@@ -288,6 +359,7 @@ internal fun NavGraphBuilder.customerNavGraph(
     roleDestination(navController, session, AppRoutes.CUSTOMER_CART_CHECKOUT) {
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
         val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
+        val activityViewModel = model(CustomerDependencies::provideActivityViewModel)
         val hhState by householdViewModel.uiState.collectAsState()
         val selectedInstallation by cartManager.selectedInstallation.collectAsState()
         LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
@@ -299,10 +371,10 @@ internal fun NavGraphBuilder.customerNavGraph(
             installationOffering = selectedInstallation,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onPaymentResult = { orderId, status ->
+                activityViewModel.loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$orderId&status=$status") {
-                    if (status == "00") {
-                        popUpTo(AppRoutes.CUSTOMER_CART_CHECKOUT) { inclusive = true }
-                    }
+                    popUpTo(AppRoutes.CUSTOMER_CART_CHECKOUT) { inclusive = true }
+                    launchSingleTop = true
                 }
             }
         )
@@ -328,12 +400,19 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     ) { backStackEntry ->
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val activityViewModel = model(CustomerDependencies::provideActivityViewModel)
         val checkoutUiState by checkoutViewModel.uiState.collectAsState()
         val resultContext = LocalContext.current
+        var verifyRefreshKey by rememberSaveable { mutableIntStateOf(0) }
         LaunchedEffect(checkoutUiState) {
+            if (!backStackEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                return@LaunchedEffect
+            }
             val errorState = checkoutUiState as? CheckoutUiState.Error ?: return@LaunchedEffect
             Toast.makeText(resultContext, errorState.message, Toast.LENGTH_SHORT).show()
             checkoutViewModel.resetState()
+            verifyRefreshKey++
+            activityViewModel.loadAll()
         }
         val orderId = backStackEntry.arguments?.getString("orderId") ?: "ord-current"
         val status = backStackEntry.arguments?.getString("status") ?: "00"
@@ -346,6 +425,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                 onPaymentFinished = { paidOk, responseCode ->
                     checkoutViewModel.handlePaymentResult(paidOk, launchingPayment.orderId, responseCode)
                     checkoutViewModel.resetState()
+                    activityViewModel.loadAll()
                     val nextStatus = if (paidOk) "00" else responseCode
                     navController.navigate(
                         "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=${launchingPayment.orderId}&status=$nextStatus"
@@ -356,9 +436,34 @@ internal fun NavGraphBuilder.customerNavGraph(
                         launchSingleTop = true
                     }
                 },
-                onCancel = { checkoutViewModel.resetState() }
+                onCancel = {
+                    checkoutViewModel.resetState()
+                    verifyRefreshKey++
+                    activityViewModel.loadAll()
+                }
             )
             return@roleDestination
+        }
+
+        val navigateHomeWithTab: (tabName: String, activityFilter: Int?) -> Unit = { tabName, activityFilter ->
+            runCatching { navController.getBackStackEntry(AppRoutes.CUSTOMER_HOME) }
+                .getOrNull()
+                ?.savedStateHandle
+                ?.apply {
+                    set("pendingTab", tabName)
+                    if (activityFilter != null) {
+                        set("pendingActivityFilter", activityFilter)
+                    }
+                    if (tabName == "ACTIVITY") {
+                        set("refreshActivity", true)
+                    } else if (tabName == "DEVICES") {
+                        set("refreshHouseholds", true)
+                    }
+                }
+            navController.navigate(AppRoutes.CUSTOMER_HOME) {
+                popUpTo(AppRoutes.CUSTOMER_HOME) { inclusive = false }
+                launchSingleTop = true
+            }
         }
 
         Modifier.VnpayPaymentResultScreen(
@@ -367,18 +472,10 @@ internal fun NavGraphBuilder.customerNavGraph(
             onFetchPaymentStatus = { id ->
                 CustomerDependencies.commerceRepository.getOrder(id).getOrNull()?.paymentStatus
             },
-            onNavigateToHome = {
-                navController.navigate(AppRoutes.CUSTOMER_HOME) {
-                    popUpTo(0) { inclusive = true }
-                    launchSingleTop = true
-                }
-            },
-            onNavigateToAppliances = {
-                navController.navigate(AppRoutes.CUSTOMER_HOME) {
-                    popUpTo(0) { inclusive = true }
-                    launchSingleTop = true
-                }
-            }
+            onNavigateToHome = { navigateHomeWithTab("HOME", null) },
+            onNavigateToAppliances = { navigateHomeWithTab("DEVICES", null) },
+            onNavigateToOrders = { navigateHomeWithTab("ACTIVITY", 2) },
+            verifyKey = verifyRefreshKey
         ) {
             checkoutViewModel.payExistingOrder(orderId)
         }
@@ -434,10 +531,47 @@ internal fun NavGraphBuilder.customerNavGraph(
         }
     }
 
-    roleDestination(navController, session, AppRoutes.CUSTOMER_SERVICE_CATALOG) {
-        val bookingViewModel = model(CustomerDependencies::provideBookingViewModel)
+    roleDestination(
+        navController,
+        session,
+        route = "${AppRoutes.CUSTOMER_SERVICE_CATALOG}?search={search}",
+        arguments = listOf(
+            navArgument("search") {
+                type = NavType.BoolType
+                defaultValue = false
+            }
+        )
+    ) { backStackEntry ->
+        val isSearchMode = backStackEntry.arguments?.getBoolean("search") == true
+        val catalogViewModel: BookingViewModel = if (isSearchMode) {
+            androidx.lifecycle.viewmodel.compose.viewModel(
+                viewModelStoreOwner = backStackEntry,
+                factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                        BookingViewModel(CustomerDependencies.bookingRepository, loadInitialServices = false) as T
+                }
+            )
+        } else {
+            model(CustomerDependencies::provideBookingViewModel)
+        }
+        val searchContext = LocalContext.current
+        val accessToken by tokenSessionManager.accessTokenFlow.collectAsState(
+            initial = tokenSessionManager.getAccessToken()
+        )
+        val searchSubject = remember(accessToken) {
+            JwtRoleParser.sessionSubject(APP_FLAVOR, accessToken) ?: "guest"
+        }
+        val recentStore = remember(searchContext) {
+            if (isSearchMode) RecentServiceSearchStore.fromContext(searchContext) else null
+        }
+        val searchListState = rememberLazyListState()
         ServiceCatalogScreen(
-            viewModel = bookingViewModel,
+            viewModel = catalogViewModel,
+            presentation = if (isSearchMode) CatalogPresentation.Search else CatalogPresentation.Standalone,
+            listState = searchListState,
+            recentSearchStore = recentStore,
+            recentSearchSubject = searchSubject,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onServiceSelected = { serviceId, providerId ->
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")

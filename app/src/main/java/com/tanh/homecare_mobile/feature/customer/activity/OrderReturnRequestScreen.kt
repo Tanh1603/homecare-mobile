@@ -394,7 +394,7 @@ fun OrderReturnRequestScreen(
                 modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
                 if (isSubmitting) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
                 } else {
                     Text("Gửi yêu cầu đổi trả", fontWeight = FontWeight.Bold)
                 }
@@ -416,7 +416,7 @@ fun OrderReturnRequestScreen(
                 )
                 existingReturns.forEach { ret ->
                     Card(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(HcRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {

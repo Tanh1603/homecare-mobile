@@ -6,64 +6,91 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.filled.LocalLaundryService
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Plumbing
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
+import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import com.tanh.homecare_mobile.ui.theme.HcTypography
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ApplianceInventoryListScreen(
     viewModel: HouseholdViewModel,
@@ -74,12 +101,14 @@ fun ApplianceInventoryListScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val snackbarHostState = remember { SnackbarHostState() }
     var showHouseholdSheet by remember { mutableStateOf(false) }
     var showCreateHouseholdDialog by remember { mutableStateOf(false) }
-    var selectedCategoryFilter by remember { mutableStateOf("ALL") }
-    var selectedStatusFilter by remember { mutableStateOf("ACTIVE") }
+    var selectedCategoryFilter by rememberSaveable { mutableStateOf("ALL") }
+    var selectedStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
+    var showStatusMenu by remember { mutableStateOf(false) }
+    var showCategoryMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadAddresses()
@@ -129,13 +158,43 @@ fun ApplianceInventoryListScreen(
         )
     }
 
+    val statusOptions = remember {
+        listOf(
+            "ACTIVE" to "Đang dùng",
+            "ARCHIVED" to "Đã lưu trữ",
+            "ALL" to "Tất cả trạng thái"
+        )
+    }
+    val categoryOptions = remember {
+        listOf("ALL" to "Tất cả loại") + HOUSEHOLD_DEVICE_CATEGORIES.map { it.code to it.labelVi }
+    }
+
+    val selectedStatusLabel = statusOptions.firstOrNull { it.first == selectedStatusFilter }?.second ?: "Đang dùng"
+    val selectedCategoryLabel = categoryOptions.firstOrNull { it.first == selectedCategoryFilter }?.second ?: "Tất cả loại"
+
+    val filteredDevices = remember(uiState.devices, selectedStatusFilter, selectedCategoryFilter) {
+        uiState.devices.filter { dev ->
+            val matchesStatus = when (selectedStatusFilter) {
+                "ACTIVE" -> !dev.isArchived
+                "ARCHIVED" -> dev.isArchived
+                else -> true
+            }
+            val matchesCategory = selectedCategoryFilter == "ALL" ||
+                dev.deviceType.equals(selectedCategoryFilter, ignoreCase = true)
+            matchesStatus && matchesCategory
+        }
+    }
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
+        val scheme = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(scheme.background)
                 .padding(paddingValues)
         ) {
             // Header chọn nhà
@@ -232,6 +291,29 @@ fun ApplianceInventoryListScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (showAddDeviceTopButton) {
+            Surface(color = scheme.surface) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Thiết bị gia đình",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = HcSpacing.sm)
+                        )
+                        if (uiState.selectedHousehold != null) {
                             Button(
                                 onClick = {
                                     uiState.selectedHousehold?.let { onNavigateToAddAppliance(it.id) }
@@ -366,9 +448,86 @@ fun ApplianceInventoryListScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
+                                modifier = Modifier
+                                    .heightIn(min = HcTouchTarget.minSize)
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = "Thêm thiết bị"
                                     }
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(HcSpacing.xs))
+                                Text(
+                                    text = "Thêm",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                    }
 
-                                    Spacer(Modifier.width(14.dp))
+                    // Compact current-household selector card
+                    Surface(
+                        shape = RoundedCornerShape(HcRadius.lg),
+                        color = scheme.surface,
+                        border = BorderStroke(1.dp, scheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(HcRadius.lg))
+                            .clickable { showHouseholdSheet = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = HcTouchTarget.minSize)
+                                .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(HcRadius.md))
+                                    .background(scheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Home,
+                                    contentDescription = null,
+                                    tint = scheme.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(HcSpacing.md))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ngôi nhà hiện tại",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = uiState.selectedHousehold?.name ?: "Chưa chọn ngôi nhà",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = scheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = uiState.selectedHousehold?.address ?: "Nhấn để chọn hoặc thêm nhà mới",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(HcSpacing.xs))
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Đổi ngôi nhà",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
 
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -390,32 +549,273 @@ fun ApplianceInventoryListScreen(
                                                 dev.isArchived -> MaterialTheme.colorScheme.outline
                                                 dev.isManualOrigin -> MaterialTheme.colorScheme.secondary
                                                 else -> MaterialTheme.hcSemanticColors.success
+                    // Single compact filter row (status + 8 categories)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            FilterDropdownTrigger(
+                                label = selectedStatusLabel,
+                                contentDescription = "Lọc trạng thái: $selectedStatusLabel",
+                                onClick = { showStatusMenu = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            DropdownMenu(
+                                expanded = showStatusMenu,
+                                onDismissRequest = { showStatusMenu = false }
+                            ) {
+                                statusOptions.forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+                                        trailingIcon = if (selectedStatusFilter == key) {
+                                            {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = scheme.primary
+                                                )
                                             }
-                                            val badgeText = when {
-                                                dev.isArchived -> "Đã lưu trữ (chỉ đọc)"
-                                                dev.isManualOrigin -> "Đăng ký thủ công"
-                                                else -> "Thiết bị có bảo hành điện tử"
+                                        } else null,
+                                        onClick = {
+                                            selectedStatusFilter = key
+                                            showStatusMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(modifier = Modifier.weight(1.25f)) {
+                            FilterDropdownTrigger(
+                                label = selectedCategoryLabel,
+                                contentDescription = "Lọc loại thiết bị: $selectedCategoryLabel",
+                                onClick = { showCategoryMenu = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            DropdownMenu(
+                                expanded = showCategoryMenu,
+                                onDismissRequest = { showCategoryMenu = false }
+                            ) {
+                                categoryOptions.forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+                                        trailingIcon = if (selectedCategoryFilter == key) {
+                                            {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = scheme.primary
+                                                )
                                             }
-                                            Icon(
-                                                Icons.Default.Security,
-                                                contentDescription = null,
-                                                tint = badgeColor,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(Modifier.width(4.dp))
+                                        } else null,
+                                        onClick = {
+                                            selectedCategoryFilter = key
+                                            showCategoryMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = scheme.outlineVariant)
+
+            val isRefreshing = (uiState.isLoading && uiState.households.isNotEmpty()) ||
+                (uiState.isLoadingDevices && uiState.devices.isNotEmpty())
+
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    val activeHouseholdId = uiState.selectedHousehold?.id
+                    if (activeHouseholdId != null && uiState.householdsError == null) {
+                        viewModel.loadDevices(activeHouseholdId)
+                    } else {
+                        viewModel.loadHouseholds()
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                when {
+                    uiState.isLoading && uiState.households.isEmpty() -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(HcSpacing.base)
+                        ) {
+                            item(key = "devices-loading-households") {
+                                HcListSkeleton(itemCount = 4, itemHeight = 84.dp)
+                            }
+                        }
+                    }
+
+                    uiState.householdsError != null && uiState.households.isEmpty() -> {
+                        HcErrorView(
+                            message = uiState.householdsError.orEmpty(),
+                            onRetry = { viewModel.loadHouseholds() }
+                        )
+                    }
+
+                    uiState.selectedHousehold == null -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(HcSpacing.base)
+                        ) {
+                            item(key = "devices-no-household") {
+                                HcEmptyState(
+                                    icon = Icons.Default.LocationOn,
+                                    title = "Chưa có ngôi nhà nào",
+                                    description = "Tạo ngôi nhà đầu tiên để quản lý thiết bị, bảo hành và lịch bảo dưỡng định kỳ.",
+                                    actionLabel = "Thêm ngôi nhà mới",
+                                    onActionClick = { showCreateHouseholdDialog = true }
+                                )
+                            }
+                        }
+                    }
+
+                    uiState.isLoadingDevices && uiState.devices.isEmpty() -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(HcSpacing.base)
+                        ) {
+                            item(key = "devices-loading-list") {
+                                HcListSkeleton(itemCount = 4, itemHeight = 84.dp)
+                            }
+                        }
+                    }
+
+                    uiState.devicesError != null && uiState.devices.isEmpty() -> {
+                        HcErrorView(
+                            message = uiState.devicesError.orEmpty(),
+                            onRetry = { uiState.selectedHousehold?.let { viewModel.loadDevices(it.id) } }
+                        )
+                    }
+
+                    uiState.devices.isEmpty() -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(HcSpacing.base)
+                        ) {
+                            item(key = "devices-empty") {
+                                HcEmptyState(
+                                    icon = Icons.Default.Devices,
+                                    title = "Chưa có thiết bị nào trong ngôi nhà này",
+                                    description = "Thêm thiết bị mới để theo dõi bảo hành và nhắc bảo dưỡng định kỳ từ HomeCare.",
+                                    actionLabel = "Thêm thiết bị ngay",
+                                    onActionClick = {
+                                        uiState.selectedHousehold?.let { onNavigateToAddAppliance(it.id) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    filteredDevices.isEmpty() -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(HcSpacing.base)
+                        ) {
+                            item(key = "devices-filtered-empty") {
+                                HcEmptyState(
+                                    icon = Icons.Default.Devices,
+                                    title = "Không có thiết bị khớp bộ lọc",
+                                    description = "Thử đổi bộ lọc trạng thái hoặc loại thiết bị để xem danh sách đầy đủ.",
+                                    actionLabel = "Đặt lại bộ lọc",
+                                    onActionClick = {
+                                        selectedStatusFilter = "ACTIVE"
+                                        selectedCategoryFilter = "ALL"
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                horizontal = HcSpacing.base,
+                                vertical = HcSpacing.md
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
+                        ) {
+                            if (uiState.devicesError != null || uiState.householdsError != null) {
+                                item(key = "devices-refresh-error-banner") {
+                                    Surface(
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        color = scheme.errorContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
                                             Text(
-                                                text = badgeText,
-                                                fontSize = 11.sp,
-                                                color = badgeColor,
-                                                fontWeight = FontWeight.Medium
+                                                text = uiState.devicesError ?: uiState.householdsError.orEmpty(),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = scheme.onErrorContainer,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = HcSpacing.sm)
                                             )
+                                            TextButton(
+                                                onClick = {
+                                                    uiState.selectedHousehold?.let { viewModel.loadDevices(it.id) }
+                                                        ?: viewModel.loadHouseholds()
+                                                },
+                                                modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                                            ) {
+                                                Text("Thử lại", color = scheme.onErrorContainer)
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        item {
-                            Spacer(Modifier.height(16.dp))
+
+                            item(key = "devices-summary-and-maintenance") {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = "${filteredDevices.size} thiết bị",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = scheme.onSurfaceVariant,
+                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                    )
+                                    TextButton(
+                                        onClick = { onNavigateToMaintenanceBooking(null) },
+                                        contentPadding = PaddingValues(horizontal = HcSpacing.sm, vertical = HcSpacing.xs),
+                                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Build,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(HcSpacing.xs))
+                                        Text(
+                                            text = "Bảo dưỡng định kỳ",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                }
+                            }
+
+                            items(filteredDevices, key = { it.id }) { dev ->
+                                DeviceInventoryCard(
+                                    device = dev,
+                                    onClick = { onNavigateToApplianceDetail(dev.id) }
+                                )
+                            }
+
+                            item(key = "devices-bottom-spacer") {
+                                Spacer(Modifier.height(HcSpacing.sm))
+                            }
                         }
                     }
                 }
@@ -423,3 +823,158 @@ fun ApplianceInventoryListScreen(
         }
     }
 }
+
+@Composable
+private fun FilterDropdownTrigger(
+    label: String,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(HcRadius.md),
+        color = scheme.surface,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        modifier = modifier
+            .clip(RoundedCornerShape(HcRadius.md))
+            .clickable(onClick = onClick)
+            .heightIn(min = HcTouchTarget.minSize)
+            .semantics(mergeDescendants = true) { this.contentDescription = contentDescription }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = HcSpacing.xs)
+            )
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeviceInventoryCard(
+    device: DeviceDto,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val semantic = MaterialTheme.hcSemanticColors
+    val modelSuffix = device.model?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
+    val statusLabel = when {
+        device.isArchived -> "Đã lưu trữ"
+        !device.isManualOrigin -> "Có bảo hành điện tử"
+        else -> "Đang sử dụng"
+    }
+    val statusBg = when {
+        device.isArchived -> scheme.surfaceVariant
+        !device.isManualOrigin -> semantic.infoContainer
+        else -> semantic.successContainer
+    }
+    val statusFg = when {
+        device.isArchived -> scheme.onSurfaceVariant
+        !device.isManualOrigin -> semantic.info
+        else -> semantic.success
+    }
+
+    Card(
+        shape = RoundedCornerShape(HcRadius.lg),
+        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.none),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(HcSpacing.base),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(HcRadius.md))
+                    .background(if (device.isArchived) scheme.surfaceVariant else scheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = deviceCategoryIcon(device.deviceType),
+                    contentDescription = null,
+                    tint = if (device.isArchived) scheme.onSurfaceVariant else scheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Spacer(Modifier.width(HcSpacing.md))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+            ) {
+                Text(
+                    text = device.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (device.isArchived) scheme.onSurfaceVariant else scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${device.displayTypeVi} · ${device.brand}$modelSuffix",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Surface(
+                    shape = RoundedCornerShape(HcRadius.sm),
+                    color = statusBg
+                ) {
+                    Text(
+                        text = statusLabel,
+                        style = HcTypography.badgeLabel,
+                        color = statusFg,
+                        modifier = Modifier.padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(HcSpacing.sm))
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+internal fun deviceCategoryIcon(deviceType: String): ImageVector =
+    when (deviceType.trim().uppercase()) {
+        "AIR_CONDITIONER" -> Icons.Default.AcUnit
+        "WASHING_MACHINE" -> Icons.Default.LocalLaundryService
+        "REFRIGERATOR" -> Icons.Default.Kitchen
+        "WATER_PURIFIER" -> Icons.Default.WaterDrop
+        "WATER_HEATER" -> Icons.Default.Thermostat
+        "ELECTRICAL" -> Icons.Default.Bolt
+        "PLUMBING" -> Icons.Default.Plumbing
+        else -> Icons.Default.Devices
+    }

@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.profile
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,6 +64,9 @@ import androidx.core.net.toUri
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.launch
 
@@ -97,9 +102,10 @@ fun Modifier.CustomerProfileScreen(
         // 1. Profile Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(HcRadius.lg),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -178,9 +184,10 @@ fun Modifier.CustomerProfileScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(HcRadius.lg),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column {
                 ProfileMenuItem(
@@ -189,21 +196,21 @@ fun Modifier.CustomerProfileScreen(
                     subtitle = "Quản lý máy lạnh, máy giặt, tủ lạnh...",
                     onClick = onNavigateToDevices
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.LocationOn,
                     title = "Sổ địa chỉ",
                     subtitle = "Quản lý địa chỉ nhận hàng và sửa chữa",
                     onClick = onNavigateToAddressBook
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.Handyman,
                     title = "Đặt dịch vụ sửa chữa & bảo trì",
                     subtitle = "Kỹ thuật viên tận nơi, AI điều phối nhanh",
                     onClick = onNavigateToServices
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.Security,
                     title = "Bảo hành điện tử",
@@ -226,9 +233,10 @@ fun Modifier.CustomerProfileScreen(
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(HcRadius.lg),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column {
                 ProfileMenuItem(
@@ -237,7 +245,7 @@ fun Modifier.CustomerProfileScreen(
                     subtitle = "Cập nhật mật khẩu tài khoản HomeCare",
                     onClick = onNavigateToForgotPassword
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.HeadsetMic,
                     title = "Tổng đài hỗ trợ 24/7",
@@ -248,7 +256,7 @@ fun Modifier.CustomerProfileScreen(
                         }
                     }
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.Policy,
                     title = "Điều khoản & Chính sách HomeCare",
@@ -313,11 +321,11 @@ fun Modifier.CustomerProfileScreen(
             onClick = { showLogoutDialog = true },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
-            shape = RoundedCornerShape(12.dp),
+                .heightIn(min = HcTouchTarget.minSize),
+            shape = RoundedCornerShape(HcRadius.md),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.error
+                contentColor = MaterialTheme.colorScheme.onErrorContainer
             )
         ) {
             Icon(
@@ -366,7 +374,7 @@ fun Modifier.CustomerProfileScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Đăng xuất", color = Color.White)
+                    Text("Đăng xuất", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -388,8 +396,9 @@ private fun ProfileMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = HcTouchTarget.minSize)
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = HcSpacing.base, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

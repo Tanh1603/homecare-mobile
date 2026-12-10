@@ -2,7 +2,7 @@
     <string name="app_name">homecare-mobile</string>
 
     <!-- Common State & Components -->
-    <string name="common_loading_data">Đang tải dữ liệu...</string>
+    <string name="common_loading_data">Đang tải dữ liệu…</string>
     <string name="common_error_title">Đã xảy ra lỗi</string>
     <string name="common_correlation_id">Mã tra cứu: %1$s</string>
     <string name="common_retry">Thử lại</string>
@@ -64,8 +64,8 @@
     <string name="tech_history_reload_desc">Tải lại</string>
     <string name="tech_history_completed_count">%1$d ca</string>
     <string name="tech_history_completed_label">Đơn hoàn thành</string>
-    <string name="tech_history_search_label">Tìm theo mã đơn, dịch vụ hoặc địa chỉ</string>
-    <string name="tech_history_search_placeholder">Nhập mã #BK hoặc tên đường...</string>
+    <string name="tech_history_search_label">Tìm theo mã đơn …</string>
+    <string name="tech_history_search_placeholder">Nhập mã #BK hoặc tên đường…</string>
 
     <!-- Customer Role Gate -->
     <string name="role_unknown">Không xác định</string>
@@ -79,13 +79,14 @@
     <string name="booking_warranty_zero_badge">Bảo hành 0 ₫</string>
     <string name="booking_call_technician_desc">Gọi thợ</string>
     <string name="customer_profile_loyalty_badge">Khách hàng thân thiết</string>
-    <string name="vnpay_verifying_transaction">Đang xác nhận giao dịch từ máy chủ...</string>
+    <string name="vnpay_verifying_transaction">Đang xác nhận giao dịch từ máy chủ…</string>
     <string name="vnpay_status_success_desc">Thành công</string>
     <string name="vnpay_status_failed_desc">Thất bại</string>
     <string name="vnpay_payment_success_title">Thanh toán thành công!</string>
     <string name="vnpay_order_code_label">Mã đơn hàng: #%1$s</string>
-    <string name="vnpay_warranty_auto_title">Bảo hành tự kích hoạt (ORDER_AUTO_ACTIVATED)</string>
+    <string name="vnpay_warranty_auto_title">Bảo hành điện tử tự kích hoạt</string>
     <string name="vnpay_warranty_auto_desc">Các thiết bị mua trong đơn hàng này đã được tự động thêm vào mục Thiết bị trong nhà và kích hoạt bảo hành điện tử chính hãng.</string>
+    <string name="vnpay_action_view_orders">Xem đơn hàng</string>
     <string name="vnpay_action_view_appliances">Xem thiết bị &amp; hồ sơ bảo hành</string>
     <string name="vnpay_action_go_home">Về trang chủ</string>
     <string name="vnpay_payment_failed_title">Thanh toán chưa hoàn tất</string>

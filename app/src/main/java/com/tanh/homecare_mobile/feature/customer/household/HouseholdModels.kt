@@ -91,6 +91,7 @@ data class DeviceDto(
     val status: String = "ACTIVE",
     val originSource: String = "MANUAL",
     val archivedAt: String? = null,
+    val version: Long? = null,
     val specs: Map<String, JsonPrimitive>? = null
 ) {
     val isArchived: Boolean
@@ -100,17 +101,7 @@ data class DeviceDto(
         get() = originSource.equals("MANUAL", ignoreCase = true)
 
     val displayTypeVi: String
-        get() = when (deviceType) {
-            "AIR_CONDITIONER" -> "Điều hòa / Máy lạnh"
-            "REFRIGERATOR" -> "Tủ lạnh"
-            "WASHING_MACHINE" -> "Máy giặt"
-            "WATER_PURIFIER" -> "Máy lọc nước"
-            "WATER_HEATER" -> "Bình nóng lạnh"
-            "ELECTRICAL" -> "Điện dân dụng"
-            "PLUMBING" -> "Nước / Ống nước"
-            "MICROWAVE" -> "Lò vi sóng"
-            else -> "Thiết bị gia dụng"
-        }
+        get() = deviceCategoryLabelVi(deviceType)
 }
 
 @Serializable

@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -36,9 +37,26 @@ class DesignTokensTest {
         assertEquals(Color(0xFF566B60), HcDarkOutlineStrong)
         assertEquals(12.sp, HcTypography.badgeLabel.fontSize)
         assertEquals(FontWeight.ExtraBold, HcTypography.badgeLabel.fontWeight)
+        assertEquals(FontWeight.Medium, HcTypography.badgeLabel.fontWeight)
+        assertEquals(BeVietnamProFontFamily, HcTypography.badgeLabel.fontFamily)
+        assertEquals(12.sp, HcTypography.captionLabel.fontSize)
+        assertEquals(FontWeight.Normal, HcTypography.captionLabel.fontWeight)
         assertEquals(22.sp, HcTypography.metricValue.fontSize)
+        assertEquals(FontWeight.Bold, HcTypography.metricValue.fontWeight)
         assertEquals(26.sp, HcTypography.heroStatValue.fontSize)
         assertEquals(FontFamily.SansSerif, Typography.labelSmall.fontFamily)
+        assertEquals(18.sp, HcTypography.priceLarge.fontSize)
+        assertEquals(FontWeight.SemiBold, HcTypography.priceLarge.fontWeight)
+        assertEquals(32.sp, Typography.displayLarge.fontSize)
+        assertEquals(22.sp, Typography.headlineLarge.fontSize)
+        assertEquals(FontWeight.SemiBold, Typography.headlineLarge.fontWeight)
+        assertEquals(FontWeight.Medium, Typography.titleMedium.fontWeight)
+        assertEquals(FontWeight.Medium, Typography.labelLarge.fontWeight)
+        assertEquals(BeVietnamProFontFamily, Typography.displayLarge.fontFamily)
+        assertEquals(BeVietnamProFontFamily, Typography.headlineSmall.fontFamily)
+        assertEquals(BeVietnamProFontFamily, Typography.titleLarge.fontFamily)
+        assertEquals(BeVietnamProFontFamily, Typography.bodyLarge.fontFamily)
+        assertEquals(BeVietnamProFontFamily, Typography.labelSmall.fontFamily)
         assertEquals(12.sp, Typography.labelSmall.fontSize)
         assertEquals(FontFamily.Monospace, HcTypography.monoCode.fontFamily)
         assertEquals(12.sp, HcTypography.monoCode.fontSize)
@@ -82,7 +100,12 @@ class DesignTokensTest {
     fun spacingAndRadiusTokensAreDefined() {
         assertNotNull(HcSpacing.base)
         assertEquals(16f, HcSpacing.base.value, 0.001f)
+        assertEquals(12f, HcSpacing.md.value, 0.001f)
+        assertEquals(24f, HcSpacing.xl.value, 0.001f)
         assertEquals(12f, HcRadius.md.value, 0.001f)
+        assertEquals(16f, HcRadius.lg.value, 0.001f)
+        assertTrue(HcTouchTarget.minSize >= 48.dp)
+        assertTrue(HcTouchTarget.buttonHeight >= 48.dp)
     }
 
     @Test
@@ -116,6 +139,7 @@ class DesignTokensTest {
             "Dark onPrimary/primary" to (DarkColorScheme.onPrimary to DarkColorScheme.primary),
             "Dark secondary/surface" to (DarkColorScheme.secondary to DarkColorScheme.surface),
             "Dark secondary/background" to (DarkColorScheme.secondary to DarkColorScheme.background),
+            "Dark secondary/secondaryContainer" to (DarkColorScheme.secondary to DarkColorScheme.secondaryContainer),
             "Dark onPrimaryContainer/primaryContainer" to (DarkColorScheme.onPrimaryContainer to DarkColorScheme.primaryContainer),
             "Dark onError/error" to (DarkColorScheme.onError to DarkColorScheme.error),
             "Dark onErrorContainer/errorContainer" to (DarkColorScheme.onErrorContainer to DarkColorScheme.errorContainer),

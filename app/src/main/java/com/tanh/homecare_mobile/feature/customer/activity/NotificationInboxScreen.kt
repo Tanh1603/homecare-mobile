@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,6 +66,7 @@ import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -210,7 +213,7 @@ fun NotificationInboxScreen(
                 ) {
                     items(displayList, key = { it.id }) { item ->
                         Card(
-                            shape = RoundedCornerShape(HcRadius.md),
+                            shape = RoundedCornerShape(HcRadius.lg),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (!item.isRead) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
@@ -218,7 +221,15 @@ fun NotificationInboxScreen(
                                     MaterialTheme.colorScheme.surface
                                 }
                             ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (!item.isRead) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            ),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -270,7 +281,7 @@ fun NotificationInboxScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = item.timeAgo,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

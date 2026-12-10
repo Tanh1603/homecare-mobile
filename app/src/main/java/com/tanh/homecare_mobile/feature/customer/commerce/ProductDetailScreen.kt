@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcNoImagePlaceholder
@@ -52,6 +54,7 @@ import androidx.compose.material3.TopAppBar
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +100,9 @@ fun ProductDetailScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var selectedQuantity by remember { mutableIntStateOf(1) }
     var conflictProduct by remember { mutableStateOf<ProductDto?>(null) }
+    val cartItems by cartManager.items.collectAsState()
+    val cartItemCount = cartItems.sumOf { it.quantity }
+    val cartLabel = if (cartItemCount > 0) "Giỏ hàng, $cartItemCount sản phẩm" else "Giỏ hàng"
     var reloadKey by remember { mutableIntStateOf(0) }
     var installOfferings by remember { mutableStateOf<List<ServiceOfferingItemDto>>(emptyList()) }
     var selectedInstallOffering by remember { mutableStateOf<ServiceOfferingItemDto?>(null) }
@@ -173,9 +179,12 @@ fun ProductDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onNavigateToCart) {
-                        Icon(Icons.Default.ShoppingCart, contentDescription = "Giỏ hàng")
-                    }
+                    HcBadgedIconButton(
+                        icon = Icons.Default.ShoppingCart,
+                        contentDescription = cartLabel,
+                        badgeCount = cartItemCount,
+                        onClick = onNavigateToCart
+                    )
                 },
                 colors = hcPrimaryTopAppBarColors()
             )
@@ -262,7 +271,11 @@ fun ProductDetailScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(errorMessage ?: "", color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = { reloadKey++ }) {
+                        Button(
+                            onClick = { reloadKey++ },
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                        ) {
                             Text("Thử lại")
                         }
                     }
@@ -403,6 +416,7 @@ fun ProductDetailScreen(
                         if (prd.hasWarranty) {
                             Card(
                                 shape = RoundedCornerShape(HcRadius.md),
+                                shape = RoundedCornerShape(HcRadius.lg),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -437,7 +451,11 @@ fun ProductDetailScreen(
 
                         if (prd.isReturnable) {
                             Card(
+<<<<<<< HEAD
                                 shape = RoundedCornerShape(HcRadius.md),
+=======
+                                shape = RoundedCornerShape(HcRadius.lg),
+>>>>>>> 3fb01f335a539cf9bec729757c58ae8af7bc05bd
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.infoContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

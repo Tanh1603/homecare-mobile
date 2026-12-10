@@ -1,20 +1,24 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -63,6 +67,8 @@ import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -161,9 +167,10 @@ fun ProviderDetailScreen(
             ) {
                 item {
                     Card(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(HcRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
@@ -308,13 +315,13 @@ fun ProviderDetailScreen(
                                         if (prv.identityVerified) {
                                             SuggestionChip(
                                                 onClick = {},
-                                                label = { Text("Đã xác minh định danh", fontSize = 11.sp) }
+                                                label = { Text("Đã xác minh định danh", fontSize = 12.sp) }
                                             )
                                         }
                                         prv.verifiedCategories.forEach { badge ->
                                             SuggestionChip(
                                                 onClick = {},
-                                                label = { Text("Đạt chuẩn: ${badge.name}", fontSize = 11.sp) }
+                                                label = { Text("Đạt chuẩn: ${badge.name}", fontSize = 12.sp) }
                                             )
                                         }
                                     }
@@ -355,8 +362,9 @@ fun ProviderDetailScreen(
                                     onServiceSelected(srv.id, prv.id)
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(HcRadius.lg),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -366,7 +374,7 @@ fun ProviderDetailScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(
                                         text = srv.name,
                                         fontWeight = FontWeight.Bold,
@@ -384,17 +392,20 @@ fun ProviderDetailScreen(
                                 }
                                 Button(
                                     onClick = { onServiceSelected(srv.id, prv.id) },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(HcRadius.md),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = Modifier.width(148.dp)
+                                    modifier = Modifier
+                                        .widthIn(min = 112.dp)
+                                        .heightIn(min = HcTouchTarget.minSize)
                                 ) {
                                     Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = if (srv.priceType == "QUOTE_REQUIRED") "Yêu cầu báo giá" else "Đặt lịch ngay",
-                                        fontSize = 12.sp,
+                                        text = "Đặt lịch",
+                                        fontSize = 13.sp,
                                         maxLines = 1,
-                                        softWrap = false
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
                                     )
                                 }
                             }
@@ -443,7 +454,7 @@ fun ProviderDetailScreen(
                                     }
                                     Text(
                                         text = rev.createdAt?.take(10) ?: "",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }

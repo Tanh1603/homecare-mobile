@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,16 +10,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,15 +64,20 @@ fun Modifier.VnpayPaymentResultScreen(
     onFetchPaymentStatus: (suspend (String) -> String?)? = null,
     onNavigateToHome: () -> Unit,
     onNavigateToAppliances: () -> Unit,
+    onNavigateToOrders: () -> Unit = {},
+    verifyKey: Int = 0,
     onRetryPayment: () -> Unit
 ) {
-    var isVerifying by remember(orderId) { mutableStateOf(onFetchPaymentStatus != null && orderId != "ord-current") }
-    var serverPaymentStatus by remember(orderId) { mutableStateOf<String?>(null) }
+    var isVerifying by remember(orderId, verifyKey) {
+        mutableStateOf(onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current")
+    }
+    var serverPaymentStatus by remember(orderId, verifyKey) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(orderId, onFetchPaymentStatus) {
-        if (onFetchPaymentStatus != null && orderId != "ord-current") {
+    LaunchedEffect(orderId, onFetchPaymentStatus, verifyKey) {
+        if (onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current") {
             isVerifying = true
-            repeat(5) { attempt ->
+            val maxAttempts = if (isSuccess) 3 else 1
+            repeat(maxAttempts) { attempt ->
                 val status = runCatching { onFetchPaymentStatus(orderId) }.getOrNull()
                 if (status != null) {
                     serverPaymentStatus = status
@@ -75,7 +86,7 @@ fun Modifier.VnpayPaymentResultScreen(
                         return@LaunchedEffect
                     }
                 }
-                if (attempt < 4) delay(2000L.milliseconds)
+                if (attempt < maxAttempts - 1) delay(1500L.milliseconds)
             }
             isVerifying = false
         }
@@ -83,7 +94,7 @@ fun Modifier.VnpayPaymentResultScreen(
 
     val effectiveSuccess = when {
         serverPaymentStatus != null -> serverPaymentStatus.equals("PAID", ignoreCase = true)
-        onFetchPaymentStatus != null && orderId != "ord-current" -> false
+        onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current" -> false
         else -> isSuccess
     }
 
@@ -92,6 +103,7 @@ fun Modifier.VnpayPaymentResultScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
                 .padding(HcSpacing.xl),
             contentAlignment = Alignment.Center
         ) {
@@ -184,29 +196,58 @@ fun Modifier.VnpayPaymentResultScreen(
                         Spacer(Modifier.height(HcSpacing.xxl))
 
                         Button(
-                            onClick = onNavigateToAppliances,
+                            onClick = onNavigateToOrders,
                             shape = RoundedCornerShape(HcRadius.md),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(HcTouchTarget.buttonHeight)
+                                .heightIn(min = HcTouchTarget.buttonHeight)
                         ) {
-                            Icon(Icons.Default.Devices, contentDescription = null)
+                            Icon(Icons.Default.ReceiptLong, contentDescription = null)
                             Spacer(Modifier.width(HcSpacing.sm))
-                            Text(stringResource(R.string.vnpay_action_view_appliances))
+                            Text(
+                                text = stringResource(R.string.vnpay_action_view_orders),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
                         }
 
                         Spacer(Modifier.height(HcSpacing.md))
 
                         OutlinedButton(
+                            onClick = onNavigateToAppliances,
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = HcTouchTarget.buttonHeight)
+                        ) {
+                            Icon(Icons.Default.Devices, contentDescription = null)
+                            Spacer(Modifier.width(HcSpacing.sm))
+                            Text(
+                                text = stringResource(R.string.vnpay_action_view_appliances),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
+                        }
+
+                        Spacer(Modifier.height(HcSpacing.md))
+
+                        TextButton(
                             onClick = onNavigateToHome,
                             shape = RoundedCornerShape(HcRadius.md),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(HcTouchTarget.buttonHeight)
+                                .heightIn(min = HcTouchTarget.minSize)
                         ) {
                             Icon(Icons.Default.Home, contentDescription = null)
                             Spacer(Modifier.width(HcSpacing.sm))
-                            Text(stringResource(R.string.vnpay_action_go_home))
+                            Text(
+                                text = stringResource(R.string.vnpay_action_go_home),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
                         }
                     } else {
                         Box(
@@ -230,7 +271,8 @@ fun Modifier.VnpayPaymentResultScreen(
                             text = stringResource(R.string.vnpay_payment_failed_title),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
                         )
 
                         Spacer(Modifier.height(HcSpacing.sm))
@@ -249,21 +291,50 @@ fun Modifier.VnpayPaymentResultScreen(
                             shape = RoundedCornerShape(HcRadius.md),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(HcTouchTarget.buttonHeight)
+                                .heightIn(min = HcTouchTarget.buttonHeight)
                         ) {
-                            Text(stringResource(R.string.vnpay_action_retry_payment))
+                            Text(
+                                text = stringResource(R.string.vnpay_action_retry_payment),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
                         }
 
                         Spacer(Modifier.height(HcSpacing.md))
 
                         OutlinedButton(
+                            onClick = onNavigateToOrders,
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = HcTouchTarget.buttonHeight)
+                        ) {
+                            Icon(Icons.Default.ReceiptLong, contentDescription = null)
+                            Spacer(Modifier.width(HcSpacing.sm))
+                            Text(
+                                text = stringResource(R.string.vnpay_action_view_orders),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
+                        }
+
+                        Spacer(Modifier.height(HcSpacing.md))
+
+                        TextButton(
                             onClick = onNavigateToHome,
                             shape = RoundedCornerShape(HcRadius.md),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(HcTouchTarget.buttonHeight)
+                                .heightIn(min = HcTouchTarget.minSize)
                         ) {
-                            Text(stringResource(R.string.vnpay_action_go_home))
+                            Text(
+                                text = stringResource(R.string.vnpay_action_go_home),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
                         }
                     }
                 }

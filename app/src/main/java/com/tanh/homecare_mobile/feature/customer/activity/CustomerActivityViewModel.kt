@@ -33,6 +33,8 @@ internal val PARTS_VISIBLE_BOOKING_STATUSES = setOf(
 data class ActivityUiState(
     val isLoading: Boolean = false,
     val orders: List<OrderResponse> = emptyList(),
+    val selectedOrder: OrderResponse? = null,
+    val isLoadingOrderDetail: Boolean = false,
     val bookings: List<BookingDto> = emptyList(),
     val serviceRequests: List<ServiceRequestDto> = emptyList(),
     val selectedBooking: BookingDto? = null,
@@ -65,8 +67,46 @@ class CustomerActivityViewModel(
         loadAll()
     }
 
-    fun refreshIfStale() {
-        if (refreshJob?.isActive != true && System.nanoTime() - fetchedAt >= 5_000_000_000L) loadAll()
+    fun refreshIfStale(minAgeMillis: Long = 2_000L) {
+        if (refreshJob?.isActive != true && System.nanoTime() - fetchedAt >= minAgeMillis * 1_000_000L) {
+            loadAll()
+        }
+    }
+
+    fun loadOrderDetail(orderId: String) {
+        val cached = _uiState.value.orders.firstOrNull { it.id == orderId }
+        _uiState.update {
+            it.copy(
+                selectedOrder = cached ?: it.selectedOrder?.takeIf { o -> o.id == orderId },
+                isLoadingOrderDetail = true
+            )
+        }
+        viewModelScope.launch {
+            val res = commerceRepository.getOrder(orderId)
+            res.fold(
+                onSuccess = { fresh ->
+                    _uiState.update { state ->
+                        val updatedOrders = if (state.orders.any { it.id == fresh.id }) {
+                            state.orders.map { if (it.id == fresh.id) fresh else it }
+                        } else {
+                            listOf(fresh) + state.orders
+                        }
+                        state.copy(
+                            orders = updatedOrders,
+                            selectedOrder = if (state.selectedOrder?.id == orderId || state.selectedOrder == null) fresh else state.selectedOrder,
+                            isLoadingOrderDetail = false
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isLoadingOrderDetail = false) }
+                }
+            )
+        }
+    }
+
+    fun clearSelectedOrder() {
+        _uiState.update { it.copy(selectedOrder = null, isLoadingOrderDetail = false) }
     }
 
     fun loadAll() {
@@ -209,7 +249,14 @@ class CustomerActivityViewModel(
         viewModelScope.launch {
             val res = commerceRepository.cancelOrder(orderId)
             res.fold(
-                onSuccess = { loadAll() },
+                onSuccess = { cancelled ->
+                    _uiState.update { state ->
+                        state.copy(
+                            selectedOrder = if (state.selectedOrder?.id == orderId) cancelled else state.selectedOrder
+                        )
+                    }
+                    loadAll()
+                },
                 onFailure = { err ->
                     _uiState.update { it.copy(errorMessage = err.message) }
                 }

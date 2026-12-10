@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.home.ProductGridCard
+import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.ensureActive
@@ -61,7 +65,9 @@ fun ProductSearchCatalogScreen(
     repository: CommerceRepository,
     initialCategory: String? = null,
     initialQuery: String? = null,
+    cartItemCount: Int = 0,
     onNavigateBack: () -> Unit,
+    onNavigateToCart: (() -> Unit)? = null,
     onNavigateToProductDetail: (String) -> Unit,
     onAddToCart: (ProductDto) -> Unit
 ) {
@@ -113,7 +119,14 @@ fun ProductSearchCatalogScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Tên phụ tùng hoặc model") },
+                        placeholder = {
+                            Text(
+                                text = "Tìm phụ tùng, linh kiện...",
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                         trailingIcon = {
@@ -129,7 +142,7 @@ fun ProductSearchCatalogScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(20.dp),
+                        shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth().padding(end = 12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -143,6 +156,17 @@ fun ProductSearchCatalogScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                    }
+                },
+                actions = {
+                    if (onNavigateToCart != null) {
+                        val cartLabel = if (cartItemCount > 0) "Giỏ hàng, $cartItemCount sản phẩm" else "Giỏ hàng"
+                        HcBadgedIconButton(
+                            icon = Icons.Default.ShoppingCart,
+                            contentDescription = cartLabel,
+                            badgeCount = cartItemCount,
+                            onClick = onNavigateToCart
+                        )
                     }
                 },
                 colors = hcPrimaryTopAppBarColors()
@@ -170,6 +194,8 @@ fun ProductSearchCatalogScreen(
                                 selected = inStockOnly,
                                 onClick = { inStockOnly = !inStockOnly },
                                 label = { Text("Còn hàng", fontSize = 12.sp) },
+                                shape = CircleShape,
+                                label = { Text("Còn hàng", fontSize = 12.sp, maxLines = 1, softWrap = false) },
                                 leadingIcon = {
                                     Icon(
                                         Icons.Filled.FilterList,
@@ -191,6 +217,8 @@ fun ProductSearchCatalogScreen(
                                 selected = isSelected,
                                 onClick = { selectedCategory = catKey },
                                 label = { Text(catLabel, fontSize = 12.sp) },
+                                shape = CircleShape,
+                                label = { Text(catLabel, fontSize = 12.sp, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer

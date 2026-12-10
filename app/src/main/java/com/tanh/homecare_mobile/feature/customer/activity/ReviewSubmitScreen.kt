@@ -307,7 +307,7 @@ fun ReviewSubmitScreen(
                             onClick = {
                                 selectedTags = if (isSelected) selectedTags - tag else selectedTags + tag
                             },
-                            label = { Text(tag, fontSize = 11.sp) }
+                            label = { Text(tag, fontSize = 12.sp) }
                         )
                     }
                 }

@@ -20,6 +20,7 @@ fun HcPriceText(
     modifier: Modifier = Modifier,
     isWarrantyZeroCost: Boolean = false,
     fontSize: TextUnit = 16.sp,
+    fontWeight: FontWeight = FontWeight.SemiBold,
     color: Color = Color.Unspecified
 ) {
     val resolvedColor = when {
@@ -32,6 +33,7 @@ fun HcPriceText(
             text = stringResource(R.string.price_warranty_zero_cost),
             fontSize = fontSize,
             fontWeight = FontWeight.Bold,
+            fontWeight = fontWeight,
             color = resolvedColor,
             modifier = modifier
         )
@@ -50,12 +52,14 @@ fun HcPriceText(
                 text = formatted,
                 fontSize = fontSize,
                 fontWeight = FontWeight.Bold,
+                fontWeight = fontWeight,
                 color = resolvedColor
             )
             Text(
                 text = " ₫",
                 fontSize = (fontSize.value * 0.8f).sp,
                 fontWeight = FontWeight.SemiBold,
+                fontWeight = fontWeight,
                 color = resolvedColor
             )
         }
