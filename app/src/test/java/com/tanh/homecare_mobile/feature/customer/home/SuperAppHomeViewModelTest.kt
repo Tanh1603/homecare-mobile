@@ -8,6 +8,7 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -286,5 +287,29 @@ class SuperAppHomeViewModelTest {
         assertEquals("/media/thumb.jpg", quoteService.thumbnailUrl)
         assertTrue(quoteService.isQuoteRequired)
         assertEquals("Khảo sát báo giá", quoteService.formattedPrice)
+    }
+
+    @Test
+    fun loadsActiveServiceCategoriesSortedByDisplayOrder() = runTest {
+        val commerceRepo = FakeCommerceRepository(fakeProducts, fakeServices)
+        val categoryBookingRepo = object : BookingRepository {
+            override suspend fun listServiceCategories(): Result<List<ServiceCategoryDto>> = Result.success(
+                listOf(
+                    ServiceCategoryDto(id = "2", code = "WASHER", name = "Máy giặt", displayOrder = 2, active = true),
+                    ServiceCategoryDto(id = "3", code = "INACTIVE", name = "Ẩn", displayOrder = 0, active = false),
+                    ServiceCategoryDto(id = "1", code = "AC", name = "Máy lạnh", displayOrder = 1, active = true)
+                )
+            )
+            override suspend fun listServices(category: String?) = Result.success(emptyList<ServiceOfferingDto>())
+            override suspend fun getProvider(providerId: String) = Result.failure<ProviderDto>(UnsupportedOperationException())
+            override suspend fun createBooking(request: CreateBookingRequest) = Result.failure<BookingDto>(UnsupportedOperationException())
+            override suspend fun getBooking(bookingId: String) = Result.failure<BookingDto>(UnsupportedOperationException())
+            override suspend fun listBookings(status: String?) = Result.success(emptyList<BookingDto>())
+        }
+
+        val viewModel = SuperAppHomeViewModel(commerceRepo, categoryBookingRepo)
+        advanceUntilIdle()
+
+        assertEquals(listOf("AC", "WASHER"), viewModel.uiState.value.serviceCategories.map { it.code })
     }
 }

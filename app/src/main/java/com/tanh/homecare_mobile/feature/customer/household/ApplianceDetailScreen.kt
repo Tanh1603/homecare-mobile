@@ -62,9 +62,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
-import com.tanh.homecare_mobile.ui.components.HcStatusBadge
-import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -759,63 +756,6 @@ private fun ApplianceInfoTab(
                                 valueColor = scheme.onPrimaryContainer
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = onRebookClick) {
-                            Text("Đặt lại dịch vụ")
-                        }
-                    }
-                }
-            }
-        }
-
-        if (compatibleParts.isNotEmpty()) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Linh kiện tương thích", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        compatibleParts.forEach { rec ->
-                            val isVerified = rec.compatibilityStatus == "VERIFIED_COMPATIBLE"
-                            val isIncompatible = rec.compatibilityStatus == "INCOMPATIBLE"
-                            val badgeText = when (rec.compatibilityStatus) {
-                                "VERIFIED_COMPATIBLE" -> "Tương thích đã xác minh"
-                                "INCOMPATIBLE" -> "Không tương thích"
-                                else -> "Chưa xác minh tương thích"
-                            }
-                            val badgeColor = when (rec.compatibilityStatus) {
-                                "VERIFIED_COMPATIBLE" -> MaterialTheme.hcSemanticColors.success
-                                "INCOMPATIBLE" -> MaterialTheme.colorScheme.onErrorContainer
-                                else -> MaterialTheme.hcSemanticColors.warning
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                                    .padding(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = rec.product.name,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = rec.product.formattedPrice,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
                         if (!device.isArchived) {
                             Spacer(Modifier.height(HcSpacing.sm))
                             OutlinedButton(
@@ -839,8 +779,6 @@ private fun ApplianceInfoTab(
         if (autoWarranty != null) {
             item {
                 Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
                     shape = RoundedCornerShape(HcRadius.lg),
                     colors = CardDefaults.cardColors(containerColor = semantic.successContainer),
                     modifier = Modifier.fillMaxWidth()
@@ -852,23 +790,12 @@ private fun ApplianceInfoTab(
                         Icon(
                             Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = MaterialTheme.hcSemanticColors.success,
-                            modifier = Modifier.size(24.dp)
                             tint = semantic.success,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(Modifier.width(HcSpacing.md))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Nguồn gốc: Kích hoạt tự động từ đơn hàng",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.hcSemanticColors.success,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = "Thiết bị mua từ đơn hàng trên HomeCare và đã được kích hoạt bảo hành điện tử chính hãng.",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.hcSemanticColors.success
                                 text = "Bảo hành điện tử tự kích hoạt",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = semantic.success
@@ -989,7 +916,7 @@ private fun ApplianceInfoTab(
                                     if (!isIncompatible && !device.isArchived) {
                                         OutlinedButton(
                                             onClick = { onBuyCompatiblePartClick(rec.product) },
-                                            enabled = rec.product.isAvailableInStock,
+                                            enabled = rec.product.inStock,
                                             shape = RoundedCornerShape(HcRadius.md),
                                             modifier = Modifier.heightIn(min = HcTouchTarget.buttonHeight)
                                         ) {
@@ -1028,26 +955,6 @@ private fun ApplianceWarrantyTab(
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-    } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            items(warranties, key = { it.id }) { war ->
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (war.isActive) MaterialTheme.hcSemanticColors.successContainer else MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
 
         errorMessage != null && warranties.isEmpty() -> {
             HcErrorView(
@@ -1120,18 +1027,6 @@ private fun ApplianceWarrantyTab(
                             val startText = formatIsoDateVi(war.startsOn) ?: war.startsOn ?: "---"
                             val endText = formatIsoDateVi(war.endsOn) ?: war.endsOn ?: "---"
                             Text(
-                                text = war.providerName,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = if (war.isActive) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = if (war.isActive) "CÒN HẠN BẢO HÀNH" else "HẾT HẠN",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = if (war.isActive) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                                 text = "Thời hạn: Từ $startText đến $endText",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant
@@ -1145,37 +1040,6 @@ private fun ApplianceWarrantyTab(
                                 )
                             }
 
-                        Text(
-                            text = "Thời hạn: Từ ${war.startsOn ?: "---"} đến ${war.endsOn ?: "---"}",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        if (!war.notes.isNullOrBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Ghi chú: ${war.notes}",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-
-                        // Nút yêu cầu bảo hành 0 ₫
-                        Button(
-                            onClick = { onClaimWarrantyClick(deviceId, war.id) },
-                            enabled = war.isActive,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Yêu cầu bảo hành miễn phí 0 ₫", fontWeight = FontWeight.Bold)
                             if (!isArchived) {
                                 Spacer(Modifier.height(HcSpacing.xs))
                                 Button(

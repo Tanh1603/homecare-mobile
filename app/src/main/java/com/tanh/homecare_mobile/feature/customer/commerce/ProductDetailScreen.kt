@@ -415,7 +415,6 @@ fun ProductDetailScreen(
 
                         if (prd.hasWarranty) {
                             Card(
-                                shape = RoundedCornerShape(HcRadius.md),
                                 shape = RoundedCornerShape(HcRadius.lg),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
                                 modifier = Modifier.fillMaxWidth()
@@ -451,11 +450,7 @@ fun ProductDetailScreen(
 
                         if (prd.isReturnable) {
                             Card(
-<<<<<<< HEAD
-                                shape = RoundedCornerShape(HcRadius.md),
-=======
                                 shape = RoundedCornerShape(HcRadius.lg),
->>>>>>> 3fb01f335a539cf9bec729757c58ae8af7bc05bd
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.infoContainer),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

@@ -91,13 +91,37 @@ fun Modifier.CustomerProfileScreen(
     val userFullName = currentUser?.userMetadata?.get("full_name")?.toString()?.removeSurrounding("\"")
         ?.takeIf { it.isNotBlank() } ?: "Khách hàng HomeCare"
 
+    val scheme = MaterialTheme.colorScheme
     Column(
-        modifier = fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Surface(color = scheme.primary) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tài khoản",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = scheme.onPrimary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Spacer(modifier = Modifier.height(4.dp))
 
         // 1. Profile Header Card
         Card(
@@ -193,28 +217,28 @@ fun Modifier.CustomerProfileScreen(
                 ProfileMenuItem(
                     icon = Icons.Default.Devices,
                     title = "Thiết bị trong gia đình",
-                    subtitle = "Quản lý máy lạnh, máy giặt, tủ lạnh...",
+                    subtitle = "Máy lạnh, máy giặt, tủ lạnh",
                     onClick = onNavigateToDevices
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.LocationOn,
                     title = "Sổ địa chỉ",
-                    subtitle = "Quản lý địa chỉ nhận hàng và sửa chữa",
+                    subtitle = "Địa chỉ sửa chữa & nhận hàng",
                     onClick = onNavigateToAddressBook
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.Handyman,
                     title = "Đặt dịch vụ sửa chữa & bảo trì",
-                    subtitle = "Kỹ thuật viên tận nơi, AI điều phối nhanh",
+                    subtitle = "Đặt lịch thợ sửa chữa tận nhà",
                     onClick = onNavigateToServices
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.Security,
                     title = "Bảo hành điện tử",
-                    subtitle = "Tra cứu và kích hoạt quyền lợi bảo hành",
+                    subtitle = "Tra cứu quyền lợi bảo hành",
                     onClick = onNavigateToDevices
                 )
             }
@@ -242,14 +266,14 @@ fun Modifier.CustomerProfileScreen(
                 ProfileMenuItem(
                     icon = Icons.Default.LockReset,
                     title = "Đổi mật khẩu",
-                    subtitle = "Cập nhật mật khẩu tài khoản HomeCare",
+                    subtitle = "Cập nhật mật khẩu",
                     onClick = onNavigateToForgotPassword
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ProfileMenuItem(
                     icon = Icons.Default.HeadsetMic,
                     title = "Tổng đài hỗ trợ 24/7",
-                    subtitle = "Hotline: 1900 8821 (Miễn phí cước gọi)",
+                    subtitle = "Hotline: 1900 8821",
                     onClick = {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_DIAL, "tel:19008821".toUri()))
@@ -260,7 +284,7 @@ fun Modifier.CustomerProfileScreen(
                 ProfileMenuItem(
                     icon = Icons.Default.Policy,
                     title = "Điều khoản & Chính sách HomeCare",
-                    subtitle = "Quy định bảo mật và bảo hành minh bạch",
+                    subtitle = "Bảo mật, bảo hành & đổi trả",
                     onClick = { showPolicyDialog = true }
                 )
             }
@@ -349,6 +373,7 @@ fun Modifier.CustomerProfileScreen(
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
         Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 
     if (showLogoutDialog) {

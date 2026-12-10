@@ -2,11 +2,13 @@ package com.tanh.homecare_mobile.feature.customer.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,7 @@ data class SuperAppHomeUiState(
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val selectedCategory: String? = null,
+    val serviceCategories: List<ServiceCategoryDto> = emptyList(),
     val products: List<ProductDto> = emptyList(),
     val featuredServices: List<ServiceOfferingItemDto> = emptyList(),
     val activeBookings: List<BookingDto> = emptyList(),
@@ -48,9 +51,6 @@ internal fun sortActiveBookingsForHome(bookings: List<BookingDto>): List<Booking
         )
     )
 
-private fun parseBookingInstantMillis(value: String?): Long? {
-    val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return runCatching { java.time.Instant.parse(trimmed).toEpochMilli() }.getOrNull()
 private val BOOKING_TIME_FORMATS = listOf(
     "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
     "yyyy-MM-dd'T'HH:mm:ssXXX",
@@ -96,7 +96,7 @@ class SuperAppHomeViewModel(
                 )
             }
 
-            val (productsResult, servicesResult, bookingsResult) = coroutineScope {
+            val (productsResult, servicesResult, bookingsResult, categoriesResult) = coroutineScope {
                 val productsDeferred = async {
                     repository.getProducts(category = _uiState.value.selectedCategory)
                 }
@@ -106,10 +106,33 @@ class SuperAppHomeViewModel(
                 val bookingsDeferred = async {
                     bookingRepository?.listBookings() ?: Result.success(emptyList())
                 }
-                Triple(productsDeferred.await(), servicesDeferred.await(), bookingsDeferred.await())
+                val categoriesDeferred = async {
+                    bookingRepository?.listServiceCategories() ?: Result.success(emptyList())
+                }
+                listOf(
+                    productsDeferred.await(),
+                    servicesDeferred.await(),
+                    bookingsDeferred.await(),
+                    categoriesDeferred.await()
+                )
             }
 
-            val activeBookings = bookingsResult.getOrNull()
+            @Suppress("UNCHECKED_CAST")
+            val typedProducts = productsResult as Result<List<ProductDto>>
+            @Suppress("UNCHECKED_CAST")
+            val typedServices = servicesResult as Result<List<ServiceOfferingItemDto>>
+            @Suppress("UNCHECKED_CAST")
+            val typedBookings = bookingsResult as Result<List<BookingDto>>
+            @Suppress("UNCHECKED_CAST")
+            val typedCategories = categoriesResult as Result<List<ServiceCategoryDto>>
+
+            val loadedCategories = typedCategories.getOrNull()
+                ?.filter { it.active }
+                ?.sortedBy { it.displayOrder }
+                ?.also { if (it.isNotEmpty()) updateDynamicServiceCategories(it) }
+                ?: _uiState.value.serviceCategories
+
+            val activeBookings = typedBookings.getOrNull()
                 ?.filter { it.status.uppercase() !in TERMINAL_BOOKING_STATUSES }
                 ?.let(::sortActiveBookingsForHome)
                 ?: _uiState.value.activeBookings
@@ -118,12 +141,13 @@ class SuperAppHomeViewModel(
                 current.copy(
                     isLoading = false,
                     isRefreshing = false,
-                    products = productsResult.getOrDefault(current.products),
-                    featuredServices = servicesResult.getOrDefault(current.featuredServices),
+                    serviceCategories = loadedCategories,
+                    products = typedProducts.getOrDefault(current.products),
+                    featuredServices = typedServices.getOrDefault(current.featuredServices),
                     activeBookings = activeBookings,
-                    activeBookingsError = bookingsResult.exceptionOrNull()?.message,
-                    errorMessage = if (servicesResult.isFailure && productsResult.isFailure) {
-                        servicesResult.exceptionOrNull()?.message ?: productsResult.exceptionOrNull()?.message
+                    activeBookingsError = typedBookings.exceptionOrNull()?.message,
+                    errorMessage = if (typedServices.isFailure && typedProducts.isFailure) {
+                        typedServices.exceptionOrNull()?.message ?: typedProducts.exceptionOrNull()?.message
                     } else null
                 )
             }

@@ -1,6 +1,5 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -164,15 +163,6 @@ fun ServiceCatalogScreen(
     Scaffold(
         contentWindowInsets = if (presentation == CatalogPresentation.Tab) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            TopAppBar(
-                title = { Text("Dịch vụ sửa chữa & Bảo dưỡng") },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-                    }
-                },
-                colors = hcPrimaryTopAppBarColors()
-            )
             if (presentation == CatalogPresentation.Standalone) {
                 TopAppBar(
                     title = { Text("Dịch vụ sửa chữa & Bảo dưỡng") },
@@ -189,28 +179,6 @@ fun ServiceCatalogScreen(
     ) { paddingValues ->
         val scheme = MaterialTheme.colorScheme
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(scheme.background)
-                .padding(paddingValues),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item(key = "catalog-search-band") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(scheme.primary)
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = catalogState.searchQuery,
-                            onValueChange = { viewModel.updateSearchQuery(it) },
-                            placeholder = { Text("Tìm dịch vụ hoặc đơn vị...") },
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
@@ -219,12 +187,10 @@ fun ServiceCatalogScreen(
             verticalArrangement = Arrangement.spacedBy(if (showSearchSuggestions) 0.dp else HcSpacing.md)
         ) {
             item(key = "catalog-search-band") {
-                val useSurfaceHeader = presentation != CatalogPresentation.Standalone
-                val useTintedInput = presentation == CatalogPresentation.Tab
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (useSurfaceHeader) scheme.surface else scheme.primary)
+                        .background(scheme.primary)
                         .padding(start = HcSpacing.base, end = HcSpacing.base, top = HcSpacing.sm, bottom = HcSpacing.sm)
                 ) {
                     Row(
@@ -243,7 +209,7 @@ fun ServiceCatalogScreen(
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Quay lại",
-                                    tint = scheme.onSurface
+                                    tint = scheme.onPrimary
                                 )
                             }
                         }
@@ -273,98 +239,6 @@ fun ServiceCatalogScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = scheme.surface,
-                                unfocusedContainerColor = scheme.surface,
-                                focusedBorderColor = scheme.surface,
-                                unfocusedBorderColor = scheme.surface
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Button(
-                            onClick = { showFilterSheet = true },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = scheme.surface,
-                                contentColor = scheme.primary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.heightIn(min = 52.dp)
-                        ) {
-                            Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (activeFilterCount > 0) "Lọc ($activeFilterCount)" else "Lọc",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "catalog-categories-band") {
-                Surface(color = scheme.surface) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        LazyRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            item(key = "ALL") {
-                                FilterChip(
-                                    selected = selectedCategory == null,
-                                    onClick = { viewModel.loadServices(null) },
-                                    label = { Text("Tất cả", fontSize = 12.sp) }
-                                )
-                            }
-                            items(catalogState.categories, key = { it.code }) { category ->
-                                val thumbUrl = category.thumbnailUrl
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
-                                FilterChip(
-                                    selected = selectedCategory == category.code,
-                                    onClick = { viewModel.loadServices(category.code) },
-                                    leadingIcon = thumbUrl?.let { url ->
-                                        {
-                                            AsyncImage(
-                                                model = url,
-                                                contentDescription = category.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clip(CircleShape)
-                                            )
-                                        }
-                                    },
-                                    label = { Text(category.name, fontSize = 12.sp) }
-                                )
-                            }
-                        }
-
-                        if (catalogState.categoriesError != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Không tải được danh mục dịch vụ",
-                                    fontSize = 12.sp,
-                                    color = scheme.error
-                                )
-                                TextButton(onClick = { viewModel.loadCategories() }) {
-                                    Text("Thử lại", fontSize = 12.sp)
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = scheme.outlineVariant)
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
                                 onSearch = {
@@ -375,14 +249,10 @@ fun ServiceCatalogScreen(
                             ),
                             shape = CircleShape,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = if (useTintedInput) scheme.surfaceVariant.copy(alpha = 0.55f) else scheme.surface,
-                                unfocusedContainerColor = if (useTintedInput) scheme.surfaceVariant.copy(alpha = 0.55f) else scheme.surface,
-                                focusedBorderColor = if (useSurfaceHeader) scheme.primary else scheme.surface,
-                                unfocusedBorderColor = when {
-                                    presentation == CatalogPresentation.Search -> scheme.primary
-                                    presentation == CatalogPresentation.Tab -> scheme.outlineVariant
-                                    else -> scheme.surface
-                                }
+                                focusedContainerColor = scheme.surface,
+                                unfocusedContainerColor = scheme.surface,
+                                focusedBorderColor = scheme.surface,
+                                unfocusedBorderColor = scheme.surface
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -400,18 +270,9 @@ fun ServiceCatalogScreen(
                             Button(
                                 onClick = { showFilterSheet = true },
                                 shape = RoundedCornerShape(HcRadius.md),
-                                border = if (useSurfaceHeader && !hasActiveFilters) {
-                                    BorderStroke(1.dp, scheme.outlineVariant)
-                                } else {
-                                    null
-                                },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = when {
-                                        hasActiveFilters -> scheme.primaryContainer
-                                        presentation == CatalogPresentation.Search -> scheme.surfaceVariant
-                                        else -> scheme.surface
-                                    },
-                                    contentColor = if (hasActiveFilters) scheme.onPrimaryContainer else scheme.onSurface
+                                    containerColor = if (hasActiveFilters) scheme.primaryContainer else scheme.surface,
+                                    contentColor = if (hasActiveFilters) scheme.onPrimaryContainer else scheme.primary
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier.heightIn(min = 52.dp)
@@ -432,17 +293,6 @@ fun ServiceCatalogScreen(
                 }
             }
 
-            when {
-                catalogState.isLoading -> {
-                    item(key = "catalog-loading") {
-                        HcListSkeleton(
-                            itemCount = 4,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                        )
-                    }
-                }
             if (!showSearchSuggestions) {
                 item(key = "catalog-categories-band") {
                 Surface(color = scheme.surface) {
@@ -776,14 +626,6 @@ fun ServiceCatalogScreen(
                                     onServiceSelected(srv.id, srv.providerId)
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                        ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
                             shape = RoundedCornerShape(HcRadius.lg),
                             colors = CardDefaults.cardColors(containerColor = scheme.surface),
                             border = BorderStroke(1.dp, scheme.outlineVariant),
@@ -818,7 +660,6 @@ fun ServiceCatalogScreen(
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
                                                     .heightIn(min = 48.dp)
                                                     .clickable {
                                                         onProviderClick(srv.providerId)

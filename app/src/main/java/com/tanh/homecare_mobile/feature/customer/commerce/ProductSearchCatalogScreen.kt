@@ -193,7 +193,6 @@ fun ProductSearchCatalogScreen(
                             FilterChip(
                                 selected = inStockOnly,
                                 onClick = { inStockOnly = !inStockOnly },
-                                label = { Text("Còn hàng", fontSize = 12.sp) },
                                 shape = CircleShape,
                                 label = { Text("Còn hàng", fontSize = 12.sp, maxLines = 1, softWrap = false) },
                                 leadingIcon = {
@@ -216,7 +215,6 @@ fun ProductSearchCatalogScreen(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { selectedCategory = catKey },
-                                label = { Text(catLabel, fontSize = 12.sp) },
                                 shape = CircleShape,
                                 label = { Text(catLabel, fontSize = 12.sp, maxLines = 1, softWrap = false) },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -246,9 +244,9 @@ fun ProductSearchCatalogScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(products, key = { it.id }) { product ->
                         ProductGridCard(

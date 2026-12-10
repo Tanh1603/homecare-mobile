@@ -435,12 +435,6 @@ fun TechJobDetailScreen(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(HcSpacing.sm))
-                        HcOutlinedButton(
-                            text = "Nhật ký Audit",
-                            onClick = { onNavigateToTimeline(bookingId) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
 
@@ -452,21 +446,6 @@ fun TechJobDetailScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(HcSpacing.md)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "BIÊN BẢN CẬP NHẬT TẠI HIỆN TRƯỜNG (${job.workUpdates.size})",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            TextButton(onClick = { onNavigateToTimeline(bookingId) }) {
-                                Text("Nhật ký Audit", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.ExtraBold)
-                            }
-                        }
                         Text(
                             text = "BIÊN BẢN CẬP NHẬT TẠI HIỆN TRƯỜNG (${job.workUpdates.size})",
                             style = MaterialTheme.typography.labelMedium,
@@ -502,7 +481,7 @@ fun TechJobDetailScreen(
                             }
                         } else {
                             Text(
-                                text = "Chưa có bước tác nghiệp nào được ghi nhận. Hãy bấm Check-in Đã đến nơi khi có mặt tại nhà khách.",
+                                text = "Chưa có cập nhật. Bấm B1: Đã đến nơi khi tới nhà khách.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

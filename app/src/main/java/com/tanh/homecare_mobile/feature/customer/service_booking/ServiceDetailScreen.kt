@@ -275,8 +275,6 @@ fun ServiceDetailScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(HcRadius.md),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         shape = RoundedCornerShape(HcRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -342,8 +340,6 @@ fun ServiceDetailScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(HcRadius.md),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         shape = RoundedCornerShape(HcRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)

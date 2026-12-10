@@ -51,22 +51,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-<<<<<<< HEAD
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
-=======
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
->>>>>>> 3fb01f335a539cf9bec729757c58ae8af7bc05bd
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,10 +89,7 @@ import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-<<<<<<< HEAD
-=======
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
->>>>>>> 3fb01f335a539cf9bec729757c58ae8af7bc05bd
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
@@ -164,152 +149,70 @@ fun CustomerActivityListScreen(
     val showServices = categoryFilter == 0 || categoryFilter == 1
     val showOrders = categoryFilter == 0 || categoryFilter == 2
 
-<<<<<<< HEAD
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Hoạt động & Lịch sử") },
-                colors = hcPrimaryTopAppBarColors()
-            )
-        },
-        modifier = modifier
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(paddingValues)
-        ) {
-            val scheme = MaterialTheme.colorScheme
-            val selectedTabIndex = if (showHistory) 1 else 0
-            PrimaryTabRow(
-                selectedTabIndex = selectedTabIndex,
-                containerColor = scheme.primary,
-                contentColor = scheme.onPrimary,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedTabIndex),
-                        color = scheme.onPrimary
-                    )
-                },
-                divider = {}
-            ) {
-                Tab(
-                    selected = !showHistory,
-                    onClick = { showHistory = false },
-                    selectedContentColor = scheme.onPrimary,
-                    unselectedContentColor = scheme.onPrimary.copy(alpha = 0.75f),
-                    text = {
-                        Text(
-                            text = "Đang xử lý",
-                            fontWeight = if (!showHistory) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                )
-                Tab(
-                    selected = showHistory,
-                    onClick = { showHistory = true },
-                    selectedContentColor = scheme.onPrimary,
-                    unselectedContentColor = scheme.onPrimary.copy(alpha = 0.75f),
-                    text = {
-                        Text(
-                            text = "Lịch sử",
-                            fontWeight = if (showHistory) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                )
-            }
-
-            Surface(color = scheme.surface) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-                    ) {
-                        FilterChip(
-                            selected = categoryFilter == 0,
-                            onClick = { categoryFilter = 0 },
-                            label = { Text("Tất cả") }
-                        )
-                        FilterChip(
-                            selected = categoryFilter == 1,
-                            onClick = { categoryFilter = 1 },
-                            label = { Text(stringResource(R.string.activity_bookings)) }
-                        )
-                        FilterChip(
-                            selected = categoryFilter == 2,
-                            onClick = { categoryFilter = 2 },
-                            label = { Text(stringResource(R.string.activity_orders)) }
-                        )
-                    }
-                    HorizontalDivider(color = scheme.outlineVariant)
-                }
-=======
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(scheme.background)
     ) {
-        Surface(color = scheme.surface) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    shape = CircleShape,
-                    color = scheme.surfaceVariant.copy(alpha = 0.7f),
-                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.6f)),
+        Surface(color = scheme.primary) {
+            Surface(
+                shape = CircleShape,
+                color = scheme.onPrimary.copy(alpha = 0.16f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = HcSpacing.base,
+                        end = HcSpacing.base,
+                        top = HcSpacing.sm,
+                        bottom = HcSpacing.md
+                    )
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = HcSpacing.base,
-                            end = HcSpacing.base,
-                            top = HcSpacing.md,
-                            bottom = HcSpacing.xs
-                        )
+                        .padding(4.dp)
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp)
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val segmentOptions = listOf(
-                            false to "Đang xử lý",
-                            true to "Lịch sử"
-                        )
-                        segmentOptions.forEach { (historyOption, label) ->
-                            val isSelected = showHistory == historyOption
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = HcTouchTarget.minSize)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) scheme.primary else Color.Transparent)
-                                    .selectable(
-                                        selected = isSelected,
-                                        role = Role.Tab,
-                                        onClick = { showHistory = historyOption }
-                                    )
-                                    .padding(horizontal = HcSpacing.sm),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (isSelected) scheme.onPrimary else scheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                    val segmentOptions = listOf(
+                        false to "Đang xử lý",
+                        true to "Lịch sử"
+                    )
+                    segmentOptions.forEach { (historyOption, label) ->
+                        val isSelected = showHistory == historyOption
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = HcTouchTarget.minSize)
+                                .clip(CircleShape)
+                                .background(if (isSelected) scheme.surface else Color.Transparent)
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.Tab,
+                                    onClick = { showHistory = historyOption }
                                 )
-                            }
+                                .padding(horizontal = HcSpacing.sm),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) scheme.primary else scheme.onPrimary,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
+                            )
                         }
                     }
                 }
+            }
+        }
 
+        Surface(color = scheme.surface) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 val chipColors = FilterChipDefaults.filterChipColors(
                     containerColor = scheme.surface,
                     selectedContainerColor = scheme.primaryContainer,
@@ -389,7 +292,6 @@ fun CustomerActivityListScreen(
                     }
                 }
                 HorizontalDivider(color = scheme.outlineVariant)
->>>>>>> 3fb01f335a539cf9bec729757c58ae8af7bc05bd
             }
         }
 
@@ -772,18 +674,11 @@ private fun OrderSummaryCard(
                                 .heightIn(min = HcTouchTarget.minSize)
                         ) {
                             Text(
-<<<<<<< HEAD
-                                text = "Đã đặt lịch lắp đặt",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.hcSemanticColors.success,
-                                fontWeight = FontWeight.Medium
-=======
                                 text = "Đặt lịch lắp đặt",
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.basicMarquee()
->>>>>>> 3fb01f335a539cf9bec729757c58ae8af7bc05bd
                             )
                         }
                     }
@@ -952,30 +847,8 @@ private fun OrderDetailBottomSheet(
                         )
                         if (line.deliveredQuantity > 0) {
                             Text(
-<<<<<<< HEAD
-                                text = "Đã hoàn tất lắp đặt",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.hcSemanticColors.success,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        order.installProductReady && order.installConsentAccepted && installLineId != null &&
-                            (order.installEntitlementStatus == null || order.installEntitlementStatus == "ACTIVE") -> {
-                            Button(
-                                onClick = { onBookInstall(order.installOfferingId, installLineId) },
-                                shape = RoundedCornerShape(HcRadius.sm)
-                            ) {
-                                Text("Đặt lịch lắp đặt", fontSize = 12.sp)
-                            }
-                        }
-                        !order.installProductReady -> {
-                            Text(
-                                text = "Chờ nhận hàng để đặt lắp đặt",
-                                fontSize = 12.sp,
-=======
                                 text = "Đã giao ${line.deliveredQuantity}/${line.quantity}",
                                 style = MaterialTheme.typography.bodySmall,
->>>>>>> 3fb01f335a539cf9bec729757c58ae8af7bc05bd
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

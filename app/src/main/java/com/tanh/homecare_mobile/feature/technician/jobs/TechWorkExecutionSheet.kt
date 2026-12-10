@@ -230,11 +230,11 @@ fun TechWorkExecutionSheet(
         ) {
             Text(
                 text = when (actionKind) {
-                    "ARRIVED" -> if (isSurvey) "Đến nơi khảo sát" else "Bước 1/4: Check-in Đã đến nơi & Chụp ảnh trước sửa"
-                    "DIAGNOSED" -> if (isSurvey) "Kết quả khảo sát" else "Bước 2/4: Chẩn đoán & Báo giá vật tư phát sinh"
-                    "IN_PROGRESS", "STARTED" -> "Bước 3/4: Bắt đầu thực hiện sửa chữa"
-                    "COMPLETED" -> "Bước 4/4: Nghiệm thu & Bàn giao thiết bị"
-                    else -> "Ghi chú kỹ thuật bổ sung"
+                    "ARRIVED" -> if (isSurvey) "Đến nơi khảo sát" else "B1: Đã đến nơi & ảnh trước sửa"
+                    "DIAGNOSED" -> if (isSurvey) "Kết quả khảo sát" else "B2: Chẩn đoán & vật tư"
+                    "IN_PROGRESS", "STARTED" -> "B3: Bắt đầu sửa chữa"
+                    "COMPLETED" -> "B4: Nghiệm thu & bàn giao"
+                    else -> "Ghi chú kỹ thuật"
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold

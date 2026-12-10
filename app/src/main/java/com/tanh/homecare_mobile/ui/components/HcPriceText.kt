@@ -32,7 +32,6 @@ fun HcPriceText(
         Text(
             text = stringResource(R.string.price_warranty_zero_cost),
             fontSize = fontSize,
-            fontWeight = FontWeight.Bold,
             fontWeight = fontWeight,
             color = resolvedColor,
             modifier = modifier
@@ -51,14 +50,12 @@ fun HcPriceText(
             Text(
                 text = formatted,
                 fontSize = fontSize,
-                fontWeight = FontWeight.Bold,
                 fontWeight = fontWeight,
                 color = resolvedColor
             )
             Text(
                 text = " ₫",
                 fontSize = (fontSize.value * 0.8f).sp,
-                fontWeight = FontWeight.SemiBold,
                 fontWeight = fontWeight,
                 color = resolvedColor
             )
