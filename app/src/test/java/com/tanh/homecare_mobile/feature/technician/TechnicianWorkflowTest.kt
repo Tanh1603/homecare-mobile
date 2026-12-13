@@ -71,8 +71,16 @@ class TechnicianWorkflowTest {
         val survey = BookingDto(id = "survey", serviceId = "service", address = "Địa chỉ khách",
             status = "ASSIGNED", purpose = "DIAGNOSTIC")
         assertNull(TechnicianWorkflowValidator.nextSurveyAction(survey.copy(assignmentStatus = "OFFERED")))
+        assertNull(TechnicianWorkflowValidator.nextSurveyAction(survey.copy(assignmentStatus = "PLANNED")))
         assertNull(TechnicianWorkflowValidator.nextSurveyAction(survey.copy(assignmentStatus = "REASSIGNING")))
         assertEquals("ARRIVED", TechnicianWorkflowValidator.nextSurveyAction(survey.copy(assignmentStatus = "COMMITTED")))
+
+        assertFalse(TechnicianWorkflowValidator.hasPendingOffer(survey.copy(assignmentStatus = "PLANNED")))
+        assertFalse(TechnicianWorkflowValidator.canWorkOnAssignment(survey.copy(assignmentStatus = "PLANNED")))
+        assertTrue(TechnicianWorkflowValidator.hasPendingOffer(survey.copy(assignmentStatus = "OFFERED")))
+        assertFalse(TechnicianWorkflowValidator.canWorkOnAssignment(survey.copy(assignmentStatus = "OFFERED")))
+        assertFalse(TechnicianWorkflowValidator.hasPendingOffer(survey.copy(assignmentStatus = "COMMITTED")))
+        assertTrue(TechnicianWorkflowValidator.canWorkOnAssignment(survey.copy(assignmentStatus = "COMMITTED")))
     }
 
     @Test

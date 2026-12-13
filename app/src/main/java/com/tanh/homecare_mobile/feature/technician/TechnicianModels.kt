@@ -217,8 +217,7 @@ object TechnicianWorkflowValidator {
 
     fun hasPendingOffer(job: BookingDto): Boolean =
         job.status == "ASSIGNED" &&
-            (job.assignmentStatus.equals("OFFERED", ignoreCase = true) ||
-                job.assignmentStatus.equals("PLANNED", ignoreCase = true))
+            job.assignmentStatus.equals("OFFERED", ignoreCase = true)
 
     fun canWorkOnAssignment(job: BookingDto): Boolean =
         job.assignmentStatus == null || job.assignmentStatus.equals("COMMITTED", ignoreCase = true)
