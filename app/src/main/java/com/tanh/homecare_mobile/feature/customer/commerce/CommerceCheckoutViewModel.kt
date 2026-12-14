@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.commerce
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +22,8 @@ sealed interface CheckoutUiState {
 class CommerceCheckoutViewModel(
     val cartManager: CartManager,
     private val repository: CommerceRepository,
-    private var pendingStore: PendingCheckoutStore = InMemoryPendingCheckoutStore()
+    private val pendingStore: PendingCheckoutStore = InMemoryPendingCheckoutStore(),
+    private val accountScopeProvider: () -> String = { "default" }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Idle)
@@ -29,12 +31,6 @@ class CommerceCheckoutViewModel(
     private val _codEnabled = MutableStateFlow(false)
     val codEnabled: StateFlow<Boolean> = _codEnabled.asStateFlow()
     private var lastInstallationRequest: InstallationRequest? = null
-
-    fun attachPendingStore(store: PendingCheckoutStore) {
-        if (pendingStore is InMemoryPendingCheckoutStore) {
-            pendingStore = store
-        }
-    }
 
     fun loadCapabilities() {
         viewModelScope.launch {
@@ -99,7 +95,17 @@ class CommerceCheckoutViewModel(
         lastInstallationRequest = InstallationRequest(installOfferingId, serviceAddressId)
 
         viewModelScope.launch {
-            val orderIdempotencyKey = pendingStore.getOrCreateOrderKey(fingerprint)
+            val accountScope = accountScopeProvider()
+            val orderIdempotencyKey = try {
+                pendingStore.getOrCreateOrderKey(accountScope, fingerprint)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = CheckoutUiState.Error(
+                    "Không thể lưu trạng thái đơn hàng tạm thời. Vui lòng thử lại."
+                )
+                return@launch
+            }
             val orderRes = repository.createOrderWithAddress(
                 items = orderLines,
                 shippingAddress = shippingAddress.trim().ifBlank { null },
@@ -115,7 +121,13 @@ class CommerceCheckoutViewModel(
             orderRes.fold(
                 onSuccess = { order ->
                     // Order is already persisted and stock reserved; clear cart & persisted draft key so retries cannot duplicate orders.
-                    pendingStore.clearPendingOrder()
+                    try {
+                        pendingStore.clearPendingOrder(accountScope)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Order already succeeded on server; ignore best-effort cleanup error.
+                    }
                     cartManager.clearCart()
                     if (order.isCod) {
                         _uiState.value = CheckoutUiState.CodOrderConfirmed(order)
@@ -149,7 +161,14 @@ class CommerceCheckoutViewModel(
 
     fun clearPendingPaymentAttempt(orderId: String) {
         viewModelScope.launch {
-            pendingStore.clearPendingPayment(orderId)
+            val accountScope = accountScopeProvider()
+            try {
+                pendingStore.clearPendingPayment(accountScope, orderId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort cleanup after payment result.
+            }
         }
     }
 
@@ -158,7 +177,17 @@ class CommerceCheckoutViewModel(
         orderTotalAmount: Long? = null,
         forceNewAttempt: Boolean = false
     ) {
-        val paymentKey = pendingStore.getOrCreatePaymentKey(orderId, forceNewAttempt = forceNewAttempt)
+        val accountScope = accountScopeProvider()
+        val paymentKey = try {
+            pendingStore.getOrCreatePaymentKey(accountScope, orderId, forceNewAttempt = forceNewAttempt)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _uiState.value = CheckoutUiState.Error(
+                "Không thể lưu mã thanh toán tạm thời. Vui lòng thử lại."
+            )
+            return
+        }
         val paymentRes = repository.createPaymentAttempt(
             orderId = orderId,
             returnUrl = "homecare://payment-result",
@@ -172,7 +201,13 @@ class CommerceCheckoutViewModel(
                         paymentUrl = attempt.paymentUrl
                     )
                 } else if (orderTotalAmount == 0L) {
-                    pendingStore.clearPendingPayment(orderId)
+                    try {
+                        pendingStore.clearPendingPayment(accountScope, orderId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Payment already succeeded.
+                    }
                     _uiState.value = CheckoutUiState.PaymentSuccess(orderId)
                 } else {
                     _uiState.value = CheckoutUiState.Error("Không nhận được liên kết thanh toán")
