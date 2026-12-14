@@ -48,6 +48,9 @@ interface CommerceApiService {
         @Query("merchantOrgId") merchantOrgId: String
     ): Response<ApiEnvelope<List<ServiceOfferingItemDto>>>
 
+    @GET("orders/capabilities")
+    suspend fun getCapabilities(): Response<ApiEnvelope<CommerceCapabilitiesResponse>>
+
     @POST("orders")
     suspend fun createOrder(
         @Body request: CreateOrderRequest,

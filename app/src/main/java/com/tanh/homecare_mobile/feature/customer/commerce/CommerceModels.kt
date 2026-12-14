@@ -87,6 +87,12 @@ data class PartCompatibilityResultDto(
 )
 
 @Serializable
+data class CommerceCapabilitiesResponse(
+    val codEnabled: Boolean = false,
+    val manualRefundClaimEnabled: Boolean = false
+)
+
+@Serializable
 data class CreateOrderRequest(
     val items: List<OrderLineRequest>,
     val shippingAddress: String? = null,
@@ -97,7 +103,8 @@ data class CreateOrderRequest(
     val installProviderId: String? = null,
     val installConsentAccepted: Boolean? = null,
     val installConsentVersion: String? = null,
-    val bookingId: String? = null
+    val bookingId: String? = null,
+    val paymentMethod: String = "VNPAY"
 )
 
 @Serializable
@@ -161,6 +168,10 @@ data class OrderResponse(
     val totalAmount: Long,
     val status: String, // AWAITING_PAYMENT, CONFIRMED, PAYMENT_FAILED, DELIVERED
     val paymentStatus: String, // UNPAID, PAID, FAILED
+    val paymentMethod: String = "VNPAY",
+    val dispatchedAt: String? = null,
+    val codCollectedAmount: Long? = null,
+    val codCollectedAt: String? = null,
     val lines: List<OrderLineResponse> = emptyList(),
     val paymentAttempts: List<PaymentAttemptResponse> = emptyList(),
     val installOfferingId: String? = null,
@@ -178,15 +189,23 @@ data class OrderResponse(
     val formattedInstallAmount: String
         get() = String.format(java.util.Locale.GERMANY, "%,d ₫", installAmount)
 
+    val isCod: Boolean
+        get() = paymentMethod.equals("COD", ignoreCase = true)
+
     val isPendingPayment: Boolean
-        get() = status in setOf("AWAITING_PAYMENT", "PENDING_PAYMENT", "PAYMENT_FAILED") ||
-            (paymentStatus != "PAID" && status !in setOf("CANCELLED", "EXPIRED", "DELIVERED", "COMPLETED", "REFUNDED"))
+        get() = !isCod && (status in setOf("AWAITING_PAYMENT", "PENDING_PAYMENT", "PAYMENT_FAILED") ||
+            (paymentStatus != "PAID" && status !in setOf("CANCELLED", "EXPIRED", "DELIVERED", "COMPLETED", "REFUNDED")))
 
     val isCancellableUnpaid: Boolean
-        get() = status in setOf("PENDING", "AWAITING_PAYMENT", "PAYMENT_FAILED") && paymentStatus != "PAID"
+        get() = if (isCod) {
+            status == "CONFIRMED" && paymentStatus == "UNPAID" && dispatchedAt.isNullOrBlank()
+        } else {
+            status in setOf("PENDING", "AWAITING_PAYMENT", "PAYMENT_FAILED") && paymentStatus != "PAID"
+        }
 
     val isPaid: Boolean
-        get() = paymentStatus == "PAID" || status in setOf("CONFIRMED", "DELIVERED", "PARTIALLY_DELIVERED", "PARTIALLY_RETURNED")
+        get() = paymentStatus == "PAID" ||
+            (!isCod && status in setOf("CONFIRMED", "DELIVERED", "PARTIALLY_DELIVERED", "PARTIALLY_RETURNED"))
 }
 
 @Serializable

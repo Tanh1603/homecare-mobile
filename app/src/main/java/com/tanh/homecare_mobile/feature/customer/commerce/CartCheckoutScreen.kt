@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.feature.customer.commerce
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -69,6 +71,7 @@ fun CartCheckoutScreen(
     viewModel: CommerceCheckoutViewModel,
     onBackClick: () -> Unit,
     onPaymentResult: (orderId: String, status: String) -> Unit,
+    onCodOrderConfirmed: (orderId: String) -> Unit = {},
     savedAddresses: List<UserAddressDto> = emptyList(),
     onManageAddressesClick: () -> Unit = {},
     installationOfferingId: String? = null,
@@ -77,8 +80,15 @@ fun CartCheckoutScreen(
 ) {
     val cartItems by viewModel.cartManager.items.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+    val codEnabled by viewModel.codEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val networkAvailable = LocalNetworkAvailable.current
+    var selectedPaymentMethod by remember { mutableStateOf("VNPAY") }
+    var confirmedCodOrder by remember { mutableStateOf<OrderResponse?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadCapabilities()
+    }
 
     var selectedAddressId by remember(savedAddresses) {
         mutableStateOf(savedAddresses.firstOrNull { it.defaultShipping }?.id ?: savedAddresses.firstOrNull()?.id)
@@ -100,11 +110,21 @@ fun CartCheckoutScreen(
     val requiresUnknownCompatAck = unknownCompatItems.isNotEmpty()
     val allUnknownCompatAcknowledged = unknownCompatItems.all { unknownCompatAckByKey[it.selectionKey] == true }
     val attachInstallNow = installationSelected && canAttachInstall
+    val codAvailableNow = codEnabled && !attachInstallNow
+    LaunchedEffect(codAvailableNow) {
+        if (!codAvailableNow && selectedPaymentMethod == "COD") {
+            selectedPaymentMethod = "VNPAY"
+        }
+    }
     val installFee = if (attachInstallNow) (installationOffering?.effectivePrice ?: 0L) else 0L
     val grandTotal = viewModel.cartManager.totalAmount + installFee
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
+            is CheckoutUiState.CodOrderConfirmed -> {
+                confirmedCodOrder = state.order
+                viewModel.resetState()
+            }
             is CheckoutUiState.PaymentSuccess -> {
                 viewModel.resetState()
                 onPaymentResult(state.orderId, "00")
@@ -142,6 +162,30 @@ fun CartCheckoutScreen(
             modifier = modifier
         )
         return
+    }
+
+    confirmedCodOrder?.let { codOrder ->
+        AlertDialog(
+            onDismissRequest = {
+                val id = codOrder.id
+                confirmedCodOrder = null
+                onCodOrderConfirmed(id)
+            },
+            title = { Text("Đã xác nhận đơn hàng COD") },
+            text = {
+                Text(
+                    "Đơn hàng đã được xác nhận và giữ tồn kho. " +
+                        "Vui lòng chuẩn bị ${codOrder.formattedTotalAmount} để thanh toán trực tiếp khi nhận đủ hàng."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val id = codOrder.id
+                    confirmedCodOrder = null
+                    onCodOrderConfirmed(id)
+                }) { Text("Xem đơn hàng") }
+            }
+        )
     }
 
     if (showInstallationFallback) {
@@ -221,6 +265,7 @@ fun CartCheckoutScreen(
                                     (!installationSelected || !canAttachInstall || installConsentAccepted),
                             onClick = {
                                 val attachInstall = installationSelected && canAttachInstall
+                                val effectivePaymentMethod = if (attachInstall || !codEnabled) "VNPAY" else selectedPaymentMethod
                                 viewModel.checkout(
                                     shippingAddress = shippingAddress,
                                     shippingAddressId = selectedAddressId,
@@ -229,7 +274,8 @@ fun CartCheckoutScreen(
                                     installProviderId = if (attachInstall) installationOffering?.providerId else null,
                                     installConsentAccepted = if (attachInstall) installConsentAccepted else null,
                                     acknowledgeUnknownCompatibility = allUnknownCompatAcknowledged,
-                                    acknowledgeUnknownCompatibilityMap = unknownCompatAckByKey
+                                    acknowledgeUnknownCompatibilityMap = unknownCompatAckByKey,
+                                    paymentMethod = effectivePaymentMethod
                                 )
                             }
                         ) {
@@ -241,7 +287,14 @@ fun CartCheckoutScreen(
                             } else {
                                 Icon(Icons.Default.Payment, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Đặt hàng & Thanh toán VNPAY", fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (selectedPaymentMethod == "COD" && codAvailableNow) {
+                                        "Đặt hàng (Thanh toán khi nhận hàng)"
+                                    } else {
+                                        "Đặt hàng & Thanh toán VNPAY"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -536,38 +589,104 @@ fun CartCheckoutScreen(
                     )
                 }
 
-                // Phương thức thanh toán VNPAY
+                // Phương thức thanh toán (VNPAY / COD)
                 item {
                     Spacer(Modifier.height(8.dp))
                     Text("Phương thức thanh toán", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.height(8.dp))
 
+                    val vnpaySelected = selectedPaymentMethod == "VNPAY"
                     Card(
                         shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.hcSemanticColors.successContainer),
-                        modifier = Modifier.fillMaxWidth()
+                        border = BorderStroke(
+                            if (vnpaySelected) 1.5.dp else 1.dp,
+                            if (vnpaySelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (vnpaySelected) {
+                                MaterialTheme.hcSemanticColors.successContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedPaymentMethod = "VNPAY" }
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Default.Payment,
-                                contentDescription = null,
-                                tint = MaterialTheme.hcSemanticColors.success
+                            RadioButton(
+                                selected = vnpaySelected,
+                                onClick = { selectedPaymentMethod = "VNPAY" }
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = "VNPAY QR / Thẻ ATM / Visa / Mastercard",
+                                    text = "Thanh toán VNPay",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
-                                    color = MaterialTheme.hcSemanticColors.success
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Thanh toán an toàn qua cổng VNPAY Sandbox",
+                                    text = "Thanh toán trực tuyến qua VNPAY QR / ATM / Visa",
                                     fontSize = 12.sp,
-                                    color = MaterialTheme.hcSemanticColors.success
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    val codSelected = selectedPaymentMethod == "COD" && codAvailableNow
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            if (codSelected) 1.5.dp else 1.dp,
+                            if (codSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        colors = CardDefaults.cardColors(
+                            containerColor = when {
+                                codSelected -> MaterialTheme.hcSemanticColors.successContainer
+                                !codAvailableNow -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                else -> MaterialTheme.colorScheme.surface
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = codAvailableNow) { selectedPaymentMethod = "COD" }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = codSelected,
+                                enabled = codAvailableNow,
+                                onClick = { if (codAvailableNow) selectedPaymentMethod = "COD" }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Thanh toán khi nhận hàng (COD)",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = if (codAvailableNow) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                Text(
+                                    text = when {
+                                        attachInstallNow -> "Không áp dụng COD cho đơn có yêu cầu lắp đặt"
+                                        !codEnabled -> "Tạm ngưng hỗ trợ thanh toán khi nhận hàng"
+                                        else -> "Trả tiền trực tiếp khi nhận đủ hàng"
+                                    },
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
