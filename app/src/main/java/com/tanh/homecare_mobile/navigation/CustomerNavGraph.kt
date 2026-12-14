@@ -38,6 +38,7 @@ import com.tanh.homecare_mobile.feature.customer.activity.ReviewSubmitScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
 import com.tanh.homecare_mobile.feature.customer.commerce.CheckoutUiState
+import com.tanh.homecare_mobile.feature.customer.commerce.DataStorePendingCheckoutStore
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDetailScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductSearchCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScreen
@@ -358,6 +359,10 @@ internal fun NavGraphBuilder.customerNavGraph(
 
     roleDestination(navController, session, AppRoutes.CUSTOMER_CART_CHECKOUT) {
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val checkoutContext = LocalContext.current
+        LaunchedEffect(checkoutContext) {
+            checkoutViewModel.attachPendingStore(DataStorePendingCheckoutStore.fromContext(checkoutContext))
+        }
         val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val activityViewModel = model(CustomerDependencies::provideActivityViewModel)
         val hhState by householdViewModel.uiState.collectAsState()
@@ -524,6 +529,10 @@ internal fun NavGraphBuilder.customerNavGraph(
         arguments = listOf(navArgument("deviceId") { type = NavType.StringType })
     ) { backStackEntry ->
         val checkoutViewModel = model(CustomerDependencies::provideCheckoutViewModel)
+        val checkoutContext = LocalContext.current
+        LaunchedEffect(checkoutContext) {
+            checkoutViewModel.attachPendingStore(DataStorePendingCheckoutStore.fromContext(checkoutContext))
+        }
         val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
         val deviceId = backStackEntry.arguments?.getString("deviceId") ?: ""
         Modifier.ApplianceDetailScreen(

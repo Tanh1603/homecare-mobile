@@ -20,7 +20,8 @@ sealed interface CheckoutUiState {
 
 class CommerceCheckoutViewModel(
     val cartManager: CartManager,
-    private val repository: CommerceRepository
+    private val repository: CommerceRepository,
+    private var pendingStore: PendingCheckoutStore = InMemoryPendingCheckoutStore()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Idle)
@@ -28,8 +29,12 @@ class CommerceCheckoutViewModel(
     private val _codEnabled = MutableStateFlow(false)
     val codEnabled: StateFlow<Boolean> = _codEnabled.asStateFlow()
     private var lastInstallationRequest: InstallationRequest? = null
-    private var draftOrderIdempotencyKey: String? = null
-    private var draftOrderFingerprint: String? = null
+
+    fun attachPendingStore(store: PendingCheckoutStore) {
+        if (pendingStore is InMemoryPendingCheckoutStore) {
+            pendingStore = store
+        }
+    }
 
     fun loadCapabilities() {
         viewModelScope.launch {
@@ -89,19 +94,12 @@ class CommerceCheckoutViewModel(
 
         val fingerprint =
             "$orderLines|${shippingAddress.trim()}|$shippingAddressId|$installOfferingId|$serviceAddressId|$installProviderId|$installConsentAccepted|$normalizedPaymentMethod"
-        val orderIdempotencyKey = if (draftOrderFingerprint == fingerprint && draftOrderIdempotencyKey != null) {
-            draftOrderIdempotencyKey!!
-        } else {
-            java.util.UUID.randomUUID().toString().also {
-                draftOrderFingerprint = fingerprint
-                draftOrderIdempotencyKey = it
-            }
-        }
 
         _uiState.value = CheckoutUiState.CreatingOrder
         lastInstallationRequest = InstallationRequest(installOfferingId, serviceAddressId)
 
         viewModelScope.launch {
+            val orderIdempotencyKey = pendingStore.getOrCreateOrderKey(fingerprint)
             val orderRes = repository.createOrderWithAddress(
                 items = orderLines,
                 shippingAddress = shippingAddress.trim().ifBlank { null },
@@ -116,9 +114,8 @@ class CommerceCheckoutViewModel(
             )
             orderRes.fold(
                 onSuccess = { order ->
-                    // Order is already persisted and stock reserved; clear cart & draft key so payment-init retry cannot duplicate orders.
-                    draftOrderIdempotencyKey = null
-                    draftOrderFingerprint = null
+                    // Order is already persisted and stock reserved; clear cart & persisted draft key so retries cannot duplicate orders.
+                    pendingStore.clearPendingOrder()
                     cartManager.clearCart()
                     if (order.isCod) {
                         _uiState.value = CheckoutUiState.CodOrderConfirmed(order)
@@ -140,21 +137,32 @@ class CommerceCheckoutViewModel(
 
     fun hasInstallationRequest(): Boolean = lastInstallationRequest?.offeringId != null
 
-    fun payExistingOrder(orderId: String) {
+    fun payExistingOrder(orderId: String, forceNewAttempt: Boolean = false) {
         if (_uiState.value is CheckoutUiState.CreatingOrder || _uiState.value is CheckoutUiState.LaunchingPayment) {
             return
         }
         _uiState.value = CheckoutUiState.CreatingOrder
         viewModelScope.launch {
-            launchPaymentForOrder(orderId)
+            launchPaymentForOrder(orderId, forceNewAttempt = forceNewAttempt)
         }
     }
 
-    private suspend fun launchPaymentForOrder(orderId: String, orderTotalAmount: Long? = null) {
+    fun clearPendingPaymentAttempt(orderId: String) {
+        viewModelScope.launch {
+            pendingStore.clearPendingPayment(orderId)
+        }
+    }
+
+    private suspend fun launchPaymentForOrder(
+        orderId: String,
+        orderTotalAmount: Long? = null,
+        forceNewAttempt: Boolean = false
+    ) {
+        val paymentKey = pendingStore.getOrCreatePaymentKey(orderId, forceNewAttempt = forceNewAttempt)
         val paymentRes = repository.createPaymentAttempt(
             orderId = orderId,
             returnUrl = "homecare://payment-result",
-            idempotencyKey = "pay-$orderId-${java.util.UUID.randomUUID()}"
+            idempotencyKey = paymentKey
         )
         paymentRes.fold(
             onSuccess = { attempt ->
@@ -164,6 +172,7 @@ class CommerceCheckoutViewModel(
                         paymentUrl = attempt.paymentUrl
                     )
                 } else if (orderTotalAmount == 0L) {
+                    pendingStore.clearPendingPayment(orderId)
                     _uiState.value = CheckoutUiState.PaymentSuccess(orderId)
                 } else {
                     _uiState.value = CheckoutUiState.Error("Không nhận được liên kết thanh toán")
@@ -176,6 +185,9 @@ class CommerceCheckoutViewModel(
     }
 
     fun handlePaymentResult(isSuccess: Boolean, orderId: String?, responseCode: String = "00") {
+        if (!orderId.isNullOrBlank()) {
+            clearPendingPaymentAttempt(orderId)
+        }
         if (isSuccess && !orderId.isNullOrBlank()) {
             cartManager.clearCart()
             _uiState.value = CheckoutUiState.PaymentSuccess(orderId)

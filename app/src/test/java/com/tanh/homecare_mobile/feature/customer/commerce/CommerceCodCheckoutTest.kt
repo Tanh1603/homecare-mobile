@@ -131,13 +131,71 @@ class CommerceCodCheckoutTest {
         assertFalse(deliveredCod.isCancellableUnpaid)
     }
 
+    @Test
+    fun lostResponseAndProcessRestartReusesPersistedOrderIdempotencyKey() = runTest {
+        val durableStore = InMemoryPendingCheckoutStore()
+        fakeRepo.codEnabled = true
+        fakeRepo.failNextOrderCreate = true
+
+        // Process 1: checkout fails due to lost network response
+        val vm1 = CommerceCheckoutViewModel(cartManager, fakeRepo, durableStore)
+        vm1.loadCapabilities()
+        advanceUntilIdle()
+        cartManager.addProduct(sampleProduct, 1)
+        vm1.checkout(shippingAddress = "123 Le Loi", paymentMethod = "COD")
+        advanceUntilIdle()
+        val firstKey = fakeRepo.lastIdempotencyKey
+
+        // Process 2 (simulated process restart: brand new ViewModel instance with same durable store)
+        fakeRepo.failNextOrderCreate = false
+        val vm2 = CommerceCheckoutViewModel(cartManager, fakeRepo, durableStore)
+        vm2.loadCapabilities()
+        advanceUntilIdle()
+        vm2.checkout(shippingAddress = "123 Le Loi", paymentMethod = "COD")
+        advanceUntilIdle()
+        val retryKey = fakeRepo.lastIdempotencyKey
+
+        assertEquals(firstKey, retryKey)
+        assertTrue(vm2.uiState.value is CheckoutUiState.CodOrderConfirmed)
+    }
+
+    @Test
+    fun paymentAttemptRetryReusesKeyUntilClearedForNewUserAttempt() = runTest {
+        val durableStore = InMemoryPendingCheckoutStore()
+        val vm = CommerceCheckoutViewModel(cartManager, fakeRepo, durableStore)
+
+        // Lost response on first payment-attempt init -> retry must reuse same key
+        fakeRepo.failNextPaymentAttempt = true
+        vm.payExistingOrder("ord-vnp-1")
+        advanceUntilIdle()
+        val firstKey = fakeRepo.lastPaymentIdempotencyKey
+
+        fakeRepo.failNextPaymentAttempt = false
+        vm.payExistingOrder("ord-vnp-1")
+        advanceUntilIdle()
+        val retryKey = fakeRepo.lastPaymentIdempotencyKey
+        assertEquals(firstKey, retryKey)
+
+        // User cancels / fails payment in WebView -> clears key; next intentional payment gets new key
+        vm.handlePaymentResult(isSuccess = false, orderId = "ord-vnp-1", responseCode = "24")
+        advanceUntilIdle()
+        vm.resetState()
+
+        vm.payExistingOrder("ord-vnp-1")
+        advanceUntilIdle()
+        val freshKey = fakeRepo.lastPaymentIdempotencyKey
+        assertNotEquals(firstKey, freshKey)
+    }
+
     private class CodFakeCommerceRepository : CommerceRepository {
         var codEnabled = false
         var failNextOrderCreate = false
+        var failNextPaymentAttempt = false
         var createOrderCount = 0
         var paymentAttemptCount = 0
         var lastPaymentMethod: String? = null
         var lastIdempotencyKey: String? = null
+        var lastPaymentIdempotencyKey: String? = null
 
         override suspend fun getCapabilities(): Result<CommerceCapabilitiesResponse> =
             Result.success(CommerceCapabilitiesResponse(codEnabled = codEnabled))
@@ -192,6 +250,18 @@ class CommerceCodCheckoutTest {
 
         override suspend fun getOrder(orderId: String): Result<OrderResponse> =
             Result.failure(NotImplementedError())
+
+        override suspend fun createPaymentAttempt(
+            orderId: String,
+            returnUrl: String,
+            idempotencyKey: String?
+        ): Result<PaymentAttemptResponse> {
+            lastPaymentIdempotencyKey = idempotencyKey
+            if (failNextPaymentAttempt) {
+                return Result.failure(IllegalStateException("Payment attempt timeout"))
+            }
+            return createPaymentAttempt(orderId, returnUrl)
+        }
 
         override suspend fun createPaymentAttempt(orderId: String, returnUrl: String): Result<PaymentAttemptResponse> {
             paymentAttemptCount++
