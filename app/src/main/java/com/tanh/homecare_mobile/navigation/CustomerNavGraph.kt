@@ -376,6 +376,21 @@ internal fun NavGraphBuilder.customerNavGraph(
                     popUpTo(AppRoutes.CUSTOMER_CART_CHECKOUT) { inclusive = true }
                     launchSingleTop = true
                 }
+            },
+            onCodOrderConfirmed = { _ ->
+                activityViewModel.loadAll()
+                runCatching { navController.getBackStackEntry(AppRoutes.CUSTOMER_HOME) }
+                    .getOrNull()
+                    ?.savedStateHandle
+                    ?.apply {
+                        set("pendingTab", "ACTIVITY")
+                        set("pendingActivityFilter", 2)
+                        set("refreshActivity", true)
+                    }
+                navController.navigate(AppRoutes.CUSTOMER_HOME) {
+                    popUpTo(AppRoutes.CUSTOMER_HOME) { inclusive = false }
+                    launchSingleTop = true
+                }
             }
         )
     }

@@ -11,6 +11,7 @@ sealed interface CheckoutUiState {
     data object Idle : CheckoutUiState
     data object CreatingOrder : CheckoutUiState
     data class OrderCreated(val order: OrderResponse) : CheckoutUiState
+    data class CodOrderConfirmed(val order: OrderResponse) : CheckoutUiState
     data class LaunchingPayment(val orderId: String, val paymentUrl: String) : CheckoutUiState
     data class PaymentSuccess(val orderId: String) : CheckoutUiState
     data class PaymentFailed(val orderId: String, val responseCode: String) : CheckoutUiState
@@ -24,9 +25,19 @@ class CommerceCheckoutViewModel(
 
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Idle)
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
+    private val _codEnabled = MutableStateFlow(false)
+    val codEnabled: StateFlow<Boolean> = _codEnabled.asStateFlow()
     private var lastInstallationRequest: InstallationRequest? = null
     private var draftOrderIdempotencyKey: String? = null
     private var draftOrderFingerprint: String? = null
+
+    fun loadCapabilities() {
+        viewModelScope.launch {
+            repository.getCapabilities().onSuccess { caps ->
+                _codEnabled.value = caps.codEnabled
+            }
+        }
+    }
 
     fun checkout(
         shippingAddress: String,
@@ -36,7 +47,8 @@ class CommerceCheckoutViewModel(
         installProviderId: String? = null,
         installConsentAccepted: Boolean? = null,
         acknowledgeUnknownCompatibility: Boolean = false,
-        acknowledgeUnknownCompatibilityMap: Map<String, Boolean> = emptyMap()
+        acknowledgeUnknownCompatibilityMap: Map<String, Boolean> = emptyMap(),
+        paymentMethod: String = "VNPAY"
     ) {
         val currentItems = cartManager.items.value
         if (currentItems.isEmpty()) {
@@ -47,6 +59,18 @@ class CommerceCheckoutViewModel(
         if (shippingAddressId.isNullOrBlank() && shippingAddress.isBlank()) {
             _uiState.value = CheckoutUiState.Error("Vui lòng nhập địa chỉ nhận hàng")
             return
+        }
+
+        val normalizedPaymentMethod = paymentMethod.trim().uppercase().ifBlank { "VNPAY" }
+        if (normalizedPaymentMethod == "COD") {
+            if (!installOfferingId.isNullOrBlank()) {
+                _uiState.value = CheckoutUiState.Error("Không hỗ trợ thanh toán khi nhận hàng (COD) cho đơn kèm lắp đặt.")
+                return
+            }
+            if (!_codEnabled.value) {
+                _uiState.value = CheckoutUiState.Error("Thanh toán khi nhận hàng (COD) hiện tạm tắt.")
+                return
+            }
         }
 
         val orderLines = currentItems.map {
@@ -64,7 +88,7 @@ class CommerceCheckoutViewModel(
         }
 
         val fingerprint =
-            "$orderLines|${shippingAddress.trim()}|$shippingAddressId|$installOfferingId|$serviceAddressId|$installProviderId|$installConsentAccepted"
+            "$orderLines|${shippingAddress.trim()}|$shippingAddressId|$installOfferingId|$serviceAddressId|$installProviderId|$installConsentAccepted|$normalizedPaymentMethod"
         val orderIdempotencyKey = if (draftOrderFingerprint == fingerprint && draftOrderIdempotencyKey != null) {
             draftOrderIdempotencyKey!!
         } else {
@@ -87,7 +111,8 @@ class CommerceCheckoutViewModel(
                 installProviderId = installProviderId?.takeIf { it.isNotBlank() },
                 installConsentAccepted = installConsentAccepted,
                 installConsentVersion = if (installOfferingId != null) "v0.2-d01" else null,
-                idempotencyKey = orderIdempotencyKey
+                idempotencyKey = orderIdempotencyKey,
+                paymentMethod = normalizedPaymentMethod
             )
             orderRes.fold(
                 onSuccess = { order ->
@@ -95,8 +120,12 @@ class CommerceCheckoutViewModel(
                     draftOrderIdempotencyKey = null
                     draftOrderFingerprint = null
                     cartManager.clearCart()
-                    _uiState.value = CheckoutUiState.OrderCreated(order)
-                    launchPaymentForOrder(order.id, orderTotalAmount = order.totalAmount)
+                    if (order.isCod) {
+                        _uiState.value = CheckoutUiState.CodOrderConfirmed(order)
+                    } else {
+                        _uiState.value = CheckoutUiState.OrderCreated(order)
+                        launchPaymentForOrder(order.id, orderTotalAmount = order.totalAmount)
+                    }
                 },
                 onFailure = { error ->
                     _uiState.value = CheckoutUiState.Error("Tạo đơn hàng thất bại: ${error.message}")

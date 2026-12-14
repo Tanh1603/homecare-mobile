@@ -28,6 +28,9 @@ interface CommerceRepository {
         IllegalStateException("Compatibility service unavailable")
     )
 
+    suspend fun getCapabilities(): Result<CommerceCapabilitiesResponse> =
+        Result.success(CommerceCapabilitiesResponse())
+
     suspend fun createOrder(items: List<OrderLineRequest>, shippingAddress: String): Result<OrderResponse>
 
     suspend fun createOrderWithAddress(
@@ -40,7 +43,8 @@ interface CommerceRepository {
         installProviderId: String? = null,
         installConsentAccepted: Boolean? = null,
         installConsentVersion: String? = null,
-        idempotencyKey: String? = null
+        idempotencyKey: String? = null,
+        paymentMethod: String = "VNPAY"
     ): Result<OrderResponse> = createOrder(items, shippingAddress ?: "")
 
     suspend fun listOrders(page: Int = 1, size: Int = 20): Result<List<OrderResponse>>
@@ -170,6 +174,19 @@ class DefaultCommerceRepository(
         }
     }
 
+    override suspend fun getCapabilities(): Result<CommerceCapabilitiesResponse> {
+        return try {
+            val response = apiService.getCapabilities()
+            if (response.isSuccessful && response.body()?.data != null) {
+                Result.success(response.body()!!.data!!)
+            } else {
+                Result.success(CommerceCapabilitiesResponse())
+            }
+        } catch (e: Exception) {
+            Result.success(CommerceCapabilitiesResponse())
+        }
+    }
+
     override suspend fun createOrder(
         items: List<OrderLineRequest>,
         shippingAddress: String
@@ -185,7 +202,8 @@ class DefaultCommerceRepository(
         installProviderId: String?,
         installConsentAccepted: Boolean?,
         installConsentVersion: String?,
-        idempotencyKey: String?
+        idempotencyKey: String?,
+        paymentMethod: String
     ): Result<OrderResponse> {
         return try {
             val response = apiService.createOrder(
@@ -198,7 +216,8 @@ class DefaultCommerceRepository(
                     preferredInstallStart = preferredInstallStart,
                     installProviderId = installProviderId,
                     installConsentAccepted = installConsentAccepted,
-                    installConsentVersion = installConsentVersion
+                    installConsentVersion = installConsentVersion,
+                    paymentMethod = paymentMethod
                 ),
                 idempotencyKey = idempotencyKey
             )

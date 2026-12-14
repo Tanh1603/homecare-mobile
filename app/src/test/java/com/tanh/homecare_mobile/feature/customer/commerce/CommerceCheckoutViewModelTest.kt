@@ -214,7 +214,8 @@ class CommerceCheckoutViewModelTest {
             installProviderId: String?,
             installConsentAccepted: Boolean?,
             installConsentVersion: String?,
-            idempotencyKey: String?
+            idempotencyKey: String?,
+            paymentMethod: String
         ): Result<OrderResponse> {
             lastOrderLines = items
             lastOrderIdempotencyKey = idempotencyKey
