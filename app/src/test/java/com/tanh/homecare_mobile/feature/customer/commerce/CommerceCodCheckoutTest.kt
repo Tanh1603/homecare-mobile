@@ -132,13 +132,12 @@ class CommerceCodCheckoutTest {
     }
 
     @Test
-    fun lostResponseAndProcessRestartReusesPersistedOrderIdempotencyKey() = runTest {
-        val durableStore = InMemoryPendingCheckoutStore()
+    fun viewModelRecreationWithSharedInMemoryStoreReusesOrderIdempotencyKey() = runTest {
+        val sharedStore = InMemoryPendingCheckoutStore()
         fakeRepo.codEnabled = true
         fakeRepo.failNextOrderCreate = true
 
-        // Process 1: checkout fails due to lost network response
-        val vm1 = CommerceCheckoutViewModel(cartManager, fakeRepo, durableStore)
+        val vm1 = CommerceCheckoutViewModel(cartManager, fakeRepo, sharedStore)
         vm1.loadCapabilities()
         advanceUntilIdle()
         cartManager.addProduct(sampleProduct, 1)
@@ -146,9 +145,8 @@ class CommerceCodCheckoutTest {
         advanceUntilIdle()
         val firstKey = fakeRepo.lastIdempotencyKey
 
-        // Process 2 (simulated process restart: brand new ViewModel instance with same durable store)
         fakeRepo.failNextOrderCreate = false
-        val vm2 = CommerceCheckoutViewModel(cartManager, fakeRepo, durableStore)
+        val vm2 = CommerceCheckoutViewModel(cartManager, fakeRepo, sharedStore)
         vm2.loadCapabilities()
         advanceUntilIdle()
         vm2.checkout(shippingAddress = "123 Le Loi", paymentMethod = "COD")

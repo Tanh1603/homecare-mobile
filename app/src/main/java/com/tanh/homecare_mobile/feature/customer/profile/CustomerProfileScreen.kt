@@ -64,6 +64,7 @@ import androidx.core.net.toUri
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
+import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
@@ -393,6 +394,7 @@ fun Modifier.CustomerProfileScreen(
                     onClick = {
                         showLogoutDialog = false
                         coroutineScope.launch {
+                            CustomerDependencies.clearPendingCheckoutForCurrentAccount()
                             tokenSessionManager.clearSession()
                             onNavigateToLogin()
                         }

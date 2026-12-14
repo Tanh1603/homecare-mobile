@@ -27,6 +27,7 @@ import com.tanh.homecare_mobile.core.network.NetworkMonitor
 import com.tanh.homecare_mobile.core.notification.HomeCareFcmService
 import com.tanh.homecare_mobile.feature.auth.AuthRepository
 import com.tanh.homecare_mobile.feature.auth.AuthViewModel
+import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
 import com.tanh.homecare_mobile.navigation.AppNavGraph
 import com.tanh.homecare_mobile.navigation.AppRoutes
 import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
@@ -64,6 +65,9 @@ class MainActivity : ComponentActivity() {
         networkMonitor = NetworkMonitor(applicationContext)
 
         val tokenSessionManager = TokenSessionManager.getInstance(applicationContext)
+        CustomerDependencies.initialize(applicationContext) {
+            JwtRoleParser.sessionSubject(BuildConfig.APP_FLAVOR, tokenSessionManager.getAccessToken()) ?: "guest"
+        }
         val authRepository = AuthRepository(tokenSessionManager = tokenSessionManager)
         val authViewModel = AuthViewModel(authRepository)
 
