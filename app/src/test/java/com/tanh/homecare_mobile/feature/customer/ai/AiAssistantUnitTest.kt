@@ -181,4 +181,137 @@ class AiAssistantUnitTest {
         assertEquals(1, turn.uiBlocks.size)
         assertEquals("svc-uuid-1", turn.uiBlocks.first().resourceId)
     }
+
+    @Test
+    fun composerBlockedWhileHistoryLoadingAndWhenReconnectExhaustedWithActiveRun() = runTest {
+        val historyGate = kotlinx.coroutines.CompletableDeferred<AiResult<AiConversationMessagesDto>>()
+        var createRunCalls = 0
+        val repo = object : AiRepository {
+            override suspend fun createConversation(): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = "conv-1", version = 0))
+            override suspend fun listConversations(limit: Int): AiResult<List<AiConversationDto>> =
+                AiResult.Success(emptyList())
+            override suspend fun getConversation(conversationId: String): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = conversationId, version = 1))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?): AiResult<AiConversationMessagesDto> =
+                historyGate.await()
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto): AiResult<AiTurnViewDto> {
+                createRunCalls++
+                return AiResult.Success(AiTurnViewDto(runId = "run-1", messageId = input.messageId, version = 1, status = "QUEUED"))
+            }
+            override suspend fun getRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "msg-1", version = 1, status = "RUNNING"))
+            override suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "msg-1", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?): Flow<AiStreamEvent> = flow {
+                throw java.io.IOException("connection dropped")
+            }
+        }
+
+        val vm = AiChatViewModel(repo)
+        vm.openConversation("conv-1")
+        // While history is loading, composer must be busy and ignore sends
+        assertTrue(vm.uiState.value.isLoadingHistory)
+        assertTrue(vm.uiState.value.isBusy)
+        vm.onDraftChanged("Xin chào")
+        vm.sendTextMessage()
+        assertEquals(0, createRunCalls)
+
+        // Complete history load with an active run whose stream drops past MAX_AUTO_RECONNECTS
+        historyGate.complete(
+            AiResult.Success(
+                AiConversationMessagesDto(
+                    conversationId = "conv-1",
+                    version = 1,
+                    busy = true,
+                    activeRunId = "run-1",
+                    items = listOf(AiMessageTurnDto(messageId = "msg-1", runId = "run-1", version = 1, prompt = "Xin chào", status = "RUNNING"))
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.canReconnect)
+        assertEquals("run-1", vm.uiState.value.activeRunId)
+        assertTrue(vm.uiState.value.isBusy)
+        assertTrue(vm.uiState.value.canStop)
+        vm.sendTextMessage()
+        assertEquals(0, createRunCalls)
+    }
+
+    @Test
+    fun stopResponseIgnoredWhenConversationSwitchedAnd409ErrorPreserved() = runTest {
+        val cancelGate = kotlinx.coroutines.CompletableDeferred<AiResult<AiTurnViewDto>>()
+        var failConflict = true
+        val repo = object : AiRepository {
+            override suspend fun createConversation(): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = "conv-1", version = 0))
+            override suspend fun listConversations(limit: Int): AiResult<List<AiConversationDto>> =
+                AiResult.Success(emptyList())
+            override suspend fun getConversation(conversationId: String): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = conversationId, version = 1))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?): AiResult<AiConversationMessagesDto> =
+                when (conversationId) {
+                    "conv-1" -> AiResult.Success(
+                        AiConversationMessagesDto(
+                            conversationId = "conv-1",
+                            version = 2,
+                            busy = false,
+                            hasMore = beforeVersion == null,
+                            items = if (beforeVersion == 2) {
+                                listOf(AiMessageTurnDto(messageId = "m-1", runId = "r-1", version = 1, prompt = "Cũ", reply = "Trả lời cũ", status = "COMPLETED"))
+                            } else {
+                                listOf(AiMessageTurnDto(messageId = "m-2", runId = "r-2", version = 2, prompt = "Mới", reply = "Trả lời mới", status = "COMPLETED"))
+                            }
+                        )
+                    )
+                    else -> AiResult.Success(AiConversationMessagesDto(conversationId = conversationId, version = 0, busy = false))
+                }
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto): AiResult<AiTurnViewDto> =
+                if (failConflict) {
+                    failConflict = false
+                    AiResult.Failure(httpCode = 409, isConflict = true, messageVi = "Đang xử lý yêu cầu khác")
+                } else {
+                    AiResult.Success(AiTurnViewDto(runId = "run-2", messageId = input.messageId, version = 1, status = "QUEUED"))
+                }
+            override suspend fun getRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m-2", version = 2, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                cancelGate.await()
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?): Flow<AiStreamEvent> = flow {
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+
+        val vm = AiChatViewModel(repo)
+        // 1. 409 conflict preserves errorMessage across openConversation reload
+        vm.openConversation("conv-1")
+        advanceUntilIdle()
+        vm.onDraftChanged("Câu hỏi 409")
+        vm.sendTextMessage()
+        advanceUntilIdle()
+        assertEquals("Đang xử lý yêu cầu khác", vm.uiState.value.errorMessage)
+
+        // 2. Pagination loads older history beforeVersion = 2
+        assertTrue(vm.uiState.value.hasMoreHistory)
+        vm.loadOlderHistory()
+        advanceUntilIdle()
+        assertEquals(listOf("m-1", "m-2"), vm.uiState.value.messages.map { it.messageId })
+        assertFalse(vm.uiState.value.hasMoreHistory)
+
+        // 3. Switching conversation while stopActiveRun is in-flight ignores stale cancel response
+        vm.onDraftChanged("Chạy mới")
+        vm.sendTextMessage()
+        advanceUntilIdle()
+        vm.stopActiveRun()
+        vm.openConversation("conv-2")
+        advanceUntilIdle()
+        cancelGate.complete(
+            AiResult.Success(AiTurnViewDto(runId = "run-2", messageId = "m-x", version = 99, status = "CANCELLED"))
+        )
+        advanceUntilIdle()
+        assertEquals("conv-2", vm.uiState.value.conversationId)
+        assertEquals(0, vm.uiState.value.conversationVersion)
+        assertTrue(vm.uiState.value.messages.isEmpty())
+    }
 }

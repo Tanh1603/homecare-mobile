@@ -126,6 +126,7 @@ data class AiChatUiState(
     val messages: List<AiChatMessageItem> = emptyList(),
     val hasMoreHistory: Boolean = false,
     val isLoadingHistory: Boolean = false,
+    val isLoadingOlderHistory: Boolean = false,
     val historyError: String? = null,
     val draftText: String = "",
     val runPhase: AiRunPhase = AiRunPhase.IDLE,
@@ -138,11 +139,13 @@ data class AiChatUiState(
     val conversationsError: String? = null
 ) {
     val isBusy: Boolean
-        get() = runPhase != AiRunPhase.IDLE
+        get() = runPhase != AiRunPhase.IDLE || isLoadingHistory || activeRunId != null
 
     val canStop: Boolean
-        get() = activeRunId != null &&
-            runPhase in setOf(AiRunPhase.QUEUED, AiRunPhase.RUNNING, AiRunPhase.STREAMING, AiRunPhase.RECONNECTING)
+        get() = activeRunId != null && (
+            runPhase in setOf(AiRunPhase.QUEUED, AiRunPhase.RUNNING, AiRunPhase.STREAMING, AiRunPhase.RECONNECTING) ||
+                canReconnect
+            )
 }
 
 /**
