@@ -46,7 +46,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +81,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,10 +147,36 @@ fun ServiceCatalogScreen(
         }
     }
 
+    LaunchedEffect(
+        listState,
+        catalogState.hasMore,
+        catalogState.isLoading,
+        catalogState.isLoadingMore,
+        catalogState.loadMoreError
+    ) {
+        if (!catalogState.hasMore ||
+            catalogState.isLoading ||
+            catalogState.isLoadingMore ||
+            catalogState.loadMoreError != null
+        ) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible to layout.totalItemsCount
+        }.collect { (lastVisible, totalCount) ->
+            if (totalCount > 0 && lastVisible >= totalCount - 4) {
+                viewModel.loadNextPage()
+            }
+        }
+    }
+
     val activeFilterCount = listOfNotNull(
         catalogState.priceType,
         catalogState.minPrice,
         catalogState.maxPrice,
+        catalogState.provinceCode,
         catalogState.minRating
     ).size + catalogState.attributeFilters.size + if (catalogState.sort != "rating") 1 else 0
 
@@ -617,6 +648,16 @@ fun ServiceCatalogScreen(
                     }
                 }
                 else -> {
+                    if (catalogState.totalElements > 0L) {
+                        item(key = "catalog-count") {
+                            Text(
+                                text = "Đang hiển thị ${catalogState.services.size} / ${catalogState.totalElements} dịch vụ",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = HcSpacing.base)
+                            )
+                        }
+                    }
                     items(catalogState.services, key = { it.id }) { srv ->
                         val thumbUrl = srv.thumbnailUrl?.takeIf { it.isNotBlank() }
                             ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
@@ -763,8 +804,27 @@ fun ServiceCatalogScreen(
                             }
                         }
 
-                        if (catalogState.hasMore) {
-                            item {
+                        if (catalogState.loadMoreError != null) {
+                            item(key = "catalog-load-more-error") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = catalogState.loadMoreError ?: "Không tải thêm được dịch vụ",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = scheme.error
+                                    )
+                                    OutlinedButton(onClick = { viewModel.loadNextPage() }) {
+                                        Text("Thử lại")
+                                    }
+                                }
+                            }
+                        } else if (catalogState.hasMore || catalogState.isLoadingMore) {
+                            item(key = "catalog-load-more") {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -790,15 +850,30 @@ fun ServiceCatalogScreen(
     }
 
     if (showFilterSheet) {
+        LaunchedEffect(Unit) {
+            viewModel.loadLocationOptions()
+        }
         CatalogFilterBottomSheet(
             state = catalogState,
+            onProvinceSelected = { code -> viewModel.loadWardsForProvince(code) },
             onDismiss = { showFilterSheet = false },
             onReset = {
                 viewModel.resetFilters()
                 showFilterSheet = false
             },
-            onApply = { priceType, minPrice, maxPrice, minRating, attrFilters, sort ->
-                viewModel.applyFilters(priceType, minPrice, maxPrice, minRating, attrFilters, sort)
+            onApply = { priceType, minPrice, maxPrice, minRating, attrFilters, sort, provCode, provName, wardCode, wardName ->
+                viewModel.applyFilters(
+                    priceType = priceType,
+                    minPrice = minPrice,
+                    maxPrice = maxPrice,
+                    minRating = minRating,
+                    attributeFilters = attrFilters,
+                    sort = sort,
+                    provinceCode = provCode,
+                    provinceName = provName,
+                    wardCode = wardCode,
+                    wardName = wardName
+                )
                 showFilterSheet = false
             }
         )
@@ -809,9 +884,21 @@ fun ServiceCatalogScreen(
 @Composable
 private fun CatalogFilterBottomSheet(
     state: ServiceCatalogUiState,
+    onProvinceSelected: (String?) -> Unit,
     onDismiss: () -> Unit,
     onReset: () -> Unit,
-    onApply: (String?, Long?, Long?, Double?, Map<String, String>, String) -> Unit
+    onApply: (
+        String?,
+        Long?,
+        Long?,
+        Double?,
+        Map<String, String>,
+        String,
+        String?,
+        String?,
+        String?,
+        String?
+    ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var sortDraft by remember(state.sort) { mutableStateOf(state.sort) }
@@ -820,6 +907,25 @@ private fun CatalogFilterBottomSheet(
     var maxPriceDraft by remember(state.maxPrice) { mutableStateOf(state.maxPrice?.toString() ?: "") }
     var minRatingDraft by remember(state.minRating) { mutableStateOf(state.minRating) }
     var attrDraft by remember(state.attributeFilters) { mutableStateOf(state.attributeFilters) }
+    var provinceCodeDraft by remember(state.provinceCode) { mutableStateOf(state.provinceCode) }
+    var provinceNameDraft by remember(state.provinceName) { mutableStateOf(state.provinceName ?: "") }
+    var wardCodeDraft by remember(state.wardCode) { mutableStateOf(state.wardCode) }
+    var wardNameDraft by remember(state.wardName) { mutableStateOf(state.wardName ?: "") }
+    var provinceQuery by remember(state.provinceName) { mutableStateOf(state.provinceName ?: "") }
+    var wardQuery by remember(state.wardName) { mutableStateOf(state.wardName ?: "") }
+    var provinceMenuExpanded by remember { mutableStateOf(false) }
+    var wardMenuExpanded by remember { mutableStateOf(false) }
+
+    val filteredProvinces = remember(state.provinces, provinceQuery) {
+        val q = provinceQuery.trim()
+        if (q.isEmpty() || q == provinceNameDraft) state.provinces
+        else state.provinces.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val filteredWards = remember(state.wards, wardQuery) {
+        val q = wardQuery.trim()
+        if (q.isEmpty() || q == wardNameDraft) state.wards
+        else state.wards.filter { it.name.contains(q, ignoreCase = true) }
+    }
 
     val filterableFields = remember(state.categoryFields) {
         state.categoryFields.filter { it.active && it.filterable }
@@ -834,6 +940,139 @@ private fun CatalogFilterBottomSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("Lọc kết quả dịch vụ", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+
+            Text("Khu vực phục vụ (Tỉnh/Thành & Phường/Xã)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            if (state.savedAddresses.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.savedAddresses.take(3).forEach { addr ->
+                        val isSelected = provinceCodeDraft == addr.provinceCode && wardCodeDraft == addr.wardCode
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                if (isSelected) {
+                                    provinceCodeDraft = null
+                                    provinceNameDraft = ""
+                                    provinceQuery = ""
+                                    wardCodeDraft = null
+                                    wardNameDraft = ""
+                                    wardQuery = ""
+                                    onProvinceSelected(null)
+                                } else {
+                                    provinceCodeDraft = addr.provinceCode
+                                    provinceNameDraft = addr.provinceName
+                                    provinceQuery = addr.provinceName
+                                    wardCodeDraft = addr.wardCode
+                                    wardNameDraft = addr.wardName
+                                    wardQuery = addr.wardName
+                                    onProvinceSelected(addr.provinceCode)
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "${addr.label} · ${addr.wardName}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = provinceMenuExpanded,
+                onExpandedChange = { provinceMenuExpanded = it }
+            ) {
+                OutlinedTextField(
+                    value = provinceQuery,
+                    onValueChange = {
+                        provinceQuery = it
+                        provinceMenuExpanded = true
+                        if (it.isBlank()) {
+                            provinceCodeDraft = null
+                            provinceNameDraft = ""
+                            wardCodeDraft = null
+                            wardNameDraft = ""
+                            wardQuery = ""
+                            onProvinceSelected(null)
+                        }
+                    },
+                    label = { HcSingleLineText("Tỉnh / Thành phố") },
+                    placeholder = { Text("Chọn hoặc tìm tỉnh/thành...") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = provinceMenuExpanded) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+                )
+                ExposedDropdownMenu(
+                    expanded = provinceMenuExpanded && filteredProvinces.isNotEmpty(),
+                    onDismissRequest = { provinceMenuExpanded = false }
+                ) {
+                    filteredProvinces.take(30).forEach { prov ->
+                        DropdownMenuItem(
+                            text = { Text(prov.name) },
+                            onClick = {
+                                provinceCodeDraft = prov.officialCode
+                                provinceNameDraft = prov.name
+                                provinceQuery = prov.name
+                                wardCodeDraft = null
+                                wardNameDraft = ""
+                                wardQuery = ""
+                                provinceMenuExpanded = false
+                                onProvinceSelected(prov.officialCode)
+                            }
+                        )
+                    }
+                }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = wardMenuExpanded && !provinceCodeDraft.isNullOrBlank(),
+                onExpandedChange = { if (!provinceCodeDraft.isNullOrBlank()) wardMenuExpanded = it }
+            ) {
+                OutlinedTextField(
+                    value = wardQuery,
+                    onValueChange = {
+                        wardQuery = it
+                        wardMenuExpanded = true
+                        if (it.isBlank()) {
+                            wardCodeDraft = null
+                            wardNameDraft = ""
+                        }
+                    },
+                    enabled = !provinceCodeDraft.isNullOrBlank(),
+                    label = { HcSingleLineText("Phường / Xã") },
+                    placeholder = {
+                        Text(
+                            if (provinceCodeDraft.isNullOrBlank()) "Chọn Tỉnh/Thành trước"
+                            else if (state.wardsLoading) "Đang tải phường/xã..."
+                            else "Chọn hoặc tìm phường/xã..."
+                        )
+                    },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = wardMenuExpanded) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = !provinceCodeDraft.isNullOrBlank())
+                )
+                ExposedDropdownMenu(
+                    expanded = wardMenuExpanded && filteredWards.isNotEmpty(),
+                    onDismissRequest = { wardMenuExpanded = false }
+                ) {
+                    filteredWards.take(30).forEach { ward ->
+                        DropdownMenuItem(
+                            text = { Text(ward.name) },
+                            onClick = {
+                                wardCodeDraft = ward.officialCode
+                                wardNameDraft = ward.name
+                                wardQuery = ward.name
+                                wardMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
 
             Text("Sắp xếp theo", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -998,7 +1237,11 @@ private fun CatalogFilterBottomSheet(
                             maxPriceDraft.trim().toLongOrNull(),
                             minRatingDraft,
                             attrDraft,
-                            sortDraft
+                            sortDraft,
+                            provinceCodeDraft,
+                            provinceNameDraft.takeIf { it.isNotBlank() },
+                            wardCodeDraft,
+                            wardNameDraft.takeIf { it.isNotBlank() }
                         )
                     }
                 ) {

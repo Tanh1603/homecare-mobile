@@ -4,6 +4,10 @@ import android.content.Context
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.core.media.MediaDependencies
 import com.tanh.homecare_mobile.feature.customer.activity.CustomerActivityViewModel
+import com.tanh.homecare_mobile.feature.customer.ai.AiApiService
+import com.tanh.homecare_mobile.feature.customer.ai.AiChatViewModel
+import com.tanh.homecare_mobile.feature.customer.ai.AiRepository
+import com.tanh.homecare_mobile.feature.customer.ai.DefaultAiRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceApiService
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceCheckoutViewModel
@@ -56,6 +60,10 @@ object CustomerDependencies {
         DefaultBookingRepository(HomeCareApiClient.createService<BookingApiService>())
     }
 
+    val aiRepository: AiRepository by lazy {
+        DefaultAiRepository(HomeCareApiClient.createAiService<AiApiService>())
+    }
+
     val mediaUploadRepository by lazy { MediaDependencies.uploadRepository }
 
     fun provideHomeViewModel(): SuperAppHomeViewModel = SuperAppHomeViewModel(commerceRepository, bookingRepository)
@@ -67,6 +75,8 @@ object CustomerDependencies {
     )
     fun provideHouseholdViewModel(): HouseholdViewModel =
         HouseholdViewModel(householdRepository, commerceRepository, bookingRepository)
-    fun provideBookingViewModel(): BookingViewModel = BookingViewModel(bookingRepository)
+    fun provideBookingViewModel(): BookingViewModel =
+        BookingViewModel(bookingRepository, householdRepository = householdRepository)
     fun provideActivityViewModel(): CustomerActivityViewModel = CustomerActivityViewModel(commerceRepository, bookingRepository)
+    fun provideAiChatViewModel(): AiChatViewModel = AiChatViewModel(aiRepository)
 }

@@ -71,6 +71,8 @@ object AppRoutes {
     const val CUSTOMER_ORDER_RETURN = "customer_order_return"
     const val CUSTOMER_REVIEW = "customer_review"
     const val CUSTOMER_NOTIFICATIONS = "customer_notifications"
+    const val CUSTOMER_AI_ASSISTANT = "customer_ai_assistant"
+    const val CUSTOMER_AI_HISTORY = "customer_ai_history"
     const val TECHNICIAN_HOME = "technician_home"
     const val TECHNICIAN_JOB_DETAIL = "technician_job_detail"
     const val TECHNICIAN_TIMELINE = "technician_timeline"

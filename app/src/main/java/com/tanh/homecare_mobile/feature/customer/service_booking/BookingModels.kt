@@ -49,6 +49,8 @@ data class CatalogSearchFilter(
     val priceType: String? = null,
     val minPrice: Long? = null,
     val maxPrice: Long? = null,
+    val provinceCode: String? = null,
+    val wardCode: String? = null,
     val minRating: Double? = null,
     val sort: String = "rating",
     val attributeFilters: Map<String, String> = emptyMap(),

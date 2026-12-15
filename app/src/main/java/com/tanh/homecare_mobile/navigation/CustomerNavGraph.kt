@@ -35,6 +35,9 @@ import com.tanh.homecare_mobile.feature.customer.activity.CustomerActivityListSc
 import com.tanh.homecare_mobile.feature.customer.activity.NotificationInboxScreen
 import com.tanh.homecare_mobile.feature.customer.activity.OrderReturnRequestScreen
 import com.tanh.homecare_mobile.feature.customer.activity.ReviewSubmitScreen
+import com.tanh.homecare_mobile.feature.customer.ai.AiAssistantScreen
+import com.tanh.homecare_mobile.feature.customer.ai.AiConversationHistoryScreen
+import com.tanh.homecare_mobile.feature.customer.ai.AiNativeDestination
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
 import com.tanh.homecare_mobile.feature.customer.commerce.CheckoutUiState
@@ -191,6 +194,9 @@ internal fun NavGraphBuilder.customerNavGraph(
                         listState = homeListState,
                         onNavigateToServiceSearch = {
                             navController.navigate(AppRoutes.customerServiceCatalog(search = true))
+                        },
+                        onNavigateToAiAssistant = {
+                            navController.navigate(AppRoutes.CUSTOMER_AI_ASSISTANT)
                         },
                         onNavigateToProductSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
                         onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) },
@@ -564,7 +570,11 @@ internal fun NavGraphBuilder.customerNavGraph(
                 factory = object : androidx.lifecycle.ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
-                        BookingViewModel(CustomerDependencies.bookingRepository, loadInitialServices = false) as T
+                        BookingViewModel(
+                            CustomerDependencies.bookingRepository,
+                            loadInitialServices = false,
+                            householdRepository = CustomerDependencies.householdRepository
+                        ) as T
                 }
             )
         } else {
@@ -829,6 +839,63 @@ internal fun NavGraphBuilder.customerNavGraph(
                 } else {
                     navController.navigate(target)
                 }
+            }
+        )
+    }
+
+    roleDestination(navController, session, AppRoutes.CUSTOMER_AI_ASSISTANT) {
+        val aiViewModel = model(CustomerDependencies::provideAiChatViewModel)
+        AiAssistantScreen(
+            viewModel = aiViewModel,
+            onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
+            onOpenHistory = { navController.navigate(AppRoutes.CUSTOMER_AI_HISTORY) },
+            onNavigateNative = { destination ->
+                when (destination) {
+                    is AiNativeDestination.DeviceDetail -> {
+                        if (destination.deviceId.isNotBlank()) {
+                            navController.navigate("${AppRoutes.CUSTOMER_APPLIANCE_DETAIL}/${destination.deviceId}")
+                        }
+                    }
+                    is AiNativeDestination.ServiceDetail -> {
+                        if (destination.serviceId.isNotBlank()) {
+                            navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/${destination.serviceId}")
+                        }
+                    }
+                    is AiNativeDestination.ProviderDetail -> {
+                        if (destination.providerId.isNotBlank()) {
+                            navController.navigate("${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/${destination.providerId}")
+                        }
+                    }
+                    is AiNativeDestination.ProductDetail -> {
+                        if (destination.productId.isNotBlank()) {
+                            navController.navigate("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/${destination.productId}")
+                        }
+                    }
+                    is AiNativeDestination.BookingDetail -> {
+                        if (destination.bookingId.isNotBlank()) {
+                            navController.navigate(AppRoutes.customerBookingDetail(destination.bookingId))
+                        }
+                    }
+                    AiNativeDestination.AddressBook -> {
+                        navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK)
+                    }
+                }
+            }
+        )
+    }
+
+    roleDestination(navController, session, AppRoutes.CUSTOMER_AI_HISTORY) {
+        val aiViewModel = model(CustomerDependencies::provideAiChatViewModel)
+        AiConversationHistoryScreen(
+            viewModel = aiViewModel,
+            onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_AI_ASSISTANT) },
+            onSelectConversation = { conversationId ->
+                aiViewModel.openConversation(conversationId)
+                navController.safePopBackStack(AppRoutes.CUSTOMER_AI_ASSISTANT)
+            },
+            onNewConversation = {
+                aiViewModel.startNewConversation()
+                navController.safePopBackStack(AppRoutes.CUSTOMER_AI_ASSISTANT)
             }
         )
     }

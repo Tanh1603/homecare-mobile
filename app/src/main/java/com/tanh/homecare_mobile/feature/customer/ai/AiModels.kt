@@ -1,0 +1,159 @@
+package com.tanh.homecare_mobile.feature.customer.ai
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AiTurnInputDto(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("expected_version") val expectedVersion: Int,
+    val message: String,
+    @SerialName("address_id") val addressId: String? = null,
+    @SerialName("new_task") val newTask: Boolean = false,
+    @SerialName("turn_type") val turnType: String = "text",
+    @SerialName("selection_kind") val selectionKind: String? = null,
+    @SerialName("selected_ref") val selectedRef: String? = null,
+    @SerialName("control_action") val controlAction: String? = null
+)
+
+@Serializable
+data class AiUiBlockDto(
+    val type: String,
+    @SerialName("selection_ref") val selectionRef: String? = null,
+    @SerialName("resource_id") val resourceId: String? = null,
+    @SerialName("provider_id") val providerId: String? = null,
+    val title: String = "",
+    val subtitle: String? = null,
+    val category: String? = null,
+    val status: String? = null,
+    @SerialName("price_type") val priceType: String? = null,
+    @SerialName("price_vnd") val priceVnd: Long? = null,
+    @SerialName("inspection_fee") val inspectionFee: Long? = null,
+    @SerialName("rating_avg") val ratingAvg: Double? = null,
+    @SerialName("review_count") val reviewCount: Int? = null,
+    @SerialName("duration_minutes") val durationMinutes: Int? = null,
+    @SerialName("available_qty") val availableQty: Int? = null,
+    val installable: Boolean? = null,
+    @SerialName("due_on") val dueOn: String? = null,
+    @SerialName("ends_on") val endsOn: String? = null,
+    @SerialName("cadence_months") val cadenceMonths: Int? = null,
+    @SerialName("scheduled_start") val scheduledStart: String? = null
+)
+
+@Serializable
+data class AiConversationDto(
+    val id: String,
+    val condition: String = "B",
+    val version: Int = 0,
+    val busy: Boolean = false,
+    val preview: String? = null,
+    @SerialName("active_run_id") val activeRunId: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null
+)
+
+@Serializable
+data class AiTurnViewDto(
+    @SerialName("run_id") val runId: String,
+    @SerialName("message_id") val messageId: String,
+    val version: Int,
+    val reply: String? = null,
+    @SerialName("reply_kind") val replyKind: String? = null,
+    @SerialName("requested_fields") val requestedFields: List<String> = emptyList(),
+    @SerialName("evidence_refs") val evidenceRefs: List<String> = emptyList(),
+    @SerialName("ui_blocks") val uiBlocks: List<AiUiBlockDto> = emptyList(),
+    val status: String
+)
+
+@Serializable
+data class AiMessageTurnDto(
+    @SerialName("run_id") val runId: String,
+    @SerialName("message_id") val messageId: String,
+    val version: Int,
+    val prompt: String,
+    val reply: String? = null,
+    @SerialName("reply_kind") val replyKind: String? = null,
+    @SerialName("requested_fields") val requestedFields: List<String> = emptyList(),
+    @SerialName("ui_blocks") val uiBlocks: List<AiUiBlockDto> = emptyList(),
+    val status: String,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null
+)
+
+@Serializable
+data class AiConversationMessagesDto(
+    @SerialName("conversation_id") val conversationId: String,
+    val version: Int,
+    val busy: Boolean,
+    @SerialName("active_run_id") val activeRunId: String? = null,
+    val items: List<AiMessageTurnDto> = emptyList(),
+    @SerialName("has_more") val hasMore: Boolean = false
+)
+
+enum class AiRunPhase {
+    IDLE,
+    SUBMITTING,
+    QUEUED,
+    RUNNING,
+    STREAMING,
+    RECONNECTING,
+    CANCELLING
+}
+
+data class AiChatMessageItem(
+    val id: String,
+    val messageId: String,
+    val runId: String? = null,
+    val version: Int = 0,
+    val prompt: String,
+    val reply: String = "",
+    val replyKind: String? = null,
+    val requestedFields: List<String> = emptyList(),
+    val uiBlocks: List<AiUiBlockDto> = emptyList(),
+    val status: String = "COMPLETED",
+    val isPartial: Boolean = false,
+    val errorMessage: String? = null
+)
+
+data class AiPendingSubmission(
+    val conversationId: String,
+    val input: AiTurnInputDto
+)
+
+data class AiChatUiState(
+    val conversationId: String? = null,
+    val conversationVersion: Int = 0,
+    val messages: List<AiChatMessageItem> = emptyList(),
+    val hasMoreHistory: Boolean = false,
+    val isLoadingHistory: Boolean = false,
+    val historyError: String? = null,
+    val draftText: String = "",
+    val runPhase: AiRunPhase = AiRunPhase.IDLE,
+    val activeRunId: String? = null,
+    val pendingRetrySubmission: AiPendingSubmission? = null,
+    val errorMessage: String? = null,
+    val canReconnect: Boolean = false,
+    val conversations: List<AiConversationDto> = emptyList(),
+    val isLoadingConversations: Boolean = false,
+    val conversationsError: String? = null
+) {
+    val isBusy: Boolean
+        get() = runPhase != AiRunPhase.IDLE
+
+    val canStop: Boolean
+        get() = activeRunId != null &&
+            runPhase in setOf(AiRunPhase.QUEUED, AiRunPhase.RUNNING, AiRunPhase.STREAMING, AiRunPhase.RECONNECTING)
+}
+
+/**
+ * Closed whitelist of native Android destinations reachable from validated AI cards.
+ * Never accepts arbitrary model-supplied routes or external URLs.
+ */
+sealed interface AiNativeDestination {
+    data class DeviceDetail(val deviceId: String) : AiNativeDestination
+    data class ServiceDetail(val serviceId: String) : AiNativeDestination
+    data class ProviderDetail(val providerId: String) : AiNativeDestination
+    data class ProductDetail(val productId: String) : AiNativeDestination
+    data class BookingDetail(val bookingId: String) : AiNativeDestination
+    data object AddressBook : AiNativeDestination
+}
