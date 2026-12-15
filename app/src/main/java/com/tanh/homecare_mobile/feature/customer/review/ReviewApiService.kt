@@ -24,12 +24,22 @@ data class ReviewDto(
     val rating: Int,
     val comment: String = "",
     val status: String = "PUBLISHED",
+    val verified: Boolean = true,
     val editCount: Int = 0,
     val editedAt: String? = null,
     val editableUntil: String? = null,
     val version: Long? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null
+)
+
+@Serializable
+data class RatingSummaryDto(
+    val targetType: String? = null,
+    val targetId: String? = null,
+    val ratingAvg: Double = 0.0,
+    val reviewCount: Int = 0,
+    val distribution: Map<String, Long> = emptyMap()
 )
 
 @Serializable
@@ -94,9 +104,15 @@ interface ReviewApiService {
     @GET("providers/{providerId}/service-reviews")
     suspend fun listProviderReviews(
         @Path("providerId") providerId: String,
+        @Query("rating") rating: Int? = null,
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 20
     ): Response<ApiEnvelope<PageResponse<ReviewDto>>>
+
+    @GET("providers/{providerId}/service-reviews/summary")
+    suspend fun getProviderReviewSummary(
+        @Path("providerId") providerId: String
+    ): Response<ApiEnvelope<RatingSummaryDto>>
 
     @POST("products/{productId}/reviews")
     suspend fun createProductReview(
@@ -107,18 +123,26 @@ interface ReviewApiService {
     @GET("products/{productId}/reviews")
     suspend fun listProductReviews(
         @Path("productId") productId: String,
+        @Query("rating") rating: Int? = null,
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 20
     ): Response<ApiEnvelope<PageResponse<ReviewDto>>>
 
-    @PATCH("product-reviews/{reviewId}")
+    @GET("products/{productId}/reviews/summary")
+    suspend fun getProductReviewSummary(
+        @Path("productId") productId: String
+    ): Response<ApiEnvelope<RatingSummaryDto>>
+
+    @PATCH("products/{productId}/reviews/{reviewId}")
     suspend fun updateProductReview(
+        @Path("productId") productId: String,
         @Path("reviewId") reviewId: String,
         @Body request: UpdateReviewRequest
     ): Response<ApiEnvelope<ReviewDto>>
 
-    @DELETE("product-reviews/{reviewId}")
+    @DELETE("products/{productId}/reviews/{reviewId}")
     suspend fun deleteProductReview(
+        @Path("productId") productId: String,
         @Path("reviewId") reviewId: String
     ): Response<Unit>
 }

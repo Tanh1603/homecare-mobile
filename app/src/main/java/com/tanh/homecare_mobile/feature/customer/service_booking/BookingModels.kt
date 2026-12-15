@@ -119,7 +119,9 @@ data class ServiceOfferingDto(
     val galleryMedia: List<OfferingMediaItemDto> = emptyList(),
     val attributeDetails: List<OfferingAttributeDetailDto> = emptyList(),
     val compatibilityMode: String = "NOT_APPLICABLE",
-    val deviceCompatibility: DeviceCompatibilitySpecDto? = null
+    val deviceCompatibility: DeviceCompatibilitySpecDto? = null,
+    val providerRatingAvg: Double = 0.0,
+    val providerReviewCount: Int = 0
 ) {
     val formattedPrice: String
         get() = when {
@@ -152,7 +154,7 @@ data class ProviderDto(
     val description: String? = null,
     val city: String? = "TP. Hồ Chí Minh",
     val phone: String? = null,
-    val ratingAvg: Double = 5.0,
+    val ratingAvg: Double = 0.0,
     val reviewCount: Int = 0,
     val status: String = "ACTIVE",
     val logoUrl: String? = null,

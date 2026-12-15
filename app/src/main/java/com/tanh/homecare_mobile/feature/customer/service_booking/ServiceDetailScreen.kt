@@ -68,6 +68,7 @@ import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcNoImagePlaceholder
+import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
@@ -317,6 +318,11 @@ fun ServiceDetailScreen(
                                     color = MaterialTheme.colorScheme.secondary
                                 )
                             }
+                            HcInlineRatingBadge(
+                                ratingAvg = srv.providerRatingAvg,
+                                reviewCount = srv.providerReviewCount,
+                                scopeLabel = "Đánh giá đơn vị cung cấp"
+                            )
                             if (!srv.shortDescription.isNullOrBlank()) {
                                 Text(
                                     text = srv.shortDescription,

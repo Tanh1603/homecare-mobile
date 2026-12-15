@@ -23,6 +23,7 @@ data class ProductDto(
     val availableQty: Int = 0,
     val inStock: Boolean = true,
     val ratingAvg: Double? = null,
+    val reviewCount: Int = 0,
     val productType: String? = null, // MAJOR_PART, SMALL_PART, TOOL, SUPPLY
     val warrantyMonths: Int = 0,
     val returnWindowDays: Int = 0,
@@ -52,7 +53,9 @@ data class ServiceOfferingItemDto(
     val referencePrice: Double? = null,
     val estimatedDurationMinutes: Int? = null,
     val thumbnailUrl: String? = null,
-    val priceType: String? = null
+    val priceType: String? = null,
+    val providerRatingAvg: Double = 0.0,
+    val providerReviewCount: Int = 0
 ) {
     val isQuoteRequired: Boolean
         get() = priceType.equals("QUOTE_REQUIRED", ignoreCase = true) || effectivePrice == null

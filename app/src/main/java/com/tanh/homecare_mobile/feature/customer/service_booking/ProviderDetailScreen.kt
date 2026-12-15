@@ -63,10 +63,15 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
-import com.tanh.homecare_mobile.core.network.HomeCareApiClient
-import com.tanh.homecare_mobile.feature.customer.review.ReviewApiService
+import com.tanh.homecare_mobile.feature.customer.review.RatingSummaryDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
+import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
+import com.tanh.homecare_mobile.ui.components.HcRatingSummaryCard
+import com.tanh.homecare_mobile.ui.components.HcReviewItemCard
+import com.tanh.homecare_mobile.ui.components.HcReviewsErrorCard
+import com.tanh.homecare_mobile.ui.components.HcReviewsLoadingRow
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 
@@ -80,12 +85,21 @@ fun ProviderDetailScreen(
     onServiceDetailClick: ((serviceId: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var provider by remember { mutableStateOf<ProviderDto?>(null) }
-    var services by remember { mutableStateOf<List<ServiceOfferingDto>>(emptyList()) }
-    var reviews by remember { mutableStateOf<List<ReviewDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var retryTick by remember { mutableIntStateOf(0) }
+    val reviewRepository = remember { ReviewRepository() }
+    var provider by remember(providerId) { mutableStateOf<ProviderDto?>(null) }
+    var services by remember(providerId) { mutableStateOf<List<ServiceOfferingDto>>(emptyList()) }
+    var reviews by remember(providerId) { mutableStateOf<List<ReviewDto>>(emptyList()) }
+    var reviewSummary by remember(providerId) { mutableStateOf<RatingSummaryDto?>(null) }
+    var reviewsTotal by remember(providerId) { mutableIntStateOf(0) }
+    var reviewsPage by remember(providerId) { mutableIntStateOf(1) }
+    var hasMoreReviews by remember(providerId) { mutableStateOf(false) }
+    var isReviewsLoading by remember(providerId) { mutableStateOf(true) }
+    var isLoadingMoreReviews by remember(providerId) { mutableStateOf(false) }
+    var reviewsError by remember(providerId) { mutableStateOf<String?>(null) }
+    var reviewsRetryTick by remember(providerId) { mutableIntStateOf(0) }
+    var isLoading by remember(providerId) { mutableStateOf(true) }
+    var loadError by remember(providerId) { mutableStateOf<String?>(null) }
+    var retryTick by remember(providerId) { mutableIntStateOf(0) }
 
     LaunchedEffect(providerId, retryTick) {
         isLoading = true
@@ -97,14 +111,42 @@ fun ProviderDetailScreen(
             loadError = prvRes.exceptionOrNull()?.message ?: "Không tải được thông tin đơn vị cung cấp"
         }
         services = srvRes.getOrDefault(emptyList()).filter { it.active && it.providerId == providerId }
-        try {
-            val reviewApi = HomeCareApiClient.createService<ReviewApiService>()
-            val revRes = reviewApi.listProviderReviews(providerId)
-            if (revRes.isSuccessful) {
-                reviews = revRes.body()?.data?.items ?: emptyList()
-            }
-        } catch (_: Exception) {}
         isLoading = false
+    }
+
+    LaunchedEffect(providerId, reviewsRetryTick, reviewsPage) {
+        if (reviewsPage == 1) {
+            isReviewsLoading = true
+            reviewsError = null
+            val summaryRes = reviewRepository.getProviderReviewSummary(providerId)
+            summaryRes.onSuccess { reviewSummary = it }
+            val pageRes = reviewRepository.listProviderReviews(providerId = providerId, page = 1, size = 10)
+            pageRes.fold(
+                onSuccess = { page ->
+                    reviews = page.items
+                    reviewsTotal = page.pagination?.totalItems?.toInt() ?: page.items.size
+                    hasMoreReviews = (page.pagination?.page ?: 1) < (page.pagination?.totalPages ?: 1)
+                },
+                onFailure = { err ->
+                    reviewsError = err.message ?: "Không tải được đánh giá."
+                }
+            )
+            isReviewsLoading = false
+        } else {
+            isLoadingMoreReviews = true
+            val pageRes = reviewRepository.listProviderReviews(providerId = providerId, page = reviewsPage, size = 10)
+            pageRes.fold(
+                onSuccess = { page ->
+                    reviews = (reviews + page.items).distinctBy { it.id }
+                    reviewsTotal = page.pagination?.totalItems?.toInt() ?: reviews.size
+                    hasMoreReviews = (page.pagination?.page ?: reviewsPage) < (page.pagination?.totalPages ?: reviewsPage)
+                },
+                onFailure = { err ->
+                    reviewsError = err.message ?: "Không tải thêm được đánh giá."
+                }
+            )
+            isLoadingMoreReviews = false
+        }
     }
 
     Scaffold(
@@ -234,17 +276,11 @@ fun ProviderDetailScreen(
                                         }
                                         Spacer(Modifier.height(2.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.Star,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.tertiary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = "${prv.ratingAvg} (${prv.reviewCount})",
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 13.sp
+                                            val displayAvg = reviewSummary?.ratingAvg ?: prv.ratingAvg
+                                            val displayCount = reviewSummary?.reviewCount ?: prv.reviewCount
+                                            HcInlineRatingBadge(
+                                                ratingAvg = displayAvg,
+                                                reviewCount = displayCount
                                             )
                                             Text(
                                                 text = " • ${prv.city ?: "Toàn quốc"}",
@@ -414,15 +450,39 @@ fun ProviderDetailScreen(
                 }
 
                 item {
+                    val totalCount = reviewSummary?.reviewCount ?: reviewsTotal
                     Text(
-                        text = if (reviews.isEmpty()) "Đánh giá từ khách hàng" else "Đánh giá từ khách hàng (${reviews.size})",
+                        text = if (totalCount > 0) "Đánh giá từ khách hàng ($totalCount)" else "Đánh giá từ khách hàng",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
                 }
 
-                if (reviews.isEmpty()) {
-                    item {
+                reviewSummary?.let { summary ->
+                    item(key = "provider-rating-summary") {
+                        HcRatingSummaryCard(
+                            summary = summary,
+                            scopeLabel = "Đánh giá đơn vị cung cấp"
+                        )
+                    }
+                }
+
+                if (isReviewsLoading && reviews.isEmpty()) {
+                    item(key = "provider-reviews-loading") {
+                        HcReviewsLoadingRow()
+                    }
+                } else if (reviewsError != null && reviews.isEmpty()) {
+                    item(key = "provider-reviews-error") {
+                        HcReviewsErrorCard(
+                            message = reviewsError ?: "Không tải được đánh giá.",
+                            onRetry = {
+                                reviewsPage = 1
+                                reviewsRetryTick++
+                            }
+                        )
+                    }
+                } else if (reviews.isEmpty()) {
+                    item(key = "provider-reviews-empty") {
                         Text(
                             text = "Chưa có đánh giá nào cho đơn vị này.",
                             fontSize = 13.sp,
@@ -431,38 +491,19 @@ fun ProviderDetailScreen(
                     }
                 } else {
                     items(reviews, key = { it.id }) { rev ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        repeat(rev.rating.coerceIn(1, 5)) {
-                                            Icon(
-                                                imageVector = Icons.Default.Star,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.tertiary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = rev.createdAt?.take(10) ?: "",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Text(
-                                    text = rev.comment.ifBlank { "Đánh giá ${rev.rating}/5 sao" },
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                        HcReviewItemCard(
+                            review = rev,
+                            verifiedLabel = "Khách hàng đã sử dụng dịch vụ"
+                        )
+                    }
+                    if (hasMoreReviews) {
+                        item(key = "provider-reviews-load-more") {
+                            OutlinedButton(
+                                onClick = { if (!isLoadingMoreReviews) reviewsPage++ },
+                                enabled = !isLoadingMoreReviews,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (isLoadingMoreReviews) "Đang tải thêm..." else "Xem thêm đánh giá")
                             }
                         }
                     }
