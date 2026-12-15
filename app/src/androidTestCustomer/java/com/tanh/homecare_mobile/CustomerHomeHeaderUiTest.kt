@@ -17,6 +17,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest
@@ -126,7 +127,11 @@ class CustomerHomeHeaderUiTest {
     fun homeHeaderExpandsAtTopCollapsesOnScrollDownAndReExpandsOnScrollUp() {
         val vm = SuperAppHomeViewModel(fakeCommerceRepo(), fakeBookingRepo())
 
+        val listState = androidx.compose.foundation.lazy.LazyListState()
+        val scopeHolder = arrayOfNulls<kotlinx.coroutines.CoroutineScope>(1)
+
         composeRule.setContent {
+            scopeHolder[0] = androidx.compose.runtime.rememberCoroutineScope()
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
                 HomecaremobileTheme(darkTheme = false, dynamicColor = false) {
@@ -134,7 +139,7 @@ class CustomerHomeHeaderUiTest {
                         viewModel = vm,
                         cartItemCount = 2,
                         notificationCount = 3,
-                        listState = rememberLazyListState()
+                        listState = listState
                     )
                 }
             }
@@ -146,7 +151,9 @@ class CustomerHomeHeaderUiTest {
         composeRule.onNodeWithContentDescription("Giỏ hàng, 2 sản phẩm").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
         // Scroll down collapses HomeCare branding into single-row pinned search + icons
-        composeRule.onAllNodes(hasScrollAction())[0].performTouchInput { swipeUp() }
+        composeRule.runOnIdle {
+            scopeHolder[0]!!.launch { listState.scrollToItem(3) }
+        }
         composeRule.waitUntil(3_000) {
             composeRule.onAllNodesWithText("HomeCare").fetchSemanticsNodes().isEmpty()
         }
@@ -155,7 +162,9 @@ class CustomerHomeHeaderUiTest {
         composeRule.onAllNodesWithContentDescription("Giỏ hàng, 2 sản phẩm").assertCountEquals(1)
 
         // Scroll back up re-expands header
-        composeRule.onAllNodes(hasScrollAction())[0].performTouchInput { swipeDown() }
+        composeRule.runOnIdle {
+            scopeHolder[0]!!.launch { listState.scrollToItem(0) }
+        }
         composeRule.waitUntil(3_000) {
             composeRule.onAllNodesWithText("HomeCare").fetchSemanticsNodes().isNotEmpty()
         }

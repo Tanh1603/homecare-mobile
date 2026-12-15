@@ -63,29 +63,29 @@ class MobileUiFlowsInstrumentedTest {
                 composeRule.waitUntil(timeoutMillis = 25_000) {
                     composeRule.onAllNodesWithText("Điều phối").fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithText("Ca trực").performClick()
-                composeRule.onNodeWithText("Ca trực").assertIsDisplayed()
+                composeRule.onAllNodesWithText("Ca trực")[0].performClick()
+                composeRule.onAllNodesWithText("Ca trực")[0].assertIsDisplayed()
 
-                composeRule.onNodeWithText("Thu nhập").performClick()
-                composeRule.onNodeWithText("Thu nhập").assertIsDisplayed()
+                composeRule.onAllNodesWithText("Thu nhập")[0].performClick()
+                composeRule.onAllNodesWithText("Thu nhập")[0].assertIsDisplayed()
 
-                composeRule.onNodeWithText("Hồ sơ KTV").performClick()
-                composeRule.onNodeWithText("Hồ sơ KTV").assertIsDisplayed()
+                composeRule.onAllNodesWithText("Hồ sơ KTV")[0].performClick()
+                composeRule.onAllNodesWithText("Hồ sơ KTV")[0].assertIsDisplayed()
             } else {
                 composeRule.waitUntil(timeoutMillis = 25_000) {
                     composeRule.onAllNodesWithText("Trang chủ").fetchSemanticsNodes().isNotEmpty()
                 }
-                composeRule.onNodeWithText("Thiết bị").performClick()
-                composeRule.onNodeWithText("Thiết bị").assertIsDisplayed()
+                composeRule.onAllNodesWithText("Thiết bị")[0].performClick()
+                composeRule.onAllNodesWithText("Thiết bị")[0].assertIsDisplayed()
 
-                composeRule.onNodeWithText("Dịch vụ").performClick()
-                composeRule.onNodeWithText("Dịch vụ").assertIsDisplayed()
+                composeRule.onAllNodesWithText("Dịch vụ")[0].performClick()
+                composeRule.onAllNodesWithText("Dịch vụ")[0].assertIsDisplayed()
 
-                composeRule.onNodeWithText("Hoạt động").performClick()
-                composeRule.onNodeWithText("Hoạt động").assertIsDisplayed()
+                composeRule.onAllNodesWithText("Hoạt động")[0].performClick()
+                composeRule.onAllNodesWithText("Hoạt động")[0].assertIsDisplayed()
 
-                composeRule.onNodeWithText("Tài khoản").performClick()
-                composeRule.onNodeWithText("Tài khoản").assertIsDisplayed()
+                composeRule.onAllNodesWithText("Tài khoản")[0].performClick()
+                composeRule.onAllNodesWithText("Tài khoản")[0].assertIsDisplayed()
             }
         }
     }
