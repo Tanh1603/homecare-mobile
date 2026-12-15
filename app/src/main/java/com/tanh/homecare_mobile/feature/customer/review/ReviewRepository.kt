@@ -2,11 +2,21 @@ package com.tanh.homecare_mobile.feature.customer.review
 
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import com.tanh.homecare_mobile.core.network.PageResponse
+import kotlinx.coroutines.CancellationException
+
+private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
 
 class ReviewRepository(
     private val api: ReviewApiService = HomeCareApiClient.createService()
 ) {
-    suspend fun getServiceReviewEligibility(bookingId: String): Result<ServiceReviewEligibilityDto> = runCatching {
+    suspend fun getServiceReviewEligibility(bookingId: String): Result<ServiceReviewEligibilityDto> = runCatchingCancellable {
         val response = api.getServiceReviewEligibility(bookingId)
         val body = response.body()
         if (!response.isSuccessful || body == null || body.success != true || body.data == null) {
@@ -15,10 +25,10 @@ class ReviewRepository(
         body.data
     }
 
-    suspend fun getServiceReviewByBooking(bookingId: String): Result<ReviewDto?> = runCatching {
+    suspend fun getServiceReviewByBooking(bookingId: String): Result<ReviewDto?> = runCatchingCancellable {
         val response = api.getServiceReviewByBooking(bookingId)
         if (response.code() == 404) {
-            return@runCatching null
+            return@runCatchingCancellable null
         }
         val body = response.body()
         if (!response.isSuccessful || body == null || body.success != true) {
@@ -31,7 +41,7 @@ class ReviewRepository(
         bookingId: String,
         rating: Int,
         comment: String
-    ): Result<ReviewDto> = runCatching {
+    ): Result<ReviewDto> = runCatchingCancellable {
         val response = api.createServiceReview(
             CreateServiceReviewRequest(bookingId = bookingId, rating = rating, comment = comment)
         )
@@ -47,7 +57,7 @@ class ReviewRepository(
         rating: Int?,
         comment: String?,
         version: Long? = null
-    ): Result<ReviewDto> = runCatching {
+    ): Result<ReviewDto> = runCatchingCancellable {
         val ifMatchHeader = "\"v${version ?: 0L}\""
         val response = api.updateServiceReview(
             reviewId = reviewId,
@@ -61,7 +71,7 @@ class ReviewRepository(
         body.data
     }
 
-    suspend fun deleteServiceReview(reviewId: String, version: Long? = null): Result<Unit> = runCatching {
+    suspend fun deleteServiceReview(reviewId: String, version: Long? = null): Result<Unit> = runCatchingCancellable {
         val ifMatchHeader = "\"v${version ?: 0L}\""
         val response = api.deleteServiceReview(reviewId, ifMatch = ifMatchHeader)
         if (!response.isSuccessful) {
@@ -74,7 +84,7 @@ class ReviewRepository(
         rating: Int? = null,
         page: Int = 1,
         size: Int = 10
-    ): Result<PageResponse<ReviewDto>> = runCatching {
+    ): Result<PageResponse<ReviewDto>> = runCatchingCancellable {
         val response = api.listProviderReviews(providerId = providerId, rating = rating, page = page, size = size)
         val body = response.body()
         if (!response.isSuccessful || body == null || body.success != true || body.data == null) {
@@ -83,7 +93,7 @@ class ReviewRepository(
         body.data
     }
 
-    suspend fun getProviderReviewSummary(providerId: String): Result<RatingSummaryDto> = runCatching {
+    suspend fun getProviderReviewSummary(providerId: String): Result<RatingSummaryDto> = runCatchingCancellable {
         val response = api.getProviderReviewSummary(providerId)
         val body = response.body()
         if (!response.isSuccessful || body == null || body.success != true || body.data == null) {
@@ -97,7 +107,7 @@ class ReviewRepository(
         rating: Int? = null,
         page: Int = 1,
         size: Int = 10
-    ): Result<PageResponse<ReviewDto>> = runCatching {
+    ): Result<PageResponse<ReviewDto>> = runCatchingCancellable {
         val response = api.listProductReviews(productId = productId, rating = rating, page = page, size = size)
         val body = response.body()
         if (!response.isSuccessful || body == null || body.success != true || body.data == null) {
@@ -106,7 +116,7 @@ class ReviewRepository(
         body.data
     }
 
-    suspend fun getProductReviewSummary(productId: String): Result<RatingSummaryDto> = runCatching {
+    suspend fun getProductReviewSummary(productId: String): Result<RatingSummaryDto> = runCatchingCancellable {
         val response = api.getProductReviewSummary(productId)
         val body = response.body()
         if (!response.isSuccessful || body == null || body.success != true || body.data == null) {
@@ -120,7 +130,7 @@ class ReviewRepository(
         orderLineId: String,
         rating: Int,
         comment: String
-    ): Result<ReviewDto> = runCatching {
+    ): Result<ReviewDto> = runCatchingCancellable {
         val response = api.createProductReview(
             productId = productId,
             request = CreateProductReviewRequest(orderLineId = orderLineId, rating = rating, comment = comment)
@@ -137,7 +147,7 @@ class ReviewRepository(
         reviewId: String,
         rating: Int?,
         comment: String?
-    ): Result<ReviewDto> = runCatching {
+    ): Result<ReviewDto> = runCatchingCancellable {
         val response = api.updateProductReview(
             productId = productId,
             reviewId = reviewId,
@@ -150,7 +160,7 @@ class ReviewRepository(
         body.data
     }
 
-    suspend fun deleteProductReview(productId: String, reviewId: String): Result<Unit> = runCatching {
+    suspend fun deleteProductReview(productId: String, reviewId: String): Result<Unit> = runCatchingCancellable {
         val response = api.deleteProductReview(productId = productId, reviewId = reviewId)
         if (!response.isSuccessful) {
             throw IllegalStateException("Xóa đánh giá sản phẩm thất bại (${response.code()})")

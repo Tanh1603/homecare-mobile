@@ -22,18 +22,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
@@ -72,17 +69,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
-import com.tanh.homecare_mobile.feature.customer.review.RatingSummaryDto
-import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.components.HcRatingSummaryCard
 import com.tanh.homecare_mobile.ui.components.HcReviewItemCard
 import com.tanh.homecare_mobile.ui.components.HcReviewsErrorCard
 import com.tanh.homecare_mobile.ui.components.HcReviewsLoadingRow
+import com.tanh.homecare_mobile.ui.components.rememberHcReviewSectionState
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
@@ -102,16 +97,12 @@ fun ProductDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val reviewRepository = remember { ReviewRepository() }
+    val reviewState = rememberHcReviewSectionState(
+        targetKey = "product:$productId",
+        fetchSummary = { reviewRepository.getProductReviewSummary(productId) },
+        fetchPage = { page -> reviewRepository.listProductReviews(productId = productId, page = page, size = 10) }
+    )
     var product by remember(productId) { mutableStateOf<ProductDto?>(null) }
-    var reviews by remember(productId) { mutableStateOf<List<ReviewDto>>(emptyList()) }
-    var reviewSummary by remember(productId) { mutableStateOf<RatingSummaryDto?>(null) }
-    var reviewsTotal by remember(productId) { mutableIntStateOf(0) }
-    var reviewsPage by remember(productId) { mutableIntStateOf(1) }
-    var hasMoreReviews by remember(productId) { mutableStateOf(false) }
-    var isReviewsLoading by remember(productId) { mutableStateOf(true) }
-    var isLoadingMoreReviews by remember(productId) { mutableStateOf(false) }
-    var reviewsError by remember(productId) { mutableStateOf<String?>(null) }
-    var reviewsRetryTick by remember(productId) { mutableIntStateOf(0) }
     var isLoading by remember(productId) { mutableStateOf(true) }
     var errorMessage by remember(productId) { mutableStateOf<String?>(null) }
     var selectedQuantity by remember(productId) { mutableIntStateOf(1) }
@@ -142,40 +133,6 @@ fun ProductDetailScreen(
                 isLoading = false
             }
         )
-    }
-
-    LaunchedEffect(productId, reviewsRetryTick, reviewsPage) {
-        if (reviewsPage == 1) {
-            isReviewsLoading = true
-            reviewsError = null
-            reviewRepository.getProductReviewSummary(productId).onSuccess { reviewSummary = it }
-            val pageRes = reviewRepository.listProductReviews(productId = productId, page = 1, size = 10)
-            pageRes.fold(
-                onSuccess = { page ->
-                    reviews = page.items
-                    reviewsTotal = page.pagination?.totalItems?.toInt() ?: page.items.size
-                    hasMoreReviews = (page.pagination?.page ?: 1) < (page.pagination?.totalPages ?: 1)
-                },
-                onFailure = { err ->
-                    reviewsError = err.message ?: "Không tải được đánh giá sản phẩm."
-                }
-            )
-            isReviewsLoading = false
-        } else {
-            isLoadingMoreReviews = true
-            val pageRes = reviewRepository.listProductReviews(productId = productId, page = reviewsPage, size = 10)
-            pageRes.fold(
-                onSuccess = { page ->
-                    reviews = (reviews + page.items).distinctBy { it.id }
-                    reviewsTotal = page.pagination?.totalItems?.toInt() ?: reviews.size
-                    hasMoreReviews = (page.pagination?.page ?: reviewsPage) < (page.pagination?.totalPages ?: reviewsPage)
-                },
-                onFailure = { err ->
-                    reviewsError = err.message ?: "Không tải thêm được đánh giá sản phẩm."
-                }
-            )
-            isLoadingMoreReviews = false
-        }
     }
 
     if (conflictProduct != null) {
@@ -626,36 +583,41 @@ fun ProductDetailScreen(
                         Spacer(Modifier.height(16.dp))
 
                         // Đánh giá sản phẩm
-                        val totalProductReviews = reviewSummary?.reviewCount ?: reviewsTotal
+                        val totalProductReviews = reviewState.summary?.reviewCount ?: reviewState.totalItems
                         Text(
                             text = if (totalProductReviews > 0) "Đánh giá sản phẩm ($totalProductReviews)" else "Đánh giá sản phẩm",
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
                         Spacer(Modifier.height(10.dp))
-                        reviewSummary?.let { summary ->
-                            HcRatingSummaryCard(
-                                summary = summary,
-                                scopeLabel = "Đánh giá sản phẩm"
-                            )
-                            Spacer(Modifier.height(10.dp))
-                        } ?: HcInlineRatingBadge(
-                            ratingAvg = prd.ratingAvg,
-                            reviewCount = prd.reviewCount,
-                            scopeLabel = "Đánh giá sản phẩm",
-                            modifier = Modifier.padding(bottom = 10.dp)
-                        )
-                        if (isReviewsLoading && reviews.isEmpty()) {
-                            HcReviewsLoadingRow()
-                        } else if (reviewsError != null && reviews.isEmpty()) {
+                        if (reviewState.summaryError != null && reviewState.summary == null) {
                             HcReviewsErrorCard(
-                                message = reviewsError ?: "Không tải được đánh giá sản phẩm.",
-                                onRetry = {
-                                    reviewsPage = 1
-                                    reviewsRetryTick++
-                                }
+                                message = reviewState.summaryError ?: "Không tải được tổng hợp đánh giá sản phẩm.",
+                                onRetry = { reviewState.retrySummary() },
+                                modifier = Modifier.padding(bottom = 10.dp)
                             )
-                        } else if (reviews.isEmpty()) {
+                        } else {
+                            reviewState.summary?.let { summary ->
+                                HcRatingSummaryCard(
+                                    summary = summary,
+                                    scopeLabel = "Đánh giá sản phẩm"
+                                )
+                                Spacer(Modifier.height(10.dp))
+                            } ?: HcInlineRatingBadge(
+                                ratingAvg = prd.ratingAvg,
+                                reviewCount = prd.reviewCount,
+                                scopeLabel = "Đánh giá sản phẩm",
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
+                        if (reviewState.isInitialLoading && reviewState.reviews.isEmpty()) {
+                            HcReviewsLoadingRow()
+                        } else if (reviewState.listError != null && reviewState.reviews.isEmpty()) {
+                            HcReviewsErrorCard(
+                                message = reviewState.listError ?: "Không tải được đánh giá sản phẩm.",
+                                onRetry = { reviewState.retryList() }
+                            )
+                        } else if (reviewState.reviews.isEmpty()) {
                             Text(
                                 text = "Chưa có đánh giá nào cho sản phẩm này.",
                                 fontSize = 13.sp,
@@ -663,19 +625,24 @@ fun ProductDetailScreen(
                             )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                reviews.forEach { rev ->
+                                reviewState.reviews.forEach { rev ->
                                     HcReviewItemCard(
                                         review = rev,
                                         verifiedLabel = "Đã mua hàng"
                                     )
                                 }
-                                if (hasMoreReviews) {
+                                if (reviewState.loadMoreError != null) {
+                                    HcReviewsErrorCard(
+                                        message = reviewState.loadMoreError ?: "Không tải thêm được đánh giá sản phẩm.",
+                                        onRetry = { reviewState.loadMore() }
+                                    )
+                                } else if (reviewState.hasMore) {
                                     OutlinedButton(
-                                        onClick = { if (!isLoadingMoreReviews) reviewsPage++ },
-                                        enabled = !isLoadingMoreReviews,
+                                        onClick = { reviewState.loadMore() },
+                                        enabled = !reviewState.isLoadingMore,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(if (isLoadingMoreReviews) "Đang tải thêm..." else "Xem thêm đánh giá")
+                                        Text(if (reviewState.isLoadingMore) "Đang tải thêm..." else "Xem thêm đánh giá")
                                     }
                                 }
                             }
