@@ -21,9 +21,13 @@ object HomeCareApiClient {
     }
 
     private var retrofit: Retrofit? = null
+    private var aiRetrofit: Retrofit? = null
+    private var aiSseClient: OkHttpClient? = null
+    private var initializedBaseUrl: String = BuildConfig.API_BASE_URL
 
     fun initialize(context: Context, baseUrl: String = BuildConfig.API_BASE_URL) {
         if (retrofit != null) return
+        initializedBaseUrl = baseUrl
 
         val tokenSessionManager = TokenSessionManager.getInstance(context)
 
@@ -47,11 +51,31 @@ object HomeCareApiClient {
             .authenticator(TokenAuthenticator(tokenSessionManager))
             .build()
 
+        val aiHttpClient = okHttpClient.newBuilder()
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+
+        aiSseClient = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor(HostFallbackInterceptor())
+            .addInterceptor(CorrelationAndIdempotencyInterceptor(tokenSessionManager))
+            .authenticator(TokenAuthenticator(tokenSessionManager))
+            .build()
+
         val contentType = "application/json".toMediaType()
 
         retrofit = Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(okHttpClient)
+            .addConverterFactory(json.asConverterFactory(contentType))
+            .build()
+
+        aiRetrofit = Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(aiHttpClient)
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()
     }
@@ -62,8 +86,22 @@ object HomeCareApiClient {
         )
     }
 
+    fun getBaseUrl(): String = initializedBaseUrl
+
     inline fun <reified T> createService(): T {
         return getRetrofit().create(T::class.java)
+    }
+
+    fun getAiRetrofit(): Retrofit = aiRetrofit ?: getRetrofit()
+
+    inline fun <reified T> createAiService(): T {
+        return getAiRetrofit().create(T::class.java)
+    }
+
+    fun getAiSseClient(): OkHttpClient {
+        return aiSseClient ?: throw IllegalStateException(
+            "HomeCareApiClient must be initialized with Context before use"
+        )
     }
 
     /**

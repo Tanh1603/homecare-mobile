@@ -27,7 +27,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ElectricalServices
@@ -121,7 +123,8 @@ fun SuperAppHomeScreen(
     onAddToCartClick: (ProductDto) -> Unit = {},
     onNavigateToServices: (categoryHint: String?) -> Unit = { onQuickActionClick("services") },
     onNavigateToBookingDetail: (bookingId: String) -> Unit = { onQuickActionClick("activity") },
-    onNavigateToActivity: () -> Unit = { onQuickActionClick("activity") }
+    onNavigateToActivity: () -> Unit = { onQuickActionClick("activity") },
+    onNavigateToAiAssistant: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var isHeaderCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -185,6 +188,13 @@ fun SuperAppHomeScreen(
                 contentPadding = PaddingValues(top = HcSpacing.md, bottom = HcSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
             ) {
+                item(key = "homecare-ai-entry-card") {
+                    HomeCareAiEntryCard(
+                        onClick = onNavigateToAiAssistant,
+                        modifier = Modifier.padding(horizontal = homeSidePadding)
+                    )
+                }
+
                 item(key = "service-categories-section") {
                     ServiceCategoriesSection(
                         categories = uiState.serviceCategories,
@@ -495,105 +505,119 @@ private fun ServiceCategoriesSection(
             onActionClick = { onShortcutClick(null) }
         )
 
-        if (categories.isEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(HcRadius.lg),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
             ) {
-                repeat(4) { idx ->
-                    ShortcutItemCell(
-                        label = if (idx == 3) "Tất cả" else "Dịch vụ",
-                        icon = categoryIconForCode(null),
-                        thumbnailUrl = null,
-                        onClick = { onShortcutClick(null) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        } else if (categories.size <= 4) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
-            ) {
-                categories.forEach { category ->
-                    CategoryShortcutTile(
-                        category = category,
-                        onClick = { onShortcutClick(category.code) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                repeat(4 - categories.size) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        } else if (!expanded) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
-            ) {
-                categories.take(3).forEach { category ->
-                    CategoryShortcutTile(
-                        category = category,
-                        onClick = { onShortcutClick(category.code) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                ShortcutItemCell(
-                    label = "Thêm",
-                    icon = Icons.Default.GridView,
-                    thumbnailUrl = null,
-                    onClick = { expanded = true },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-            val rows = categories.chunked(4)
-            Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
-                rows.forEachIndexed { rowIndex, rowCategories ->
-                    val isLastRow = rowIndex == rows.lastIndex
-                    val showCollapseInLastRow = isLastRow && rowCategories.size < 4
+                if (categories.isEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
                     ) {
-                        rowCategories.forEach { category ->
+                        repeat(4) { idx ->
+                            ShortcutItemCell(
+                                label = if (idx == 3) "Tất cả" else "Dịch vụ",
+                                icon = categoryIconForCode(null),
+                                thumbnailUrl = null,
+                                onClick = { onShortcutClick(null) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                } else if (categories.size <= 4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                    ) {
+                        categories.forEach { category ->
                             CategoryShortcutTile(
                                 category = category,
                                 onClick = { onShortcutClick(category.code) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        if (showCollapseInLastRow) {
-                            ShortcutItemCell(
-                                label = "Thu gọn",
-                                icon = Icons.Default.ExpandLess,
-                                thumbnailUrl = null,
-                                onClick = { expanded = false },
-                                modifier = Modifier.weight(1f)
-                            )
-                            repeat(3 - rowCategories.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        } else if (rowCategories.size < 4) {
-                            repeat(4 - rowCategories.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
+                        repeat(4 - categories.size) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
-                }
-                if (categories.size % 4 == 0) {
+                } else if (!expanded) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
                     ) {
+                        categories.take(3).forEach { category ->
+                            CategoryShortcutTile(
+                                category = category,
+                                onClick = { onShortcutClick(category.code) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         ShortcutItemCell(
-                            label = "Thu gọn",
-                            icon = Icons.Default.ExpandLess,
+                            label = "Xem thêm",
+                            icon = Icons.Default.GridView,
                             thumbnailUrl = null,
-                            onClick = { expanded = false },
+                            onClick = { expanded = true },
                             modifier = Modifier.weight(1f)
                         )
-                        repeat(3) { Spacer(modifier = Modifier.weight(1f)) }
+                    }
+                } else {
+                    val rows = categories.chunked(4)
+                    Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                        rows.forEachIndexed { rowIndex, rowCategories ->
+                            val isLastRow = rowIndex == rows.lastIndex
+                            val showCollapseInLastRow = isLastRow && rowCategories.size < 4
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                            ) {
+                                rowCategories.forEach { category ->
+                                    CategoryShortcutTile(
+                                        category = category,
+                                        onClick = { onShortcutClick(category.code) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (showCollapseInLastRow) {
+                                    ShortcutItemCell(
+                                        label = "Thu gọn",
+                                        icon = Icons.Default.ExpandLess,
+                                        thumbnailUrl = null,
+                                        onClick = { expanded = false },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    repeat(3 - rowCategories.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                } else if (rowCategories.size < 4) {
+                                    repeat(4 - rowCategories.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        if (categories.size % 4 == 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                            ) {
+                                ShortcutItemCell(
+                                    label = "Thu gọn",
+                                    icon = Icons.Default.ExpandLess,
+                                    thumbnailUrl = null,
+                                    onClick = { expanded = false },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                repeat(3) { Spacer(modifier = Modifier.weight(1f)) }
+                            }
+                        }
                     }
                 }
             }
@@ -632,15 +656,15 @@ private fun ShortcutItemCell(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(HcRadius.md))
             .clickable(onClick = onClick)
-            .padding(vertical = HcSpacing.xs, horizontal = 2.dp),
+            .padding(vertical = HcSpacing.xs, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(HcRadius.md))
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .size(52.dp)
+                .clip(RoundedCornerShape(HcRadius.lg))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
             contentAlignment = Alignment.Center
         ) {
             if (!thumbnailUrl.isNullOrBlank()) {
@@ -656,18 +680,18 @@ private fun ShortcutItemCell(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.fillMaxWidth().basicMarquee()
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -709,8 +733,7 @@ private fun SectionHeaderRow(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.secondary,
                 maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.basicMarquee()
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1010,6 +1033,66 @@ fun ProductGridCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeCareAiEntryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = "Trợ lý HomeCare AI. Tìm dịch vụ, kiểm tra thiết bị và lịch bảo dưỡng."
+            },
+        shape = RoundedCornerShape(HcRadius.lg),
+        color = scheme.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.18f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.md)
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Trợ lý HomeCare AI",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Tìm dịch vụ, kiểm tra thiết bị và lịch bảo dưỡng.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "Hỏi trợ lý AI",
+                tint = scheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

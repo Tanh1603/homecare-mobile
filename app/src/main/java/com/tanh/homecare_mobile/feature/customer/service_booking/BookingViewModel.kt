@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import com.tanh.homecare_mobile.feature.customer.household.HouseholdRepository
+import com.tanh.homecare_mobile.feature.customer.household.LocationDto
+import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -44,6 +47,15 @@ data class ServiceCatalogUiState(
     val priceType: String? = null,
     val minPrice: Long? = null,
     val maxPrice: Long? = null,
+    val provinceCode: String? = null,
+    val provinceName: String? = null,
+    val wardCode: String? = null,
+    val wardName: String? = null,
+    val provinces: List<LocationDto> = emptyList(),
+    val wards: List<LocationDto> = emptyList(),
+    val savedAddresses: List<UserAddressDto> = emptyList(),
+    val provincesLoading: Boolean = false,
+    val wardsLoading: Boolean = false,
     val minRating: Double? = null,
     val sort: String = "rating",
     val categoryFields: List<ServiceCategoryFieldDto> = emptyList(),
@@ -51,12 +63,14 @@ data class ServiceCatalogUiState(
     val page: Int = 1,
     val totalElements: Long = 0L,
     val hasMore: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val loadMoreError: String? = null
 )
 
 class BookingViewModel(
     private val repository: BookingRepository,
-    private val loadInitialServices: Boolean = true
+    private val loadInitialServices: Boolean = true,
+    private val householdRepository: HouseholdRepository? = null
 ) : ViewModel() {
 
     private val _catalogState = MutableStateFlow(ServiceCatalogUiState(isLoading = loadInitialServices))
@@ -73,6 +87,7 @@ class BookingViewModel(
     private var availabilityPreviewJob: Job? = null
     private var catalogSearchJob: Job? = null
     private var categoryFieldsJob: Job? = null
+    private var wardsJob: Job? = null
 
     init {
         loadCategories()
@@ -190,6 +205,10 @@ class BookingViewModel(
                 priceType = null,
                 minPrice = null,
                 maxPrice = null,
+                provinceCode = null,
+                provinceName = null,
+                wardCode = null,
+                wardName = null,
                 minRating = null,
                 sort = "rating",
                 categoryFields = emptyList(),
@@ -197,8 +216,44 @@ class BookingViewModel(
                 page = 1,
                 totalElements = 0L,
                 hasMore = false,
-                errorMessage = null
+                errorMessage = null,
+                loadMoreError = null
             )
+        }
+    }
+
+    fun loadLocationOptions() {
+        val repo = householdRepository ?: return
+        val cur = _catalogState.value
+        if (cur.provinces.isEmpty() && !cur.provincesLoading) {
+            _catalogState.update { it.copy(provincesLoading = true) }
+            viewModelScope.launch {
+                val provinces = repo.listProvinces().getOrDefault(emptyList())
+                val addresses = repo.listAddresses().getOrDefault(emptyList())
+                _catalogState.update {
+                    it.copy(
+                        provinces = provinces,
+                        savedAddresses = addresses,
+                        provincesLoading = false
+                    )
+                }
+            }
+        }
+        cur.provinceCode?.let { loadWardsForProvince(it) }
+    }
+
+    fun loadWardsForProvince(provinceCode: String?) {
+        wardsJob?.cancel()
+        val repo = householdRepository ?: return
+        if (provinceCode.isNullOrBlank()) {
+            _catalogState.update { it.copy(wards = emptyList(), wardsLoading = false) }
+            return
+        }
+        _catalogState.update { it.copy(wardsLoading = true) }
+        wardsJob = viewModelScope.launch {
+            val wards = repo.listWards(provinceCode).getOrDefault(emptyList())
+            ensureActive()
+            _catalogState.update { it.copy(wards = wards, wardsLoading = false) }
         }
     }
 
@@ -213,18 +268,27 @@ class BookingViewModel(
         maxPrice: Long?,
         minRating: Double?,
         attributeFilters: Map<String, String>,
-        sort: String? = null
+        sort: String? = null,
+        provinceCode: String? = _catalogState.value.provinceCode,
+        provinceName: String? = _catalogState.value.provinceName,
+        wardCode: String? = _catalogState.value.wardCode,
+        wardName: String? = _catalogState.value.wardName
     ) {
         _catalogState.update {
             it.copy(
                 priceType = priceType,
                 minPrice = minPrice,
                 maxPrice = maxPrice,
+                provinceCode = provinceCode,
+                provinceName = provinceName,
+                wardCode = if (provinceCode.isNullOrBlank()) null else wardCode,
+                wardName = if (provinceCode.isNullOrBlank()) null else wardName,
                 minRating = minRating,
                 attributeFilters = attributeFilters.filterValues { v -> v.isNotBlank() },
                 sort = sort ?: it.sort,
                 page = 1,
-                errorMessage = null
+                errorMessage = null,
+                loadMoreError = null
             )
         }
         executeCatalogSearch(page = 1, append = false, debounced = false)
@@ -242,15 +306,22 @@ class BookingViewModel(
                 priceType = null,
                 minPrice = null,
                 maxPrice = null,
+                provinceCode = null,
+                provinceName = null,
+                wardCode = null,
+                wardName = null,
+                wards = emptyList(),
                 minRating = null,
                 sort = "rating",
                 categoryFields = emptyList(),
                 attributeFilters = emptyMap(),
                 page = 1,
-                errorMessage = null
+                errorMessage = null,
+                loadMoreError = null
             )
         }
         categoryFieldsJob?.cancel()
+        wardsJob?.cancel()
         executeCatalogSearch(page = 1, append = false, debounced = false)
     }
 
@@ -288,9 +359,9 @@ class BookingViewModel(
         catalogSearchJob?.cancel()
         _catalogState.update {
             if (append) {
-                it.copy(isLoadingMore = true, errorMessage = null)
+                it.copy(isLoadingMore = true, loadMoreError = null)
             } else {
-                it.copy(isLoading = true, isLoadingMore = false, errorMessage = null)
+                it.copy(isLoading = true, isLoadingMore = false, errorMessage = null, loadMoreError = null)
             }
         }
         catalogSearchJob = viewModelScope.launch {
@@ -305,6 +376,8 @@ class BookingViewModel(
                 priceType = cur.priceType,
                 minPrice = cur.minPrice,
                 maxPrice = cur.maxPrice,
+                provinceCode = cur.provinceCode,
+                wardCode = cur.wardCode,
                 minRating = cur.minRating,
                 sort = cur.sort,
                 attributeFilters = cur.attributeFilters,
@@ -328,17 +401,25 @@ class BookingViewModel(
                             page = page,
                             totalElements = result.totalElements,
                             hasMore = result.hasMore,
-                            errorMessage = null
+                            errorMessage = null,
+                            loadMoreError = null
                         )
                     }
                 },
                 onFailure = { err ->
                     _catalogState.update { state ->
-                        state.copy(
-                            isLoading = false,
-                            isLoadingMore = false,
-                            errorMessage = err.message ?: "Không thể tải danh sách dịch vụ"
-                        )
+                        if (append) {
+                            state.copy(
+                                isLoadingMore = false,
+                                loadMoreError = err.message ?: "Không tải thêm được danh sách dịch vụ"
+                            )
+                        } else {
+                            state.copy(
+                                isLoading = false,
+                                isLoadingMore = false,
+                                errorMessage = err.message ?: "Không thể tải danh sách dịch vụ"
+                            )
+                        }
                     }
                 }
             )

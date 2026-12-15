@@ -1,0 +1,448 @@
+package com.tanh.homecare_mobile.feature.customer.ai
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+
+private data class AiSuggestionPrompt(
+    val icon: ImageVector,
+    val label: String,
+    val prompt: String
+)
+
+private val DEFAULT_SUGGESTIONS = listOf(
+    AiSuggestionPrompt(
+        icon = Icons.Default.Build,
+        label = "Tìm dịch vụ phù hợp",
+        prompt = "Tìm dịch vụ vệ sinh máy lạnh phù hợp gần nhà tôi"
+    ),
+    AiSuggestionPrompt(
+        icon = Icons.Default.VerifiedUser,
+        label = "Kiểm tra bảo hành",
+        prompt = "Kiểm tra bảo hành các thiết bị gia đình của tôi"
+    ),
+    AiSuggestionPrompt(
+        icon = Icons.Default.EventRepeat,
+        label = "Xem lịch bảo dưỡng",
+        prompt = "Xem lịch bảo dưỡng định kỳ các thiết bị của tôi"
+    ),
+    AiSuggestionPrompt(
+        icon = Icons.Default.Inventory2,
+        label = "Tìm linh kiện thay thế",
+        prompt = "Tìm linh kiện thay thế đang có sẵn cho thiết bị của tôi"
+    )
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AiAssistantScreen(
+    viewModel: AiChatViewModel,
+    onNavigateBack: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onNavigateNative: (AiNativeDestination) -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val scheme = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+
+    val isNearBottom by remember {
+        derivedStateOf {
+            val layout = listState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: 0
+            layout.totalItemsCount == 0 || lastVisible >= layout.totalItemsCount - 2
+        }
+    }
+
+    // Auto-scroll only when user is already near the latest message
+    val lastReplyLength = uiState.messages.lastOrNull()?.reply?.length ?: 0
+    LaunchedEffect(uiState.messages.size, lastReplyLength) {
+        if (uiState.messages.isNotEmpty() && isNearBottom) {
+            listState.animateScrollToItem(uiState.messages.lastIndex)
+        }
+    }
+
+    Scaffold(
+        containerColor = scheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "HomeCare AI",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Quay lại"
+                        )
+                    }
+                },
+                actions = {
+                    if (uiState.messages.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.startNewConversation() }) {
+                            Icon(
+                                imageVector = Icons.Default.EditNote,
+                                contentDescription = "Cuộc trò chuyện mới"
+                            )
+                        }
+                    }
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Lịch sử trò chuyện"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = scheme.surface,
+                    titleContentColor = scheme.onSurface,
+                    navigationIconContentColor = scheme.onSurface,
+                    actionIconContentColor = scheme.onSurface
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .navigationBarsPadding()
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                when {
+                    uiState.isLoadingHistory -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    uiState.historyError != null -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(HcSpacing.lg),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = uiState.historyError ?: "Không tải được lịch sử trò chuyện.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.error,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(HcSpacing.md))
+                            OutlinedButton(onClick = {
+                                uiState.conversationId?.let { viewModel.openConversation(it) }
+                            }) {
+                                Text("Thử lại")
+                            }
+                        }
+                    }
+                    uiState.messages.isEmpty() -> {
+                        AiWelcomeContent(
+                            onSelectSuggestion = { prompt -> viewModel.sendTextMessage(overrideText = prompt) }
+                        )
+                    }
+                    else -> {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                horizontal = HcSpacing.base,
+                                vertical = HcSpacing.md
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(HcSpacing.lg)
+                        ) {
+                            items(
+                                items = uiState.messages,
+                                key = { it.id }
+                            ) { turn ->
+                                val isActive = turn.runId != null && turn.runId == uiState.activeRunId ||
+                                    (uiState.activeRunId == null && uiState.runPhase == AiRunPhase.SUBMITTING &&
+                                        turn.id == uiState.messages.lastOrNull()?.id)
+                                AiTurnItem(
+                                    item = turn,
+                                    isActiveTurn = isActive,
+                                    runPhase = uiState.runPhase,
+                                    onSelectChoice = { kind, ref, label ->
+                                        viewModel.sendSelection(kind, ref, label)
+                                    },
+                                    onNavigateNative = onNavigateNative,
+                                    onOpenAddressBook = { onNavigateNative(AiNativeDestination.AddressBook) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Contextual recovery banners (idempotent retry / manual reconnect)
+            if (uiState.pendingRetrySubmission != null || uiState.canReconnect) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
+                    shape = RoundedCornerShape(HcRadius.md),
+                    color = scheme.errorContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, scheme.error.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        Text(
+                            text = uiState.errorMessage ?: "Mất kết nối. Bạn có thể thử lại.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (uiState.pendingRetrySubmission != null) {
+                                    viewModel.retryPendingSubmission()
+                                } else {
+                                    viewModel.reconnectActiveRun()
+                                }
+                            }
+                        ) {
+                            Text(if (uiState.pendingRetrySubmission != null) "Gửi lại" else "Kết nối lại")
+                        }
+                    }
+                }
+            }
+
+            AiMessageComposer(
+                draft = uiState.draftText,
+                isBusy = uiState.isBusy,
+                canStop = uiState.canStop,
+                onDraftChanged = viewModel::onDraftChanged,
+                onSend = { viewModel.sendTextMessage() },
+                onStop = { viewModel.stopActiveRun() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiWelcomeContent(
+    onSelectSuggestion: (String) -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = HcSpacing.base, vertical = HcSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(HcSpacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        item(key = "welcome_header") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = HcSpacing.md),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(36.dp)
+                )
+                Text(
+                    text = "Bạn cần hỗ trợ gì?",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "Trợ lý chăm sóc ngôi nhà của bạn.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        items(items = DEFAULT_SUGGESTIONS, key = { it.label }) { item ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelectSuggestion(item.prompt) },
+                shape = RoundedCornerShape(HcRadius.md),
+                color = scheme.surface,
+                border = BorderStroke(1.dp, scheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.md)
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = scheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiMessageComposer(
+    draft: String,
+    isBusy: Boolean,
+    canStop: Boolean,
+    onDraftChanged: (String) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraftChanged,
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Nhập câu hỏi...") },
+                maxLines = 4,
+                shape = RoundedCornerShape(HcRadius.xl),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = scheme.surface,
+                    unfocusedContainerColor = scheme.surface,
+                    focusedBorderColor = scheme.primary,
+                    unfocusedBorderColor = scheme.outlineVariant
+                )
+            )
+
+            val showStop = canStop
+            val sendEnabled = !isBusy && draft.trim().isNotEmpty()
+            Surface(
+                modifier = Modifier
+                    .size(HcTouchTarget.minSize)
+                    .semantics {
+                        contentDescription = if (showStop) "Dừng phản hồi" else "Gửi câu hỏi"
+                    },
+                shape = CircleShape,
+                color = when {
+                    showStop -> scheme.errorContainer
+                    sendEnabled -> scheme.primary
+                    else -> scheme.surfaceVariant
+                }
+            ) {
+                IconButton(
+                    onClick = { if (showStop) onStop() else if (sendEnabled) onSend() },
+                    enabled = showStop || sendEnabled
+                ) {
+                    Icon(
+                        imageVector = if (showStop) Icons.Default.Stop else Icons.Default.ArrowUpward,
+                        contentDescription = if (showStop) "Dừng phản hồi" else "Gửi câu hỏi",
+                        tint = when {
+                            showStop -> scheme.onErrorContainer
+                            sendEnabled -> scheme.onPrimary
+                            else -> scheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = "AI có thể mắc lỗi.",
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}

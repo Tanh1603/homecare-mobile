@@ -178,6 +178,8 @@ class DefaultBookingRepository(
                 priceType = filter.priceType,
                 minPrice = filter.minPrice,
                 maxPrice = filter.maxPrice,
+                provinceCode = filter.provinceCode,
+                wardCode = filter.wardCode,
                 minRating = filter.minRating,
                 sort = filter.sort,
                 attrFilters = queryAttrs,

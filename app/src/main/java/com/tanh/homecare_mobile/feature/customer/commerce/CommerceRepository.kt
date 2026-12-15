@@ -1,6 +1,37 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
+import com.tanh.homecare_mobile.core.network.PagedResult
+import kotlinx.coroutines.CancellationException
+
 interface CommerceRepository {
+    suspend fun getProductsPage(
+        query: String? = null,
+        category: String? = null,
+        minPrice: Long? = null,
+        maxPrice: Long? = null,
+        inStock: Boolean? = null,
+        page: Int = 1,
+        size: Int = 20,
+        sort: String? = null
+    ): Result<PagedResult<ProductDto>> = getProducts(
+        query = query,
+        category = category,
+        minPrice = minPrice,
+        maxPrice = maxPrice,
+        inStock = inStock,
+        page = page,
+        size = size,
+        sort = sort
+    ).map { items ->
+        PagedResult(
+            items = items,
+            page = page,
+            size = size,
+            totalItems = items.size.toLong(),
+            totalPages = if (items.isEmpty()) 0 else page
+        )
+    }
+
     suspend fun getProducts(
         query: String? = null,
         category: String? = null,
@@ -81,7 +112,7 @@ class DefaultCommerceRepository(
     private val apiService: CommerceApiService
 ) : CommerceRepository {
 
-    override suspend fun getProducts(
+    override suspend fun getProductsPage(
         query: String?,
         category: String?,
         minPrice: Long?,
@@ -90,7 +121,7 @@ class DefaultCommerceRepository(
         page: Int,
         size: Int,
         sort: String?
-    ): Result<List<ProductDto>> {
+    ): Result<PagedResult<ProductDto>> {
         return try {
             val response = apiService.getProducts(
                 query = query,
@@ -102,15 +133,38 @@ class DefaultCommerceRepository(
                 size = size,
                 sort = sort
             )
-            if (response.isSuccessful && response.body() != null) {
-                Result.success(response.body()?.data?.items ?: emptyList())
+            val pageData = response.body()?.data
+            if (response.isSuccessful && pageData != null) {
+                Result.success(pageData.toPagedResult())
             } else {
                 Result.failure(Exception(response.errorBody()?.string() ?: "Failed to fetch products"))
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
+    override suspend fun getProducts(
+        query: String?,
+        category: String?,
+        minPrice: Long?,
+        maxPrice: Long?,
+        inStock: Boolean?,
+        page: Int,
+        size: Int,
+        sort: String?
+    ): Result<List<ProductDto>> = getProductsPage(
+        query = query,
+        category = category,
+        minPrice = minPrice,
+        maxPrice = maxPrice,
+        inStock = inStock,
+        page = page,
+        size = size,
+        sort = sort
+    ).map { it.items }
 
     override suspend fun getFeaturedServices(): Result<List<ServiceOfferingItemDto>> {
         return try {
