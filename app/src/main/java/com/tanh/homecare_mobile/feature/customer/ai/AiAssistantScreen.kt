@@ -223,6 +223,22 @@ fun AiAssistantScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(HcSpacing.lg)
                         ) {
+                            if (uiState.hasMoreHistory) {
+                                item(key = "load_older_history") {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (uiState.isLoadingOlderHistory) {
+                                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                        } else {
+                                            OutlinedButton(onClick = { viewModel.loadOlderHistory() }) {
+                                                Text("Tải tin nhắn cũ hơn")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             items(
                                 items = uiState.messages,
                                 key = { it.id }
@@ -246,8 +262,8 @@ fun AiAssistantScreen(
                 }
             }
 
-            // Contextual recovery banners (idempotent retry / manual reconnect)
-            if (uiState.pendingRetrySubmission != null || uiState.canReconnect) {
+            // Contextual recovery & error banners (idempotent retry / manual reconnect / 409)
+            if (uiState.pendingRetrySubmission != null || uiState.canReconnect || uiState.errorMessage != null) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -269,16 +285,18 @@ fun AiAssistantScreen(
                             color = scheme.onErrorContainer,
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedButton(
-                            onClick = {
-                                if (uiState.pendingRetrySubmission != null) {
-                                    viewModel.retryPendingSubmission()
-                                } else {
-                                    viewModel.reconnectActiveRun()
+                        if (uiState.pendingRetrySubmission != null || uiState.canReconnect) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (uiState.pendingRetrySubmission != null) {
+                                        viewModel.retryPendingSubmission()
+                                    } else {
+                                        viewModel.reconnectActiveRun()
+                                    }
                                 }
+                            ) {
+                                Text(if (uiState.pendingRetrySubmission != null) "Gửi lại" else "Kết nối lại")
                             }
-                        ) {
-                            Text(if (uiState.pendingRetrySubmission != null) "Gửi lại" else "Kết nối lại")
                         }
                     }
                 }

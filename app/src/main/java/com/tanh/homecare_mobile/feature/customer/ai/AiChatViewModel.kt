@@ -76,7 +76,7 @@ class AiChatViewModel(
         }
     }
 
-    fun openConversation(conversationId: String) {
+    fun openConversation(conversationId: String, preserveError: Boolean = false) {
         cancelLocalJobs()
         lastAppliedEventId = null
         activeMessageId = null
@@ -86,11 +86,12 @@ class AiChatViewModel(
                 messages = emptyList(),
                 hasMoreHistory = false,
                 isLoadingHistory = true,
+                isLoadingOlderHistory = false,
                 historyError = null,
                 runPhase = AiRunPhase.IDLE,
                 activeRunId = null,
                 pendingRetrySubmission = null,
-                errorMessage = null,
+                errorMessage = if (preserveError) it.errorMessage else null,
                 canReconnect = false
             )
         }
@@ -126,6 +127,41 @@ class AiChatViewModel(
                         it.copy(
                             isLoadingHistory = false,
                             historyError = res.messageVi
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun loadOlderHistory() {
+        val state = _uiState.value
+        val convId = state.conversationId ?: return
+        if (!state.hasMoreHistory || state.isLoadingHistory || state.isLoadingOlderHistory) return
+        val oldestVersion = state.messages.firstOrNull()?.version ?: return
+
+        _uiState.update { it.copy(isLoadingOlderHistory = true) }
+        viewModelScope.launch {
+            when (val res = repository.listMessages(convId, limit = 50, beforeVersion = oldestVersion)) {
+                is AiResult.Success -> {
+                    if (_uiState.value.conversationId != convId) return@launch
+                    val older = res.data.items.map { it.toChatItem() }
+                    _uiState.update { current ->
+                        val existingIds = current.messages.mapTo(HashSet()) { it.messageId }
+                        val merged = older.filterNot { it.messageId in existingIds } + current.messages
+                        current.copy(
+                            messages = merged,
+                            hasMoreHistory = res.data.hasMore,
+                            isLoadingOlderHistory = false
+                        )
+                    }
+                }
+                is AiResult.Failure -> {
+                    if (_uiState.value.conversationId != convId) return@launch
+                    _uiState.update {
+                        it.copy(
+                            isLoadingOlderHistory = false,
+                            errorMessage = res.messageVi
                         )
                     }
                 }
@@ -184,6 +220,7 @@ class AiChatViewModel(
         viewModelScope.launch {
             when (val res = repository.cancelRun(convId, runId)) {
                 is AiResult.Success -> {
+                    if (_uiState.value.conversationId != convId) return@launch
                     applyAuthoritativeRun(res.data)
                 }
                 is AiResult.Failure -> {
@@ -306,7 +343,7 @@ class AiChatViewModel(
                         _uiState.update {
                             it.copy(runPhase = AiRunPhase.IDLE, errorMessage = res.messageVi)
                         }
-                        openConversation(conversationId)
+                        openConversation(conversationId, preserveError = true)
                     } else if (res.isNetworkError) {
                         // Preserve exact message_id and frozen payload for idempotent retry
                         updateTurnByMessageId(frozenInput.messageId) {
@@ -488,8 +525,10 @@ class AiChatViewModel(
         runId: String,
         fallbackError: String? = null
     ): Boolean {
+        if (_uiState.value.conversationId != conversationId) return false
         return when (val res = repository.getRun(conversationId, runId)) {
             is AiResult.Success -> {
+                if (_uiState.value.conversationId != conversationId) return false
                 if (res.data.status in TERMINAL_STATUSES) {
                     applyAuthoritativeRun(res.data)
                     true
@@ -498,6 +537,7 @@ class AiChatViewModel(
                 }
             }
             is AiResult.Failure -> {
+                if (_uiState.value.conversationId != conversationId) return false
                 if (fallbackError != null) {
                     _uiState.update { it.copy(errorMessage = fallbackError) }
                 }

@@ -1,7 +1,9 @@
 package com.tanh.homecare_mobile.feature.customer.ai
 
 import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -13,6 +15,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 
@@ -173,6 +176,9 @@ class AiRunStreamClient(
         }
 
         val call = clientProvider().newCall(requestBuilder.build())
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion {
+            call.cancel()
+        }
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) {
@@ -197,7 +203,13 @@ class AiRunStreamClient(
                     parser.finish()?.let { emit(it) }
                 }
             }
+        } catch (ioe: IOException) {
+            if (!currentCoroutineContext().isActive) {
+                throw CancellationException("SSE stream cancelled", ioe)
+            }
+            throw ioe
         } finally {
+            cancelHandle?.dispose()
             call.cancel()
         }
     }.flowOn(Dispatchers.IO)
