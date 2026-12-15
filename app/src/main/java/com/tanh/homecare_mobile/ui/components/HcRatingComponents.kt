@@ -22,6 +22,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,12 +38,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.review.RatingSummaryDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 fun formatRatingScore(avg: Double): String =
     String.format(Locale.forLanguageTag("vi-VN"), "%.1f", avg.coerceIn(0.0, 5.0))
@@ -348,4 +360,120 @@ fun HcReviewsLoadingRow(modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/**
+ * Shared resource-scoped state for review summary + paginated list.
+ * Keeps lastLoadedPage separate from requested page so a failed load-more never skips a page,
+ * and tracks summary error independently with its own retry action.
+ */
+@Stable
+class HcReviewSectionState(
+    private val scope: CoroutineScope,
+    private val fetchSummary: suspend () -> Result<RatingSummaryDto>,
+    private val fetchPage: suspend (page: Int) -> Result<PageResponse<ReviewDto>>
+) {
+    var summary by mutableStateOf<RatingSummaryDto?>(null)
+        private set
+    var summaryError by mutableStateOf<String?>(null)
+        private set
+    var isSummaryLoading by mutableStateOf(true)
+        private set
+
+    var reviews by mutableStateOf<List<ReviewDto>>(emptyList())
+        private set
+    var totalItems by mutableIntStateOf(0)
+        private set
+    var lastLoadedPage by mutableIntStateOf(0)
+        private set
+    var hasMore by mutableStateOf(false)
+        private set
+    var isInitialLoading by mutableStateOf(true)
+        private set
+    var isLoadingMore by mutableStateOf(false)
+        private set
+    var listError by mutableStateOf<String?>(null)
+        private set
+    var loadMoreError by mutableStateOf<String?>(null)
+        private set
+
+    private var summaryJob: Job? = null
+    private var listJob: Job? = null
+
+    fun loadInitial() {
+        retrySummary()
+        retryList()
+    }
+
+    fun retrySummary() {
+        summaryJob?.cancel()
+        summaryJob = scope.launch {
+            isSummaryLoading = true
+            summaryError = null
+            fetchSummary().fold(
+                onSuccess = { summary = it },
+                onFailure = { summaryError = it.message ?: "Không tải được tổng hợp đánh giá." }
+            )
+            isSummaryLoading = false
+        }
+    }
+
+    fun retryList() {
+        listJob?.cancel()
+        listJob = scope.launch {
+            isInitialLoading = true
+            listError = null
+            loadMoreError = null
+            fetchPage(1).fold(
+                onSuccess = { page ->
+                    reviews = page.items
+                    lastLoadedPage = 1
+                    totalItems = page.pagination?.totalItems?.toInt() ?: page.items.size
+                    hasMore = (page.pagination?.page ?: 1) < (page.pagination?.totalPages ?: 1)
+                },
+                onFailure = { err ->
+                    listError = err.message ?: "Không tải được danh sách đánh giá."
+                }
+            )
+            isInitialLoading = false
+        }
+    }
+
+    fun loadMore() {
+        if (isInitialLoading || isLoadingMore || !hasMore) return
+        val nextPage = lastLoadedPage + 1
+        listJob?.cancel()
+        listJob = scope.launch {
+            isLoadingMore = true
+            loadMoreError = null
+            fetchPage(nextPage).fold(
+                onSuccess = { page ->
+                    reviews = (reviews + page.items).distinctBy { it.id }
+                    lastLoadedPage = nextPage
+                    totalItems = page.pagination?.totalItems?.toInt() ?: reviews.size
+                    hasMore = (page.pagination?.page ?: nextPage) < (page.pagination?.totalPages ?: nextPage)
+                },
+                onFailure = { err ->
+                    loadMoreError = err.message ?: "Không tải thêm được trang $nextPage."
+                }
+            )
+            isLoadingMore = false
+        }
+    }
+}
+
+@Composable
+fun rememberHcReviewSectionState(
+    targetKey: String,
+    fetchSummary: suspend () -> Result<RatingSummaryDto>,
+    fetchPage: suspend (page: Int) -> Result<PageResponse<ReviewDto>>
+): HcReviewSectionState {
+    val scope = rememberCoroutineScope()
+    val state = remember(targetKey) {
+        HcReviewSectionState(scope = scope, fetchSummary = fetchSummary, fetchPage = fetchPage)
+    }
+    LaunchedEffect(state) {
+        state.loadInitial()
+    }
+    return state
 }

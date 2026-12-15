@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -40,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
@@ -54,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,8 +60,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
-import com.tanh.homecare_mobile.feature.customer.review.RatingSummaryDto
-import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
 import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
@@ -72,6 +67,7 @@ import com.tanh.homecare_mobile.ui.components.HcRatingSummaryCard
 import com.tanh.homecare_mobile.ui.components.HcReviewItemCard
 import com.tanh.homecare_mobile.ui.components.HcReviewsErrorCard
 import com.tanh.homecare_mobile.ui.components.HcReviewsLoadingRow
+import com.tanh.homecare_mobile.ui.components.rememberHcReviewSectionState
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 
@@ -86,17 +82,13 @@ fun ProviderDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val reviewRepository = remember { ReviewRepository() }
+    val reviewState = rememberHcReviewSectionState(
+        targetKey = "provider:$providerId",
+        fetchSummary = { reviewRepository.getProviderReviewSummary(providerId) },
+        fetchPage = { page -> reviewRepository.listProviderReviews(providerId = providerId, page = page, size = 10) }
+    )
     var provider by remember(providerId) { mutableStateOf<ProviderDto?>(null) }
     var services by remember(providerId) { mutableStateOf<List<ServiceOfferingDto>>(emptyList()) }
-    var reviews by remember(providerId) { mutableStateOf<List<ReviewDto>>(emptyList()) }
-    var reviewSummary by remember(providerId) { mutableStateOf<RatingSummaryDto?>(null) }
-    var reviewsTotal by remember(providerId) { mutableIntStateOf(0) }
-    var reviewsPage by remember(providerId) { mutableIntStateOf(1) }
-    var hasMoreReviews by remember(providerId) { mutableStateOf(false) }
-    var isReviewsLoading by remember(providerId) { mutableStateOf(true) }
-    var isLoadingMoreReviews by remember(providerId) { mutableStateOf(false) }
-    var reviewsError by remember(providerId) { mutableStateOf<String?>(null) }
-    var reviewsRetryTick by remember(providerId) { mutableIntStateOf(0) }
     var isLoading by remember(providerId) { mutableStateOf(true) }
     var loadError by remember(providerId) { mutableStateOf<String?>(null) }
     var retryTick by remember(providerId) { mutableIntStateOf(0) }
@@ -112,41 +104,6 @@ fun ProviderDetailScreen(
         }
         services = srvRes.getOrDefault(emptyList()).filter { it.active && it.providerId == providerId }
         isLoading = false
-    }
-
-    LaunchedEffect(providerId, reviewsRetryTick, reviewsPage) {
-        if (reviewsPage == 1) {
-            isReviewsLoading = true
-            reviewsError = null
-            val summaryRes = reviewRepository.getProviderReviewSummary(providerId)
-            summaryRes.onSuccess { reviewSummary = it }
-            val pageRes = reviewRepository.listProviderReviews(providerId = providerId, page = 1, size = 10)
-            pageRes.fold(
-                onSuccess = { page ->
-                    reviews = page.items
-                    reviewsTotal = page.pagination?.totalItems?.toInt() ?: page.items.size
-                    hasMoreReviews = (page.pagination?.page ?: 1) < (page.pagination?.totalPages ?: 1)
-                },
-                onFailure = { err ->
-                    reviewsError = err.message ?: "Không tải được đánh giá."
-                }
-            )
-            isReviewsLoading = false
-        } else {
-            isLoadingMoreReviews = true
-            val pageRes = reviewRepository.listProviderReviews(providerId = providerId, page = reviewsPage, size = 10)
-            pageRes.fold(
-                onSuccess = { page ->
-                    reviews = (reviews + page.items).distinctBy { it.id }
-                    reviewsTotal = page.pagination?.totalItems?.toInt() ?: reviews.size
-                    hasMoreReviews = (page.pagination?.page ?: reviewsPage) < (page.pagination?.totalPages ?: reviewsPage)
-                },
-                onFailure = { err ->
-                    reviewsError = err.message ?: "Không tải thêm được đánh giá."
-                }
-            )
-            isLoadingMoreReviews = false
-        }
     }
 
     Scaffold(
@@ -276,8 +233,8 @@ fun ProviderDetailScreen(
                                         }
                                         Spacer(Modifier.height(2.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            val displayAvg = reviewSummary?.ratingAvg ?: prv.ratingAvg
-                                            val displayCount = reviewSummary?.reviewCount ?: prv.reviewCount
+                                            val displayAvg = reviewState.summary?.ratingAvg ?: prv.ratingAvg
+                                            val displayCount = reviewState.summary?.reviewCount ?: prv.reviewCount
                                             HcInlineRatingBadge(
                                                 ratingAvg = displayAvg,
                                                 reviewCount = displayCount
@@ -450,7 +407,7 @@ fun ProviderDetailScreen(
                 }
 
                 item {
-                    val totalCount = reviewSummary?.reviewCount ?: reviewsTotal
+                    val totalCount = reviewState.summary?.reviewCount ?: reviewState.totalItems
                     Text(
                         text = if (totalCount > 0) "Đánh giá từ khách hàng ($totalCount)" else "Đánh giá từ khách hàng",
                         fontWeight = FontWeight.Bold,
@@ -458,30 +415,36 @@ fun ProviderDetailScreen(
                     )
                 }
 
-                reviewSummary?.let { summary ->
-                    item(key = "provider-rating-summary") {
-                        HcRatingSummaryCard(
-                            summary = summary,
-                            scopeLabel = "Đánh giá đơn vị cung cấp"
+                if (reviewState.summaryError != null && reviewState.summary == null) {
+                    item(key = "provider-rating-summary-error") {
+                        HcReviewsErrorCard(
+                            message = reviewState.summaryError ?: "Không tải được tổng hợp đánh giá.",
+                            onRetry = { reviewState.retrySummary() }
                         )
+                    }
+                } else {
+                    reviewState.summary?.let { summary ->
+                        item(key = "provider-rating-summary") {
+                            HcRatingSummaryCard(
+                                summary = summary,
+                                scopeLabel = "Đánh giá đơn vị cung cấp"
+                            )
+                        }
                     }
                 }
 
-                if (isReviewsLoading && reviews.isEmpty()) {
+                if (reviewState.isInitialLoading && reviewState.reviews.isEmpty()) {
                     item(key = "provider-reviews-loading") {
                         HcReviewsLoadingRow()
                     }
-                } else if (reviewsError != null && reviews.isEmpty()) {
+                } else if (reviewState.listError != null && reviewState.reviews.isEmpty()) {
                     item(key = "provider-reviews-error") {
                         HcReviewsErrorCard(
-                            message = reviewsError ?: "Không tải được đánh giá.",
-                            onRetry = {
-                                reviewsPage = 1
-                                reviewsRetryTick++
-                            }
+                            message = reviewState.listError ?: "Không tải được đánh giá.",
+                            onRetry = { reviewState.retryList() }
                         )
                     }
-                } else if (reviews.isEmpty()) {
+                } else if (reviewState.reviews.isEmpty()) {
                     item(key = "provider-reviews-empty") {
                         Text(
                             text = "Chưa có đánh giá nào cho đơn vị này.",
@@ -490,20 +453,27 @@ fun ProviderDetailScreen(
                         )
                     }
                 } else {
-                    items(reviews, key = { it.id }) { rev ->
+                    items(reviewState.reviews, key = { it.id }) { rev ->
                         HcReviewItemCard(
                             review = rev,
                             verifiedLabel = "Khách hàng đã sử dụng dịch vụ"
                         )
                     }
-                    if (hasMoreReviews) {
+                    if (reviewState.loadMoreError != null) {
+                        item(key = "provider-reviews-load-more-error") {
+                            HcReviewsErrorCard(
+                                message = reviewState.loadMoreError ?: "Không tải thêm được đánh giá.",
+                                onRetry = { reviewState.loadMore() }
+                            )
+                        }
+                    } else if (reviewState.hasMore) {
                         item(key = "provider-reviews-load-more") {
                             OutlinedButton(
-                                onClick = { if (!isLoadingMoreReviews) reviewsPage++ },
-                                enabled = !isLoadingMoreReviews,
+                                onClick = { reviewState.loadMore() },
+                                enabled = !reviewState.isLoadingMore,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isLoadingMoreReviews) "Đang tải thêm..." else "Xem thêm đánh giá")
+                                Text(if (reviewState.isLoadingMore) "Đang tải thêm..." else "Xem thêm đánh giá")
                             }
                         }
                     }
