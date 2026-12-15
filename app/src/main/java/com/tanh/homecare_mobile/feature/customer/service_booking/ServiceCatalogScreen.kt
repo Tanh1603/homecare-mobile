@@ -63,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
@@ -683,6 +684,11 @@ fun ServiceCatalogScreen(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
+                                            HcInlineRatingBadge(
+                                                ratingAvg = srv.providerRatingAvg,
+                                                reviewCount = srv.providerReviewCount,
+                                                scopeLabel = "Đánh giá đơn vị cung cấp"
+                                            )
                                         }
                                     }
 

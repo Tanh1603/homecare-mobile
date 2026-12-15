@@ -77,19 +77,25 @@ class ReviewRepositoryTest {
             return Response.success(204, Unit)
         }
 
-        override suspend fun listProviderReviews(providerId: String, page: Int, size: Int): Response<ApiEnvelope<PageResponse<ReviewDto>>> =
+        override suspend fun listProviderReviews(providerId: String, rating: Int?, page: Int, size: Int): Response<ApiEnvelope<PageResponse<ReviewDto>>> =
+            error("unused")
+
+        override suspend fun getProviderReviewSummary(providerId: String): Response<ApiEnvelope<RatingSummaryDto>> =
             error("unused")
 
         override suspend fun createProductReview(productId: String, request: CreateProductReviewRequest): Response<ApiEnvelope<ReviewDto>> =
             error("unused")
 
-        override suspend fun listProductReviews(productId: String, page: Int, size: Int): Response<ApiEnvelope<PageResponse<ReviewDto>>> =
+        override suspend fun listProductReviews(productId: String, rating: Int?, page: Int, size: Int): Response<ApiEnvelope<PageResponse<ReviewDto>>> =
             error("unused")
 
-        override suspend fun updateProductReview(reviewId: String, request: UpdateReviewRequest): Response<ApiEnvelope<ReviewDto>> =
+        override suspend fun getProductReviewSummary(productId: String): Response<ApiEnvelope<RatingSummaryDto>> =
             error("unused")
 
-        override suspend fun deleteProductReview(reviewId: String): Response<Unit> =
+        override suspend fun updateProductReview(productId: String, reviewId: String, request: UpdateReviewRequest): Response<ApiEnvelope<ReviewDto>> =
+            error("unused")
+
+        override suspend fun deleteProductReview(productId: String, reviewId: String): Response<Unit> =
             error("unused")
     }
 

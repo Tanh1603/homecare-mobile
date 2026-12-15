@@ -83,6 +83,7 @@ import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
+import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.theme.HcElevation
@@ -811,6 +812,12 @@ private fun FeaturedServiceHomeCard(
                     )
                 }
 
+                HcInlineRatingBadge(
+                    ratingAvg = service.providerRatingAvg,
+                    reviewCount = service.providerReviewCount,
+                    scopeLabel = "Đánh giá đơn vị cung cấp"
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -943,6 +950,12 @@ fun ProductGridCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = if (hasStock) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.error
+                    )
+
+                    HcInlineRatingBadge(
+                        ratingAvg = product.ratingAvg,
+                        reviewCount = product.reviewCount,
+                        scopeLabel = "Đánh giá sản phẩm"
                     )
                 }
 
