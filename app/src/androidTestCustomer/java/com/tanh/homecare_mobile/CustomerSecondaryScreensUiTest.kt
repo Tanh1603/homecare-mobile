@@ -161,7 +161,7 @@ class CustomerSecondaryScreensUiTest {
             }
         }
 
-        composeRule.onNodeWithText("Khách hàng HomeCare").assertIsDisplayed()
+        composeRule.onNodeWithText("Tài khoản").assertIsDisplayed()
         composeRule.onNodeWithText("Điều khoản & Chính sách HomeCare")
             .performScrollTo()
             .assertIsDisplayed()

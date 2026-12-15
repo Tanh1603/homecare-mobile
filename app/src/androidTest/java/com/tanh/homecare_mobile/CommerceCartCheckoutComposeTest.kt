@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -115,26 +116,22 @@ class CommerceCartCheckoutComposeTest {
             }
         }
 
-        composeRule.onNode(hasText("Thiết bị gắn kết: #device-a (UNKNOWN)")).assertIsDisplayed()
-        composeRule.onNode(hasText("Thiết bị gắn kết: #device-b (UNKNOWN)")).assertIsDisplayed()
+        composeRule.onAllNodes(hasText("Chưa xác minh độ tương thích với thiết bị đã chọn"))
+            .assertCountEquals(2)
 
         val payButton = composeRule.onNode(hasText("Đặt hàng & Thanh toán VNPAY"))
         payButton.assertIsNotEnabled()
 
-        val ackDeviceA = composeRule.onNode(
+        val ackCheckboxes = composeRule.onAllNodes(
             isToggleable() and hasAnySibling(
-                hasText("Xác nhận chấp nhận rủi ro tương thích cho thiết bị #device-a.")
+                hasText("Tôi hiểu linh kiện chưa được xác minh độ tương thích với thiết bị đã chọn và vẫn muốn đặt hàng.")
             )
         )
-        ackDeviceA.performScrollTo().performClick()
+        ackCheckboxes.assertCountEquals(2)
+        ackCheckboxes[0].performScrollTo().performClick()
         payButton.assertIsNotEnabled()
 
-        val ackDeviceB = composeRule.onNode(
-            isToggleable() and hasAnySibling(
-                hasText("Xác nhận chấp nhận rủi ro tương thích cho thiết bị #device-b.")
-            )
-        )
-        ackDeviceB.performScrollTo().performClick()
+        ackCheckboxes[1].performScrollTo().performClick()
         payButton.assertIsEnabled()
     }
 
