@@ -404,4 +404,60 @@ class AiAssistantUnitTest {
         vm.startNewConversation()
         assertNull(vm.uiState.value.confirmedDeviceId)
     }
+
+    @Test
+    fun retryAfterNetworkErrorPreservesConfirmedDeviceId() = runTest {
+        var failNetworkOnce = true
+        val repo = object : AiRepository {
+            override suspend fun createConversation(): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = "conv-retry-dev", version = 0))
+            override suspend fun listConversations(limit: Int): AiResult<List<AiConversationDto>> =
+                AiResult.Success(emptyList())
+            override suspend fun getConversation(conversationId: String): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = conversationId, version = 0))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?): AiResult<AiConversationMessagesDto> =
+                AiResult.Success(AiConversationMessagesDto(conversationId = conversationId, version = 0, busy = false))
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto): AiResult<AiTurnViewDto> =
+                if (failNetworkOnce) {
+                    failNetworkOnce = false
+                    AiResult.Failure(isNetworkError = true, messageVi = "Mất kết nối mạng")
+                } else {
+                    AiResult.Success(AiTurnViewDto(runId = "run-retry-ok", messageId = input.messageId, version = 1, status = "QUEUED"))
+                }
+            override suspend fun getRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, reply = "OK", status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?): Flow<AiStreamEvent> = flow {
+                emit(
+                    AiStreamEvent.Done(
+                        eventId = "1-0",
+                        reply = "Đã chọn thiết bị.",
+                        version = 1,
+                        replyKind = "answer",
+                        requestedFields = emptyList(),
+                        uiBlocks = emptyList()
+                    )
+                )
+            }
+        }
+
+        val vm = AiChatViewModel(repo)
+        vm.sendSelection(
+            selectionKind = "device",
+            selectedRef = "dev-ref-net",
+            label = "Máy lạnh LG",
+            resourceId = "dev-uuid-retry"
+        )
+        advanceUntilIdle()
+        // Network error must NOT prematurely set confirmedDeviceId, but must keep it for retry
+        assertNull(vm.uiState.value.confirmedDeviceId)
+        assertEquals("dev-uuid-retry", vm.uiState.value.pendingRetrySubmission?.pendingConfirmedDeviceId)
+
+        // Retry succeeds -> confirmedDeviceId is now restored and persisted
+        vm.retryPendingSubmission()
+        advanceUntilIdle()
+        assertEquals("dev-uuid-retry", vm.uiState.value.confirmedDeviceId)
+        assertNull(vm.uiState.value.pendingRetrySubmission)
+    }
 }

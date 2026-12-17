@@ -143,7 +143,8 @@ data class AiChatMessageItem(
 
 data class AiPendingSubmission(
     val conversationId: String,
-    val input: AiTurnInputDto
+    val input: AiTurnInputDto,
+    val pendingConfirmedDeviceId: String? = null
 )
 
 data class AiChatUiState(
