@@ -27,6 +27,7 @@ class AiChatViewModel(
     private var activeStudyTaskCode: String? = null
     private var activeStudyCondition: String = "AI_ASSISTED"
     private var turnStartedAtMs: Long? = null
+    private val completedTelemetryRunIds = HashSet<String>()
 
     fun configureStudySession(
         sessionId: String?,
@@ -101,6 +102,7 @@ class AiChatViewModel(
         cancelLocalJobs()
         lastAppliedEventId = null
         activeMessageId = null
+        completedTelemetryRunIds.clear()
         _uiState.update {
             it.copy(
                 conversationId = null,
@@ -144,6 +146,7 @@ class AiChatViewModel(
         cancelLocalJobs()
         lastAppliedEventId = null
         activeMessageId = null
+        completedTelemetryRunIds.clear()
         _uiState.update {
             it.copy(
                 conversationId = conversationId,
@@ -261,22 +264,25 @@ class AiChatViewModel(
     ) {
         val state = _uiState.value
         if (state.isBusy) return
-        if (selectionKind == "device" && !resourceId.isNullOrBlank()) {
-            _uiState.update { it.copy(confirmedDeviceId = resourceId) }
-        }
         turnStartedAtMs = System.currentTimeMillis()
         emitStudyEvent(
             eventType = "clarification_selected",
             actionName = "select_$selectionKind",
             metadata = mapOf("selection_kind" to selectionKind)
         )
-        val prompt = label.trim().ifEmpty { "Chọn mục này" }
+        val prompt = if (selectionKind == "saved_address") {
+            "Đã chọn địa chỉ đã lưu"
+        } else {
+            label.trim().ifEmpty { "Chọn mục này" }
+        }
+        val pendingDeviceId = if (selectionKind == "device") resourceId?.takeIf { it.isNotBlank() } else null
         submitTurn(
             prompt = prompt,
             turnType = "selection",
             selectionKind = selectionKind,
             selectedRef = selectedRef,
             addressId = addressId,
+            pendingConfirmedDeviceId = pendingDeviceId,
             clearDraft = false
         )
     }
@@ -322,6 +328,7 @@ class AiChatViewModel(
         selectionKind: String? = null,
         selectedRef: String? = null,
         addressId: String? = null,
+        pendingConfirmedDeviceId: String? = null,
         newTask: Boolean = false,
         clearDraft: Boolean
     ) {
@@ -383,11 +390,15 @@ class AiChatViewModel(
                 selectionKind = selectionKind,
                 selectedRef = selectedRef
             )
-            executeSubmission(convId, frozenInput)
+            executeSubmission(convId, frozenInput, pendingConfirmedDeviceId = pendingConfirmedDeviceId)
         }
     }
 
-    private fun executeSubmission(conversationId: String, frozenInput: AiTurnInputDto) {
+    private fun executeSubmission(
+        conversationId: String,
+        frozenInput: AiTurnInputDto,
+        pendingConfirmedDeviceId: String? = null
+    ) {
         submitJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -412,7 +423,8 @@ class AiChatViewModel(
                         it.copy(
                             conversationVersion = maxOf(it.conversationVersion, run.version),
                             activeRunId = run.runId,
-                            pendingRetrySubmission = null
+                            pendingRetrySubmission = null,
+                            confirmedDeviceId = pendingConfirmedDeviceId ?: it.confirmedDeviceId
                         )
                     }
                     if (run.status in TERMINAL_STATUSES) {
@@ -534,17 +546,10 @@ class AiChatViewModel(
                                         canReconnect = false
                                     )
                                 }
-                                val elapsedMs = turnStartedAtMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
-                                turnStartedAtMs = null
-                                emitStudyEvent(
-                                    eventType = "ai_response_completed",
+                                emitResponseCompletedIfNeeded(
                                     runId = runId,
-                                    durationMs = elapsedMs,
-                                    success = true,
-                                    metadata = buildMap {
-                                        event.replyKind?.let { put("reply_kind", it) }
-                                        put("ui_block_count", event.uiBlocks.size.toString())
-                                    }
+                                    replyKind = event.replyKind,
+                                    uiBlockCount = event.uiBlocks.size
                                 )
                                 // Reconcile durable PostgreSQL reply when stream done carried no reply text
                                 val latestTurn = findTurnByRunOrMessage(runId)
@@ -668,7 +673,34 @@ class AiChatViewModel(
                     canReconnect = false
                 )
             }
+            if (run.status == "COMPLETED") {
+                emitResponseCompletedIfNeeded(
+                    runId = run.runId,
+                    replyKind = run.replyKind,
+                    uiBlockCount = run.uiBlocks.size
+                )
+            }
         }
+    }
+
+    private fun emitResponseCompletedIfNeeded(
+        runId: String,
+        replyKind: String?,
+        uiBlockCount: Int
+    ) {
+        if (!completedTelemetryRunIds.add(runId)) return
+        val elapsedMs = turnStartedAtMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
+        turnStartedAtMs = null
+        emitStudyEvent(
+            eventType = "ai_response_completed",
+            runId = runId,
+            durationMs = elapsedMs,
+            success = true,
+            metadata = buildMap {
+                replyKind?.let { put("response_kind", it) }
+                put("ui_block_count", uiBlockCount.toString())
+            }
+        )
     }
 
     private fun failOptimisticTurn(messageId: String, error: String, restoreDraft: String?) {
