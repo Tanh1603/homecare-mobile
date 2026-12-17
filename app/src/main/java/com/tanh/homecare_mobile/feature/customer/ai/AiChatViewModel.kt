@@ -290,7 +290,11 @@ class AiChatViewModel(
     fun retryPendingSubmission() {
         val pending = _uiState.value.pendingRetrySubmission ?: return
         if (_uiState.value.isBusy) return
-        executeSubmission(pending.conversationId, pending.input)
+        executeSubmission(
+            pending.conversationId,
+            pending.input,
+            pendingConfirmedDeviceId = pending.pendingConfirmedDeviceId
+        )
     }
 
     fun reconnectActiveRun() {
@@ -450,7 +454,11 @@ class AiChatViewModel(
                             it.copy(
                                 runPhase = AiRunPhase.IDLE,
                                 errorMessage = res.messageVi,
-                                pendingRetrySubmission = AiPendingSubmission(conversationId, frozenInput)
+                                pendingRetrySubmission = AiPendingSubmission(
+                                    conversationId = conversationId,
+                                    input = frozenInput,
+                                    pendingConfirmedDeviceId = pendingConfirmedDeviceId
+                                )
                             )
                         }
                     } else {
