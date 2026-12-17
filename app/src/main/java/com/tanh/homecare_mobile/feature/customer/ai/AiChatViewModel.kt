@@ -47,14 +47,136 @@ class AiChatViewModel(
             is AiNativeDestination.ProviderDetail -> "open_provider_detail"
             is AiNativeDestination.ProductDetail -> "open_product_detail"
             is AiNativeDestination.BookingDetail -> "open_booking_detail"
+            is AiNativeDestination.QuotationReview -> "open_quotation_review"
             AiNativeDestination.ActivityOrders -> "open_activity_orders"
             AiNativeDestination.AddressBook -> "open_address_book"
         }
+        _uiState.update { it.copy(pendingHandoffTarget = actionName) }
         emitStudyEvent(
             eventType = "native_handoff_opened",
             actionName = actionName,
             success = true
         )
+    }
+
+    fun onNativeHandoffReturned() {
+        val target = _uiState.value.pendingHandoffTarget ?: return
+        _uiState.update { it.copy(pendingHandoffTarget = null) }
+        emitStudyEvent(
+            eventType = "native_handoff_returned",
+            actionName = "return_from_$target",
+            metadata = mapOf("handoff_target" to target)
+        )
+    }
+
+    fun setMaintenanceActionEditing(actionKey: String, editing: Boolean) {
+        _uiState.update { state ->
+            val current = state.actionStates[actionKey] ?: AiActionExecutionState()
+            if (current.status == AiActionStatus.EXECUTING || current.status == AiActionStatus.SUCCEEDED) {
+                return@update state
+            }
+            state.copy(
+                actionStates = state.actionStates + (
+                    actionKey to current.copy(
+                        status = if (editing) AiActionStatus.EDITING else AiActionStatus.AWAITING_CONFIRMATION
+                    )
+                )
+            )
+        }
+    }
+
+    fun cancelMaintenanceAction(actionKey: String) {
+        _uiState.update { state ->
+            val current = state.actionStates[actionKey] ?: AiActionExecutionState()
+            if (current.status == AiActionStatus.EXECUTING || current.status == AiActionStatus.SUCCEEDED) {
+                return@update state
+            }
+            state.copy(
+                actionStates = state.actionStates + (
+                    actionKey to current.copy(
+                        status = AiActionStatus.CANCELLED,
+                        message = "Đã hủy thao tác. Không có thay đổi nào được thực hiện."
+                    )
+                )
+            )
+        }
+    }
+
+    fun confirmMaintenanceAction(
+        actionKey: String,
+        actionType: String,
+        executor: suspend (idempotencyKey: String) -> Result<String>
+    ) {
+        val existing = _uiState.value.actionStates[actionKey]
+        if (existing?.status == AiActionStatus.EXECUTING || existing?.status == AiActionStatus.SUCCEEDED) {
+            return
+        }
+        val stableKey = existing?.idempotencyKey ?: "ai-maint-$actionKey".take(128)
+        _uiState.update { state ->
+            state.copy(
+                actionStates = state.actionStates + (
+                    actionKey to AiActionExecutionState(
+                        status = AiActionStatus.EXECUTING,
+                        message = "Đang thực hiện…",
+                        idempotencyKey = stableKey
+                    )
+                )
+            )
+        }
+        emitStudyEvent(
+            eventType = "in_chat_action_confirmed",
+            actionName = actionType,
+            metadata = mapOf("action_type" to actionType)
+        )
+        val startedAt = System.currentTimeMillis()
+        viewModelScope.launch {
+            val result = runCatching { executor(stableKey) }.getOrElse { Result.failure(it) }
+            val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+            result.onSuccess { verifiedSummary ->
+                _uiState.update { state ->
+                    state.copy(
+                        actionStates = state.actionStates + (
+                            actionKey to AiActionExecutionState(
+                                status = AiActionStatus.SUCCEEDED,
+                                message = verifiedSummary,
+                                idempotencyKey = stableKey
+                            )
+                        )
+                    )
+                }
+                emitStudyEvent(
+                    eventType = "in_chat_action_completed",
+                    actionName = actionType,
+                    durationMs = elapsed,
+                    success = true,
+                    metadata = mapOf("action_type" to actionType)
+                )
+            }.onFailure { err ->
+                val isNetwork = err is java.io.IOException
+                _uiState.update { state ->
+                    state.copy(
+                        actionStates = state.actionStates + (
+                            actionKey to AiActionExecutionState(
+                                status = if (isNetwork) AiActionStatus.RESULT_UNKNOWN else AiActionStatus.FAILED,
+                                message = if (isNetwork) {
+                                    "Mất kết nối khi xác nhận. Bạn có thể bấm thử lại an toàn."
+                                } else {
+                                    err.message?.takeIf { it.isNotBlank() } ?: "Không thể thực hiện thao tác."
+                                },
+                                idempotencyKey = stableKey
+                            )
+                        )
+                    )
+                }
+                emitStudyEvent(
+                    eventType = "in_chat_action_failed",
+                    actionName = actionType,
+                    durationMs = elapsed,
+                    success = false,
+                    metadata = mapOf("action_type" to actionType)
+                )
+            }
+        }
     }
 
     fun emitStudyEvent(
@@ -125,7 +247,9 @@ class AiChatViewModel(
                 pendingRetrySubmission = null,
                 errorMessage = null,
                 canReconnect = false,
-                confirmedDeviceId = null
+                confirmedDeviceId = null,
+                actionStates = emptyMap(),
+                pendingHandoffTarget = null
             )
         }
     }
@@ -169,7 +293,9 @@ class AiChatViewModel(
                 pendingRetrySubmission = null,
                 errorMessage = if (preserveError) it.errorMessage else null,
                 canReconnect = false,
-                confirmedDeviceId = null
+                confirmedDeviceId = null,
+                actionStates = emptyMap(),
+                pendingHandoffTarget = null
             )
         }
         viewModelScope.launch {

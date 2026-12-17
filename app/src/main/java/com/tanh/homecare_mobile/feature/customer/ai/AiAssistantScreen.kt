@@ -98,11 +98,16 @@ fun AiAssistantScreen(
     viewModel: AiChatViewModel,
     onNavigateBack: () -> Unit,
     onOpenHistory: () -> Unit,
+    onExecuteMaintenanceAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val scheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        viewModel.onNativeHandoffReturned()
+    }
 
     val isNearBottom by remember {
         derivedStateOf {
@@ -251,6 +256,7 @@ fun AiAssistantScreen(
                                     isActiveTurn = isActive,
                                     runPhase = uiState.runPhase,
                                     confirmedDeviceId = uiState.confirmedDeviceId,
+                                    actionStates = uiState.actionStates,
                                     onSelectChoice = { kind, ref, label, resourceId ->
                                         viewModel.sendSelection(kind, ref, label, resourceId = resourceId)
                                     },
@@ -262,6 +268,9 @@ fun AiAssistantScreen(
                                             addressId = addressId
                                         )
                                     },
+                                    onEditAction = viewModel::setMaintenanceActionEditing,
+                                    onCancelAction = viewModel::cancelMaintenanceAction,
+                                    onConfirmAction = onExecuteMaintenanceAction,
                                     onNavigateNative = { destination ->
                                         viewModel.onNativeHandoffOpened(destination)
                                         onNavigateNative(destination)

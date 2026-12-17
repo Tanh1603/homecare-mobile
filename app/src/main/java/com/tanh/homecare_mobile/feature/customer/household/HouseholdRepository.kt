@@ -58,7 +58,11 @@ interface HouseholdRepository {
     suspend fun deleteCareRecord(deviceId: String, recordId: String): Result<Unit> =
         Result.failure(NotImplementedError())
     suspend fun getDeviceMaintenanceSchedules(deviceId: String): Result<List<MaintenanceScheduleDto>>
-    suspend fun createMaintenanceSchedule(deviceId: String, request: CreateMaintenanceScheduleRequest): Result<MaintenanceScheduleDto> =
+    suspend fun createMaintenanceSchedule(
+        deviceId: String,
+        request: CreateMaintenanceScheduleRequest,
+        idempotencyKey: String? = null
+    ): Result<MaintenanceScheduleDto> =
         Result.failure(NotImplementedError())
     suspend fun updateMaintenanceSchedule(deviceId: String, scheduleId: String, request: UpdateMaintenanceScheduleRequest): Result<MaintenanceScheduleDto> =
         Result.failure(NotImplementedError())
@@ -275,9 +279,12 @@ class DefaultHouseholdRepository(
 
     override suspend fun createMaintenanceSchedule(
         deviceId: String,
-        request: CreateMaintenanceScheduleRequest
+        request: CreateMaintenanceScheduleRequest,
+        idempotencyKey: String?
     ): Result<MaintenanceScheduleDto> =
-        unwrapData("Failed to create maintenance schedule") { apiService.createMaintenanceSchedule(deviceId, request) }
+        unwrapData("Failed to create maintenance schedule") {
+            apiService.createMaintenanceSchedule(deviceId, request, idempotencyKey)
+        }
 
     override suspend fun updateMaintenanceSchedule(
         deviceId: String,

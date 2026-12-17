@@ -7,6 +7,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -179,7 +180,8 @@ interface HouseholdApiService {
     @POST("devices/{deviceId}/maintenance-schedules")
     suspend fun createMaintenanceSchedule(
         @Path("deviceId") deviceId: String,
-        @Body request: CreateMaintenanceScheduleRequest
+        @Body request: CreateMaintenanceScheduleRequest,
+        @Header("Idempotency-Key") idempotencyKey: String? = null
     ): Response<ApiEnvelope<MaintenanceScheduleDto>>
 
     @PATCH("maintenance-schedules/{scheduleId}")

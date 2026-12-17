@@ -19,20 +19,29 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -54,14 +63,29 @@ internal fun formatAiVnd(amount: Long?): String? {
     return "${vndFormatter.format(amount)} đ"
 }
 
+data class MaintenanceActionDraft(
+    val title: String,
+    val cadenceMonths: Int,
+    val dueOn: String,
+    val reminderEnabled: Boolean,
+    val reminderLeadTimeDays: Int
+)
+
+fun maintenanceActionKey(messageId: String, block: AiUiBlockDto): String =
+    "${messageId}:${block.action ?: "unknown"}:${block.resourceId ?: block.deviceId ?: "none"}"
+
 @Composable
 fun AiTurnItem(
     item: AiChatMessageItem,
     isActiveTurn: Boolean,
     runPhase: AiRunPhase,
     confirmedDeviceId: String? = null,
+    actionStates: Map<String, AiActionExecutionState> = emptyMap(),
     onSelectChoice: (selectionKind: String, selectionRef: String?, label: String, resourceId: String?) -> Unit,
     onSelectAddress: (addressId: String, label: String) -> Unit = { _, _ -> },
+    onEditAction: (actionKey: String, editing: Boolean) -> Unit = { _, _ -> },
+    onCancelAction: (actionKey: String) -> Unit = {},
+    onConfirmAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit,
     onOpenAddressBook: () -> Unit,
     modifier: Modifier = Modifier
@@ -173,11 +197,17 @@ fun AiTurnItem(
             if (item.uiBlocks.isNotEmpty() && item.status == "COMPLETED") {
                 Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
                     item.uiBlocks.forEach { block ->
+                        val aKey = if (block.type == "maintenance_action") maintenanceActionKey(item.messageId, block) else ""
                         AiUiBlockCard(
                             block = block,
                             confirmedDeviceId = confirmedDeviceId,
+                            actionKey = aKey,
+                            actionState = if (aKey.isNotEmpty()) actionStates[aKey] else null,
                             onSelectChoice = onSelectChoice,
                             onSelectAddress = onSelectAddress,
+                            onEditAction = onEditAction,
+                            onCancelAction = onCancelAction,
+                            onConfirmAction = onConfirmAction,
                             onNavigateNative = onNavigateNative
                         )
                     }
@@ -210,8 +240,13 @@ fun AiRunStatusLabel(runPhase: AiRunPhase, modifier: Modifier = Modifier) {
 private fun AiUiBlockCard(
     block: AiUiBlockDto,
     confirmedDeviceId: String?,
+    actionKey: String = "",
+    actionState: AiActionExecutionState? = null,
     onSelectChoice: (selectionKind: String, selectionRef: String?, label: String, resourceId: String?) -> Unit,
     onSelectAddress: (addressId: String, label: String) -> Unit,
+    onEditAction: (actionKey: String, editing: Boolean) -> Unit = { _, _ -> },
+    onCancelAction: (actionKey: String) -> Unit = {},
+    onConfirmAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -552,13 +587,180 @@ private fun AiUiBlockCard(
                             color = scheme.primary
                         )
                     }
-                    if (block.type == "order_card") {
+                    if (block.type == "order_card" || block.type == "quotation_card") {
                         Spacer(Modifier.height(HcSpacing.xs))
                         OutlinedButton(
                             onClick = { onNavigateNative(AiNativeDestination.ActivityOrders) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Xem đơn hàng của tôi")
+                            Text(if (block.type == "order_card") "Xem đơn hàng của tôi" else "Xem & duyệt báo giá")
+                        }
+                    }
+                }
+            }
+        }
+
+        "maintenance_action" -> {
+            val state = actionState ?: AiActionExecutionState()
+            val isCreate = block.action == "create_maintenance_schedule"
+            var draftTitle by remember(actionKey, block.title) { mutableStateOf(block.title) }
+            var draftCadence by remember(actionKey, block.cadenceMonths) { mutableStateOf((block.cadenceMonths ?: 6).toString()) }
+            var draftDueOn by remember(actionKey, block.dueOn) { mutableStateOf(block.dueOn.orEmpty()) }
+            var draftEnabled by remember(actionKey, block.desiredEnabled) { mutableStateOf(block.desiredEnabled ?: true) }
+            var draftLeadDays by remember(actionKey, block.reminderLeadTimeDays) { mutableStateOf((block.reminderLeadTimeDays ?: 7).toString()) }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(HcRadius.md),
+                color = scheme.surfaceVariant.copy(alpha = 0.35f),
+                border = BorderStroke(1.dp, if (state.status == AiActionStatus.SUCCEEDED) scheme.primary else scheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(HcSpacing.base),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                        Icon(
+                            imageVector = if (state.status == AiActionStatus.SUCCEEDED) Icons.Default.CheckCircle else Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isCreate) "Xác nhận tạo lịch bảo dưỡng" else block.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface
+                        )
+                    }
+                    if (!block.deviceLabel.isNullOrBlank()) {
+                        Text(
+                            text = "Thiết bị: ${block.deviceLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    if (!isCreate) {
+                        if (!block.subtitle.isNullOrBlank()) {
+                            Text(text = "Lịch: ${block.subtitle}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurface)
+                        }
+                        val desiredLabel = if (block.desiredEnabled == true) "Bật nhắc nhở" else "Tắt nhắc nhở"
+                        val currentLabel = when (block.currentEnabled) {
+                            true -> "Đang bật"
+                            false -> "Đang tắt"
+                            null -> "Chưa rõ"
+                        }
+                        Text(
+                            text = "Trạng thái: $currentLabel → $desiredLabel",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface
+                        )
+                    } else if (state.status == AiActionStatus.EDITING) {
+                        OutlinedTextField(
+                            value = draftTitle,
+                            onValueChange = { draftTitle = it },
+                            label = { Text("Tên lịch bảo dưỡng") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = draftCadence,
+                                onValueChange = { draftCadence = it.filter(Char::isDigit).take(2) },
+                                label = { Text("Chu kỳ (tháng)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = draftLeadDays,
+                                onValueChange = { draftLeadDays = it.filter(Char::isDigit).take(2) },
+                                label = { Text("Nhắc trước (ngày)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = draftDueOn,
+                            onValueChange = { draftDueOn = it.take(10) },
+                            label = { Text("Ngày đến hạn (YYYY-MM-DD)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Bật nhắc nhở", style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = draftEnabled, onCheckedChange = { draftEnabled = it })
+                        }
+                    } else {
+                        Text(text = "Nội dung: $draftTitle", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+                        Text(
+                            text = "Chu kỳ: ${draftCadence.ifBlank { "6" }} tháng · Hạn đầu: $draftDueOn · Nhắc trước ${draftLeadDays.ifBlank { "7" }} ngày",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (draftEnabled) "Nhắc nhở: Bật" else "Nhắc nhở: Tắt",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (!state.message.isNullOrBlank()) {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when (state.status) {
+                                AiActionStatus.SUCCEEDED -> scheme.primary
+                                AiActionStatus.FAILED, AiActionStatus.RESULT_UNKNOWN -> scheme.error
+                                else -> scheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    when (state.status) {
+                        AiActionStatus.EXECUTING -> {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text("Đang xử lý yêu cầu…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        AiActionStatus.SUCCEEDED, AiActionStatus.CANCELLED -> Unit
+                        AiActionStatus.AWAITING_CONFIRMATION, AiActionStatus.EDITING, AiActionStatus.FAILED, AiActionStatus.RESULT_UNKNOWN, AiActionStatus.STALE -> {
+                            val canSubmit = !isCreate || (draftTitle.isNotBlank() && Regex("""\d{4}-\d{2}-\d{2}""").matches(draftDueOn))
+                            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        val draft = if (isCreate) {
+                                            MaintenanceActionDraft(
+                                                title = draftTitle.trim(),
+                                                cadenceMonths = (draftCadence.toIntOrNull() ?: 6).coerceIn(1, 60),
+                                                dueOn = draftDueOn.trim(),
+                                                reminderEnabled = draftEnabled,
+                                                reminderLeadTimeDays = (draftLeadDays.toIntOrNull() ?: 7).coerceIn(0, 30)
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                        onConfirmAction(actionKey, block, draft)
+                                    },
+                                    enabled = canSubmit,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (state.status == AiActionStatus.FAILED || state.status == AiActionStatus.RESULT_UNKNOWN) "Thử lại" else "Xác nhận")
+                                }
+                                if (isCreate) {
+                                    OutlinedButton(onClick = { onEditAction(actionKey, state.status != AiActionStatus.EDITING) }) {
+                                        Text(if (state.status == AiActionStatus.EDITING) "Xong" else "Sửa")
+                                    }
+                                }
+                                OutlinedButton(onClick = { onCancelAction(actionKey) }) {
+                                    Text("Hủy")
+                                }
+                            }
                         }
                     }
                 }

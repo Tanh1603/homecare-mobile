@@ -270,6 +270,7 @@ data class CreateMaintenanceScheduleRequest(
     val title: String,
     val cadenceMonths: Int? = 6,
     val dueOn: String,
+    val reminderEnabled: Boolean = true,
     val reminderLeadTimeDays: Int = 7
 )
 

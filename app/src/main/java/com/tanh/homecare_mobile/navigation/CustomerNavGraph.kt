@@ -38,6 +38,8 @@ import com.tanh.homecare_mobile.feature.customer.activity.ReviewSubmitScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiAssistantScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiConversationHistoryScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiNativeDestination
+import com.tanh.homecare_mobile.feature.customer.household.CreateMaintenanceScheduleRequest
+import com.tanh.homecare_mobile.feature.customer.household.UpdateMaintenanceScheduleRequest
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
 import com.tanh.homecare_mobile.feature.customer.commerce.CheckoutUiState
@@ -861,6 +863,55 @@ internal fun NavGraphBuilder.customerNavGraph(
             viewModel = aiViewModel,
             onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onOpenHistory = { navController.navigate(AppRoutes.CUSTOMER_AI_HISTORY) },
+            onExecuteMaintenanceAction = { actionKey, block, draft ->
+                val actionType = block.action ?: return@AiAssistantScreen
+                val hhRepo = CustomerDependencies.householdRepository
+                aiViewModel.confirmMaintenanceAction(actionKey, actionType) { idemKey ->
+                    when (actionType) {
+                        "set_maintenance_reminder" -> {
+                            val deviceId = block.deviceId.orEmpty()
+                            val scheduleId = block.resourceId.orEmpty()
+                            val desired = block.desiredEnabled ?: true
+                            if (deviceId.isBlank() || scheduleId.isBlank()) {
+                                Result.failure(IllegalArgumentException("Thiếu thông tin lịch bảo dưỡng."))
+                            } else {
+                                hhRepo.updateMaintenanceSchedule(
+                                    deviceId = deviceId,
+                                    scheduleId = scheduleId,
+                                    request = UpdateMaintenanceScheduleRequest(reminderEnabled = desired)
+                                ).map { updated ->
+                                    val label = if (updated.reminderEnabled) "Đã bật" else "Đã tắt"
+                                    val devText = block.deviceLabel?.let { " cho $it" }.orEmpty()
+                                    "$label nhắc bảo dưỡng$devText."
+                                }
+                            }
+                        }
+                        "create_maintenance_schedule" -> {
+                            val deviceId = block.deviceId.orEmpty()
+                            val title = draft?.title?.takeIf { it.isNotBlank() } ?: block.title
+                            val dueOn = draft?.dueOn?.takeIf { it.isNotBlank() } ?: block.dueOn.orEmpty()
+                            if (deviceId.isBlank() || title.isBlank() || dueOn.isBlank()) {
+                                Result.failure(IllegalArgumentException("Thiếu thông tin thiết bị, tên lịch hoặc ngày đến hạn."))
+                            } else {
+                                hhRepo.createMaintenanceSchedule(
+                                    deviceId = deviceId,
+                                    request = CreateMaintenanceScheduleRequest(
+                                        title = title,
+                                        cadenceMonths = draft?.cadenceMonths ?: block.cadenceMonths ?: 6,
+                                        dueOn = dueOn,
+                                        reminderEnabled = draft?.reminderEnabled ?: block.desiredEnabled ?: true,
+                                        reminderLeadTimeDays = draft?.reminderLeadTimeDays ?: block.reminderLeadTimeDays ?: 7
+                                    ),
+                                    idempotencyKey = idemKey
+                                ).map { created ->
+                                    "Đã tạo lịch bảo dưỡng \"${created.title}\" (hạn ${created.dueOn})."
+                                }
+                            }
+                        }
+                        else -> Result.failure(IllegalArgumentException("Thao tác không được hỗ trợ."))
+                    }
+                }
+            },
             onNavigateNative = { destination ->
                 when (destination) {
                     is AiNativeDestination.DeviceDetail -> {
@@ -895,6 +946,11 @@ internal fun NavGraphBuilder.customerNavGraph(
                     is AiNativeDestination.BookingDetail -> {
                         if (destination.bookingId.isNotBlank()) {
                             navController.navigate(AppRoutes.customerBookingDetail(destination.bookingId))
+                        }
+                    }
+                    is AiNativeDestination.QuotationReview -> {
+                        if (destination.requestId.isNotBlank()) {
+                            navController.navigate("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/${destination.requestId}")
                         }
                     }
                     AiNativeDestination.ActivityOrders -> {

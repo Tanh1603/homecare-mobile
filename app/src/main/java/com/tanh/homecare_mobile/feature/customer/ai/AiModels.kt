@@ -22,6 +22,13 @@ data class AiUiBlockDto(
     @SerialName("selection_ref") val selectionRef: String? = null,
     @SerialName("resource_id") val resourceId: String? = null,
     @SerialName("provider_id") val providerId: String? = null,
+    @SerialName("device_id") val deviceId: String? = null,
+    val action: String? = null,
+    @SerialName("device_label") val deviceLabel: String? = null,
+    @SerialName("current_enabled") val currentEnabled: Boolean? = null,
+    @SerialName("desired_enabled") val desiredEnabled: Boolean? = null,
+    @SerialName("reminder_lead_time_days") val reminderLeadTimeDays: Int? = null,
+    @SerialName("requires_confirmation") val requiresConfirmation: Boolean? = null,
     val title: String = "",
     val subtitle: String? = null,
     val category: String? = null,
@@ -116,6 +123,23 @@ data class AiStudyTelemetryAckDto(
     val accepted: Int = 0
 )
 
+enum class AiActionStatus {
+    AWAITING_CONFIRMATION,
+    EDITING,
+    EXECUTING,
+    SUCCEEDED,
+    FAILED,
+    CANCELLED,
+    RESULT_UNKNOWN,
+    STALE
+}
+
+data class AiActionExecutionState(
+    val status: AiActionStatus = AiActionStatus.AWAITING_CONFIRMATION,
+    val message: String? = null,
+    val idempotencyKey: String? = null
+)
+
 enum class AiRunPhase {
     IDLE,
     SUBMITTING,
@@ -164,7 +188,9 @@ data class AiChatUiState(
     val conversations: List<AiConversationDto> = emptyList(),
     val isLoadingConversations: Boolean = false,
     val conversationsError: String? = null,
-    val confirmedDeviceId: String? = null
+    val confirmedDeviceId: String? = null,
+    val actionStates: Map<String, AiActionExecutionState> = emptyMap(),
+    val pendingHandoffTarget: String? = null
 ) {
     val isBusy: Boolean
         get() = runPhase != AiRunPhase.IDLE || isLoadingHistory || activeRunId != null
@@ -191,6 +217,7 @@ sealed interface AiNativeDestination {
     data class ProviderDetail(val providerId: String) : AiNativeDestination
     data class ProductDetail(val productId: String) : AiNativeDestination
     data class BookingDetail(val bookingId: String) : AiNativeDestination
+    data class QuotationReview(val requestId: String) : AiNativeDestination
     data object ActivityOrders : AiNativeDestination
     data object AddressBook : AiNativeDestination
 }

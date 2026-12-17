@@ -507,4 +507,83 @@ class AiAssistantUnitTest {
             StudySessionRegistry.clear()
         }
     }
+
+    @Test
+    fun hybridMaintenanceActionDoubleTapNetworkRetryCancelAndHandoffReturn() = runTest {
+        val capturedTelemetry = mutableListOf<AiStudyTelemetryEventDto>()
+        val repo = object : AiRepository {
+            override suspend fun createConversation() = AiResult.Success(AiConversationDto(id = "c", version = 0))
+            override suspend fun listConversations(limit: Int) = AiResult.Success(emptyList<AiConversationDto>())
+            override suspend fun getConversation(conversationId: String) = AiResult.Success(AiConversationDto(id = "c", version = 0))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?) =
+                AiResult.Success(AiConversationMessagesDto(conversationId = "c", version = 0, busy = false))
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = input.messageId, version = 1, status = "COMPLETED"))
+            override suspend fun getRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = "m", version = 1, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = "m", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?) = flow<AiStreamEvent> {}
+            override suspend fun recordStudyTelemetry(events: List<AiStudyTelemetryEventDto>): AiResult<Int> {
+                capturedTelemetry += events
+                return AiResult.Success(events.size)
+            }
+        }
+        try {
+            StudySessionRegistry.start("sess-h1", "T_MAINT", "AI_ASSISTED", agentCondition = "B")
+            val vm = AiChatViewModel(repo)
+            val key = "msg-1:create_maintenance_schedule:dev-1"
+            val seenKeys = mutableListOf<String>()
+            var failIoOnce = true
+
+            // 1. Network IOException -> RESULT_UNKNOWN with stable idempotencyKey
+            vm.confirmMaintenanceAction(key, "create_maintenance_schedule") { idemKey ->
+                seenKeys += idemKey
+                if (failIoOnce) {
+                    failIoOnce = false
+                    Result.failure(java.io.IOException("timeout"))
+                } else {
+                    Result.success("Đã tạo lịch bảo dưỡng.")
+                }
+            }
+            advanceUntilIdle()
+            assertEquals(AiActionStatus.RESULT_UNKNOWN, vm.uiState.value.actionStates[key]?.status)
+
+            // 2. Retry reuses exact same idempotencyKey -> SUCCEEDED
+            vm.confirmMaintenanceAction(key, "create_maintenance_schedule") { idemKey ->
+                seenKeys += idemKey
+                Result.success("Đã tạo lịch bảo dưỡng.")
+            }
+            advanceUntilIdle()
+            assertEquals(AiActionStatus.SUCCEEDED, vm.uiState.value.actionStates[key]?.status)
+            assertEquals(2, seenKeys.size)
+            assertEquals(seenKeys[0], seenKeys[1])
+
+            // 3. Double-tap after SUCCEEDED is ignored (no 3rd execution)
+            vm.confirmMaintenanceAction(key, "create_maintenance_schedule") {
+                seenKeys += "should-not-run"
+                Result.success("dup")
+            }
+            advanceUntilIdle()
+            assertEquals(2, seenKeys.size)
+
+            // 4. Cancel another action performs no mutation
+            val cancelKey = "msg-2:set_maintenance_reminder:sched-1"
+            vm.cancelMaintenanceAction(cancelKey)
+            assertEquals(AiActionStatus.CANCELLED, vm.uiState.value.actionStates[cancelKey]?.status)
+
+            // 5. Native handoff opened & returned emits deduplicated telemetry
+            vm.onNativeHandoffOpened(AiNativeDestination.ServiceBooking("srv-1"))
+            vm.onNativeHandoffReturned()
+            vm.onNativeHandoffReturned() // second call must be no-op
+            advanceUntilIdle()
+            val types = capturedTelemetry.map { it.eventType }
+            assertTrue("in_chat_action_confirmed" in types)
+            assertTrue("in_chat_action_failed" in types)
+            assertTrue("in_chat_action_completed" in types)
+            assertEquals(1, types.count { it == "native_handoff_returned" })
+        } finally {
+            StudySessionRegistry.clear()
+        }
+    }
 }

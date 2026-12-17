@@ -83,6 +83,7 @@ class TokenSessionManager(private val context: Context) {
                 // Best-effort device unregister before clearing token
             }
         }
+        com.tanh.homecare_mobile.feature.customer.ai.StudySessionRegistry.clear()
         cachedAccessToken = null
         cachedRefreshToken = null
         try {
