@@ -460,4 +460,51 @@ class AiAssistantUnitTest {
         assertEquals("dev-uuid-retry", vm.uiState.value.confirmedDeviceId)
         assertNull(vm.uiState.value.pendingRetrySubmission)
     }
+
+    @Test
+    fun studySessionRegistrySyncsManualAndAiAssistedWithAgentCondition() = runTest {
+        val captured = mutableListOf<AiStudyTelemetryEventDto>()
+        val repo = object : AiRepository {
+            override suspend fun createConversation() = AiResult.Success(AiConversationDto(id = "c", version = 0))
+            override suspend fun listConversations(limit: Int) = AiResult.Success(emptyList<AiConversationDto>())
+            override suspend fun getConversation(conversationId: String) = AiResult.Success(AiConversationDto(id = "c", version = 0))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?) =
+                AiResult.Success(AiConversationMessagesDto(conversationId = "c", version = 0, busy = false))
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = input.messageId, version = 1, status = "COMPLETED"))
+            override suspend fun getRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = "m", version = 1, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = "m", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?) = flow<AiStreamEvent> {}
+            override suspend fun recordStudyTelemetry(events: List<AiStudyTelemetryEventDto>): AiResult<Int> {
+                captured += events
+                return AiResult.Success(events.size)
+            }
+        }
+        try {
+            val vm = AiChatViewModel(repo)
+            // Inert when no study session is active
+            StudySessionRegistry.clear()
+            vm.emitStudyEvent(eventType = "screen_viewed", screenName = "Home")
+            advanceUntilIdle()
+            assertTrue(captured.isEmpty())
+
+            // MANUAL session omits agent_condition
+            StudySessionRegistry.start("sess-m1", "T1_MANUAL", "MANUAL", agentCondition = "D")
+            vm.emitStudyEvent(eventType = "booking_submitted", screenName = "BookingCreateAutoDispatchScreen", success = true)
+            advanceUntilIdle()
+            assertEquals("MANUAL", captured.last().studyCondition)
+            assertNull(captured.last().metadata["agent_condition"])
+
+            // AI_ASSISTED session attaches agent_condition for Study B (B vs D)
+            StudySessionRegistry.start("sess-a1", "T1_AI", "AI_ASSISTED", agentCondition = "D")
+            vm.emitStudyEvent(eventType = "screen_viewed", screenName = "AiAssistantScreen")
+            advanceUntilIdle()
+            assertEquals("AI_ASSISTED", captured.last().studyCondition)
+            assertEquals("D", captured.last().metadata["agent_condition"])
+        } finally {
+            StudySessionRegistry.clear()
+        }
+    }
 }

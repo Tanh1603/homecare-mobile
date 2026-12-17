@@ -718,6 +718,12 @@ internal fun NavGraphBuilder.customerNavGraph(
             viewModel = bookingViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onBookingCreated = { bookingId ->
+                model(CustomerDependencies::provideAiChatViewModel).emitStudyEvent(
+                    eventType = "booking_submitted",
+                    screenName = "BookingCreateAutoDispatchScreen",
+                    actionName = "submit_booking",
+                    success = true
+                )
                 model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
                     popUpTo(
@@ -774,6 +780,12 @@ internal fun NavGraphBuilder.customerNavGraph(
             viewModel = bookingViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onBookingCreated = { bookingId ->
+                model(CustomerDependencies::provideAiChatViewModel).emitStudyEvent(
+                    eventType = "booking_submitted",
+                    screenName = "BookingCreateAutoDispatchScreen",
+                    actionName = "submit_booking",
+                    success = true
+                )
                 model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
                     popUpTo("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/{requestId}") { inclusive = true }

@@ -66,12 +66,21 @@ class AiChatViewModel(
         success: Boolean? = null,
         metadata: Map<String, String> = emptyMap()
     ) {
-        val sessionId = activeStudySessionId ?: return
-        val taskCode = activeStudyTaskCode ?: return
+        val global = StudySessionRegistry.activeSession.value
+        val sessionId = activeStudySessionId ?: global?.sessionId ?: return
+        val taskCode = activeStudyTaskCode ?: global?.taskCode ?: return
+        val condition = if (activeStudySessionId != null) activeStudyCondition else (global?.studyCondition ?: "AI_ASSISTED")
+        val agentCond = global?.agentCondition
+        val mergedMeta = buildMap {
+            putAll(metadata)
+            if (condition == "AI_ASSISTED" && !agentCond.isNullOrBlank()) {
+                putIfAbsent("agent_condition", agentCond)
+            }
+        }
         val convId = _uiState.value.conversationId
         val event = AiStudyTelemetryEventDto(
             eventType = eventType,
-            studyCondition = activeStudyCondition,
+            studyCondition = condition,
             studySessionId = sessionId,
             taskCode = taskCode,
             screenName = screenName,
@@ -81,7 +90,7 @@ class AiChatViewModel(
             durationMs = durationMs,
             success = success,
             clientTimestampMs = System.currentTimeMillis(),
-            metadata = metadata
+            metadata = mergedMeta
         )
         viewModelScope.launch {
             runCatching { repository.recordStudyTelemetry(listOf(event)) }
