@@ -15,11 +15,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.RequestQuote
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,7 +59,9 @@ fun AiTurnItem(
     item: AiChatMessageItem,
     isActiveTurn: Boolean,
     runPhase: AiRunPhase,
-    onSelectChoice: (selectionKind: String, selectionRef: String?, label: String) -> Unit,
+    confirmedDeviceId: String? = null,
+    onSelectChoice: (selectionKind: String, selectionRef: String?, label: String, resourceId: String?) -> Unit,
+    onSelectAddress: (addressId: String, label: String) -> Unit = { _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit,
     onOpenAddressBook: () -> Unit,
     modifier: Modifier = Modifier
@@ -169,7 +175,9 @@ fun AiTurnItem(
                     item.uiBlocks.forEach { block ->
                         AiUiBlockCard(
                             block = block,
+                            confirmedDeviceId = confirmedDeviceId,
                             onSelectChoice = onSelectChoice,
+                            onSelectAddress = onSelectAddress,
                             onNavigateNative = onNavigateNative
                         )
                     }
@@ -201,7 +209,9 @@ fun AiRunStatusLabel(runPhase: AiRunPhase, modifier: Modifier = Modifier) {
 @Composable
 private fun AiUiBlockCard(
     block: AiUiBlockDto,
-    onSelectChoice: (selectionKind: String, selectionRef: String?, label: String) -> Unit,
+    confirmedDeviceId: String?,
+    onSelectChoice: (selectionKind: String, selectionRef: String?, label: String, resourceId: String?) -> Unit,
+    onSelectAddress: (addressId: String, label: String) -> Unit,
     onNavigateNative: (AiNativeDestination) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -209,7 +219,7 @@ private fun AiUiBlockCard(
         "device_choice" -> {
             val clickableModifier = if (!block.selectionRef.isNullOrBlank()) {
                 Modifier.clickable {
-                    onSelectChoice("device", block.selectionRef, block.title)
+                    onSelectChoice("device", block.selectionRef, block.title, block.resourceId)
                 }
             } else if (!block.resourceId.isNullOrBlank()) {
                 Modifier.clickable {
@@ -312,10 +322,36 @@ private fun AiUiBlockCard(
                             color = scheme.primary
                         )
                     }
+                    block.durationMinutes?.takeIf { it > 0 }?.let { minutes ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Thời lượng dự kiến: $minutes phút",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     if (!block.resourceId.isNullOrBlank()) {
                         Spacer(Modifier.height(HcSpacing.xs))
                         Button(
-                            onClick = { onNavigateNative(AiNativeDestination.ServiceDetail(block.resourceId)) },
+                            onClick = {
+                                onNavigateNative(
+                                    AiNativeDestination.ServiceBooking(
+                                        serviceId = block.resourceId,
+                                        providerId = block.providerId,
+                                        deviceId = confirmedDeviceId
+                                    )
+                                )
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(HcTouchTarget.buttonHeight),
@@ -325,7 +361,16 @@ private fun AiUiBlockCard(
                                 contentColor = scheme.onPrimary
                             )
                         ) {
-                            Text("Xem dịch vụ")
+                            Text("Đặt lịch ngay")
+                        }
+                        OutlinedButton(
+                            onClick = { onNavigateNative(AiNativeDestination.ServiceDetail(block.resourceId)) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(HcTouchTarget.buttonHeight),
+                            shape = RoundedCornerShape(HcRadius.md)
+                        ) {
+                            Text("Xem chi tiết dịch vụ")
                         }
                     }
                 }
@@ -399,6 +444,121 @@ private fun AiUiBlockCard(
                             shape = RoundedCornerShape(HcRadius.md)
                         ) {
                             Text("Xem sản phẩm")
+                        }
+                    }
+                }
+            }
+        }
+
+        "saved_address_choice" -> {
+            val addrId = block.resourceId
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (!addrId.isNullOrBlank()) {
+                            Modifier.clickable { onSelectAddress(addrId, block.title) }
+                        } else {
+                            Modifier
+                        }
+                    ),
+                shape = RoundedCornerShape(HcRadius.md),
+                color = scheme.surface,
+                border = BorderStroke(1.dp, scheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.md)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (block.status == "DEFAULT") "${block.title} · Mặc định" else block.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!block.subtitle.isNullOrBlank()) {
+                            Text(
+                                text = block.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Chọn địa chỉ",
+                        tint = scheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        "order_card", "quotation_card" -> {
+            val icon = if (block.type == "order_card") Icons.AutoMirrored.Filled.ReceiptLong else Icons.Default.RequestQuote
+            val metaLine = listOfNotNull(block.subtitle, block.status).joinToString(" · ")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(HcRadius.md),
+                color = scheme.surface,
+                border = BorderStroke(1.dp, scheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(HcSpacing.base),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(HcSpacing.sm))
+                        Text(
+                            text = block.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    formatAiVnd(block.priceVnd)?.let { price ->
+                        Text(
+                            text = price,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.primary
+                        )
+                    }
+                    if (block.type == "order_card") {
+                        Spacer(Modifier.height(HcSpacing.xs))
+                        OutlinedButton(
+                            onClick = { onNavigateNative(AiNativeDestination.ActivityOrders) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Xem đơn hàng của tôi")
                         }
                     }
                 }

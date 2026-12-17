@@ -314,4 +314,73 @@ class AiAssistantUnitTest {
         assertEquals(0, vm.uiState.value.conversationVersion)
         assertTrue(vm.uiState.value.messages.isEmpty())
     }
+
+    @Test
+    fun v2DeviceContextAddressSelectionAndStudyTelemetryWorkEndToEnd() = runTest {
+        val capturedInputs = mutableListOf<AiTurnInputDto>()
+        val capturedTelemetry = mutableListOf<AiStudyTelemetryEventDto>()
+        val repo = object : AiRepository {
+            override suspend fun createConversation(): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = "conv-v2", version = 0))
+            override suspend fun listConversations(limit: Int): AiResult<List<AiConversationDto>> =
+                AiResult.Success(emptyList())
+            override suspend fun getConversation(conversationId: String): AiResult<AiConversationDto> =
+                AiResult.Success(AiConversationDto(id = conversationId, version = 0))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?): AiResult<AiConversationMessagesDto> =
+                AiResult.Success(AiConversationMessagesDto(conversationId = conversationId, version = 0, busy = false))
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto): AiResult<AiTurnViewDto> {
+                capturedInputs += input
+                return AiResult.Success(
+                    AiTurnViewDto(runId = "run-${capturedInputs.size}", messageId = input.messageId, version = capturedInputs.size, status = "QUEUED")
+                )
+            }
+            override suspend fun getRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, reply = "Xong", status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?): Flow<AiStreamEvent> = flow {
+                emit(AiStreamEvent.Delta(eventId = "1-0", text = "Đã xác nhận lựa chọn."))
+                emit(
+                    AiStreamEvent.Done(
+                        eventId = "2-0",
+                        reply = null,
+                        version = capturedInputs.size,
+                        replyKind = "answer",
+                        requestedFields = emptyList(),
+                        uiBlocks = emptyList()
+                    )
+                )
+            }
+            override suspend fun recordStudyTelemetry(events: List<AiStudyTelemetryEventDto>): AiResult<Int> {
+                capturedTelemetry += events
+                return AiResult.Success(events.size)
+            }
+        }
+
+        val vm = AiChatViewModel(repo)
+        vm.configureStudySession(sessionId = "sess-42", taskCode = "T1_BOOK_AC", condition = "AI_ASSISTED")
+
+        vm.sendSelection(selectionKind = "device", selectedRef = "dev-ref-1", label = "Máy lạnh Daikin", resourceId = "dev-uuid-1")
+        advanceUntilIdle()
+        assertEquals("dev-uuid-1", vm.uiState.value.confirmedDeviceId)
+        assertEquals("selection", capturedInputs.first().turnType)
+        assertEquals("device", capturedInputs.first().selectionKind)
+        assertEquals("dev-ref-1", capturedInputs.first().selectedRef)
+
+        vm.sendSelection(selectionKind = "saved_address", selectedRef = null, label = "Nhà riêng", addressId = "addr-uuid-9")
+        advanceUntilIdle()
+        assertEquals("saved_address", capturedInputs.last().selectionKind)
+        assertEquals("addr-uuid-9", capturedInputs.last().addressId)
+
+        vm.onNativeHandoffOpened(AiNativeDestination.ServiceBooking(serviceId = "srv-1", providerId = "prov-1", deviceId = "dev-uuid-1"))
+        advanceUntilIdle()
+        val eventTypes = capturedTelemetry.map { it.eventType }
+        assertTrue("clarification_selected" in eventTypes)
+        assertTrue("ai_response_completed" in eventTypes)
+        assertTrue("native_handoff_opened" in eventTypes)
+        assertTrue(capturedTelemetry.all { it.studyCondition == "AI_ASSISTED" && it.studySessionId == "sess-42" })
+
+        vm.startNewConversation()
+        assertNull(vm.uiState.value.confirmedDeviceId)
+    }
 }

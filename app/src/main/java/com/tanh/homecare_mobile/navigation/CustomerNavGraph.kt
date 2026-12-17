@@ -861,6 +861,15 @@ internal fun NavGraphBuilder.customerNavGraph(
                             navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/${destination.serviceId}")
                         }
                     }
+                    is AiNativeDestination.ServiceBooking -> {
+                        if (destination.serviceId.isNotBlank()) {
+                            navController.navigate(
+                                "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=${destination.serviceId}" +
+                                    "&deviceId=${destination.deviceId ?: ""}" +
+                                    "&preferredProviderId=${destination.providerId ?: ""}"
+                            )
+                        }
+                    }
                     is AiNativeDestination.ProviderDetail -> {
                         if (destination.providerId.isNotBlank()) {
                             navController.navigate("${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/${destination.providerId}")
@@ -875,6 +884,13 @@ internal fun NavGraphBuilder.customerNavGraph(
                         if (destination.bookingId.isNotBlank()) {
                             navController.navigate(AppRoutes.customerBookingDetail(destination.bookingId))
                         }
+                    }
+                    AiNativeDestination.ActivityOrders -> {
+                        runCatching {
+                            navController.getBackStackEntry(AppRoutes.CUSTOMER_HOME).savedStateHandle["pendingTab"] =
+                                CustomerTab.ACTIVITY.name
+                        }
+                        navController.safePopBackStack(AppRoutes.CUSTOMER_HOME)
                     }
                     AiNativeDestination.AddressBook -> {
                         navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK)
