@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -490,19 +491,18 @@ class AiAssistantUnitTest {
             advanceUntilIdle()
             assertTrue(captured.isEmpty())
 
-            // MANUAL session omits agent_condition
-            StudySessionRegistry.start("sess-m1", "T1_MANUAL", "MANUAL", agentCondition = "D")
+            // MANUAL session
+            StudySessionRegistry.start("sess-m1", "T1_MANUAL", "MANUAL")
             vm.emitStudyEvent(eventType = "booking_submitted", screenName = "BookingCreateAutoDispatchScreen", success = true)
             advanceUntilIdle()
             assertEquals("MANUAL", captured.last().studyCondition)
-            assertNull(captured.last().metadata["agent_condition"])
 
-            // AI_ASSISTED session attaches agent_condition for Study B (B vs D)
-            StudySessionRegistry.start("sess-a1", "T1_AI", "AI_ASSISTED", agentCondition = "D")
+            // AI_ASSISTED session (no experimental agent_condition)
+            StudySessionRegistry.start("sess-a1", "T1_AI", "AI_ASSISTED")
             vm.emitStudyEvent(eventType = "screen_viewed", screenName = "AiAssistantScreen")
             advanceUntilIdle()
             assertEquals("AI_ASSISTED", captured.last().studyCondition)
-            assertEquals("D", captured.last().metadata["agent_condition"])
+            assertFalse(captured.last().metadata.containsKey("agent_condition"))
         } finally {
             StudySessionRegistry.clear()
         }
@@ -530,7 +530,7 @@ class AiAssistantUnitTest {
             }
         }
         try {
-            StudySessionRegistry.start("sess-h1", "T_MAINT", "AI_ASSISTED", agentCondition = "B")
+            StudySessionRegistry.start("sess-h1", "T_MAINT", "AI_ASSISTED")
             val vm = AiChatViewModel(repo)
             val key = "msg-1:create_maintenance_schedule:dev-1"
             val seenKeys = mutableListOf<String>()
@@ -582,8 +582,101 @@ class AiAssistantUnitTest {
             assertTrue("in_chat_action_failed" in types)
             assertTrue("in_chat_action_completed" in types)
             assertEquals(1, types.count { it == "native_handoff_returned" })
+
+            // 6. RESULT_UNKNOWN blocks changed payload; FAILED rotates idempotencyKey when payload changes
+            val rotKey = "msg-3:create_maintenance_schedule:dev-2"
+            val rotSeen = mutableListOf<String>()
+            vm.confirmMaintenanceAction(rotKey, "create_maintenance_schedule", payloadSignature = "sig-A") { k ->
+                rotSeen += k
+                Result.failure(java.io.IOException("timeout"))
+            }
+            advanceUntilIdle()
+            assertEquals(AiActionStatus.RESULT_UNKNOWN, vm.uiState.value.actionStates[rotKey]?.status)
+            // Changed payload while RESULT_UNKNOWN is blocked
+            vm.confirmMaintenanceAction(rotKey, "create_maintenance_schedule", payloadSignature = "sig-B") { k ->
+                rotSeen += k
+                Result.success("should-not-run")
+            }
+            advanceUntilIdle()
+            assertEquals(1, rotSeen.size)
+
+            // Same payload fails with 400 (FAILED) -> changing payload rotates to a fresh idempotencyKey
+            vm.confirmMaintenanceAction(rotKey, "create_maintenance_schedule", payloadSignature = "sig-A") { k ->
+                rotSeen += k
+                Result.failure(IllegalArgumentException("bad date"))
+            }
+            advanceUntilIdle()
+            assertEquals(AiActionStatus.FAILED, vm.uiState.value.actionStates[rotKey]?.status)
+            assertEquals(rotSeen[0], rotSeen[1])
+
+            vm.confirmMaintenanceAction(rotKey, "create_maintenance_schedule", payloadSignature = "sig-B") { k ->
+                rotSeen += k
+                Result.success("ok")
+            }
+            advanceUntilIdle()
+            assertEquals(AiActionStatus.SUCCEEDED, vm.uiState.value.actionStates[rotKey]?.status)
+            assertNotEquals(rotSeen[1], rotSeen[2])
+
+            // 7. STALE state and completed handoff outcome
+            val staleKey = "msg-4:set_maintenance_reminder:sched-9"
+            vm.confirmMaintenanceAction(staleKey, "set_maintenance_reminder") {
+                Result.failure(IllegalStateException("STALE:Đã thay đổi"))
+            }
+            advanceUntilIdle()
+            assertEquals(AiActionStatus.STALE, vm.uiState.value.actionStates[staleKey]?.status)
+
+            vm.onNativeHandoffOpened(AiNativeDestination.ServiceBooking("srv-2"))
+            vm.markHandoffBookingCompleted("book-12345678")
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.handoffOutcomeNote?.contains("book-123") == true)
         } finally {
             StudySessionRegistry.clear()
         }
+    }
+
+    @Test
+    fun imageAttachmentValidationAndSendUsesDefaultPrompt() = runTest {
+        assertEquals("image/jpeg", detectSupportedImageMime(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))
+        assertEquals("image/png", detectSupportedImageMime(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
+        assertEquals("image/webp", detectSupportedImageMime("RIFF1234WEBP".toByteArray()))
+        assertNull(detectSupportedImageMime("GIF89a".toByteArray()))
+
+        var submitted: AiTurnInputDto? = null
+        val repo = object : AiRepository {
+            override suspend fun createConversation() = AiResult.Success(AiConversationDto(id = "c-img", version = 0))
+            override suspend fun listConversations(limit: Int) = AiResult.Success(emptyList<AiConversationDto>())
+            override suspend fun getConversation(conversationId: String) = AiResult.Success(AiConversationDto(id = "c-img", version = 0))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?) =
+                AiResult.Success(AiConversationMessagesDto(conversationId = "c-img", version = 0, busy = false))
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto): AiResult<AiTurnViewDto> {
+                submitted = input
+                return AiResult.Success(AiTurnViewDto(runId = "r-img", messageId = input.messageId, version = 1, status = "COMPLETED"))
+            }
+            override suspend fun getRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = "r-img", messageId = "m", version = 1, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = "r-img", messageId = "m", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?) = flow<AiStreamEvent> {}
+            override suspend fun recordStudyTelemetry(events: List<AiStudyTelemetryEventDto>) = AiResult.Success(events.size)
+        }
+        val vm = AiChatViewModel(repo)
+        vm.attachImage("AAAA", "image/gif", "bad.gif", 10)
+        assertNull(vm.uiState.value.pendingImage)
+        assertNotNull(vm.uiState.value.errorMessage)
+
+        vm.attachImage("AAAA", "image/png", "big.png", AiChatViewModel.MAX_IMAGE_BYTES + 1)
+        assertNull(vm.uiState.value.pendingImage)
+
+        vm.attachImage("iVBORw0KGgo=", "image/png", "ac.png", 128)
+        assertNotNull(vm.uiState.value.pendingImage)
+        assertNull(vm.uiState.value.errorMessage)
+
+        vm.sendTextMessage()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.pendingImage)
+        assertEquals(AiChatViewModel.DEFAULT_IMAGE_PROMPT, submitted?.message)
+        assertEquals("image/png", submitted?.imageMimeType)
+        assertEquals("iVBORw0KGgo=", submitted?.imageBase64)
+        assertTrue(vm.uiState.value.messages.last().hasImageAttachment)
     }
 }

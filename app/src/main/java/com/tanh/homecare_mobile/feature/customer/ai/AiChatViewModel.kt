@@ -59,12 +59,34 @@ class AiChatViewModel(
         )
     }
 
+    fun markHandoffBookingCompleted(bookingId: String) {
+        if (_uiState.value.pendingHandoffTarget == null) return
+        _uiState.update {
+            it.copy(
+                pendingHandoffTarget = null,
+                handoffOutcomeNote = "Đã tạo lịch hẹn thành công (${bookingId.take(8)})."
+            )
+        }
+        emitStudyEvent(
+            eventType = "native_handoff_returned",
+            actionName = "return_completed_booking",
+            success = true,
+            metadata = mapOf("handoff_target" to "open_service_booking")
+        )
+    }
+
     fun onNativeHandoffReturned() {
         val target = _uiState.value.pendingHandoffTarget ?: return
-        _uiState.update { it.copy(pendingHandoffTarget = null) }
+        _uiState.update {
+            it.copy(
+                pendingHandoffTarget = null,
+                handoffOutcomeNote = "Đã quay lại cuộc trò chuyện (chưa hoàn tất thao tác trên màn hình trước)."
+            )
+        }
         emitStudyEvent(
             eventType = "native_handoff_returned",
             actionName = "return_from_$target",
+            success = false,
             metadata = mapOf("handoff_target" to target)
         )
     }
@@ -105,20 +127,43 @@ class AiChatViewModel(
     fun confirmMaintenanceAction(
         actionKey: String,
         actionType: String,
+        payloadSignature: String? = null,
         executor: suspend (idempotencyKey: String) -> Result<String>
     ) {
         val existing = _uiState.value.actionStates[actionKey]
         if (existing?.status == AiActionStatus.EXECUTING || existing?.status == AiActionStatus.SUCCEEDED) {
             return
         }
-        val stableKey = existing?.idempotencyKey ?: "ai-maint-$actionKey".take(128)
+        val payloadChanged = payloadSignature != null &&
+            existing?.submittedPayloadSignature != null &&
+            payloadSignature != existing.submittedPayloadSignature
+        if (existing?.status == AiActionStatus.RESULT_UNKNOWN && payloadChanged) {
+            _uiState.update { state ->
+                state.copy(
+                    actionStates = state.actionStates + (
+                        actionKey to existing.copy(
+                            message = "Không thể đổi nội dung khi yêu cầu trước chưa rõ kết quả. Vui lòng thử lại đúng dữ liệu cũ."
+                        )
+                    )
+                )
+            }
+            return
+        }
+        val stableKey = when {
+            existing?.status == AiActionStatus.FAILED && payloadChanged ->
+                "ai-maint-$actionKey-${UUID.randomUUID().toString().take(8)}".take(128)
+            !existing?.idempotencyKey.isNullOrBlank() -> existing!!.idempotencyKey!!
+            else -> "ai-maint-$actionKey".take(128)
+        }
+        val frozenSignature = payloadSignature ?: existing?.submittedPayloadSignature
         _uiState.update { state ->
             state.copy(
                 actionStates = state.actionStates + (
                     actionKey to AiActionExecutionState(
                         status = AiActionStatus.EXECUTING,
                         message = "Đang thực hiện…",
-                        idempotencyKey = stableKey
+                        idempotencyKey = stableKey,
+                        submittedPayloadSignature = frozenSignature
                     )
                 )
             )
@@ -139,7 +184,8 @@ class AiChatViewModel(
                             actionKey to AiActionExecutionState(
                                 status = AiActionStatus.SUCCEEDED,
                                 message = verifiedSummary,
-                                idempotencyKey = stableKey
+                                idempotencyKey = stableKey,
+                                submittedPayloadSignature = frozenSignature
                             )
                         )
                     )
@@ -153,17 +199,23 @@ class AiChatViewModel(
                 )
             }.onFailure { err ->
                 val isNetwork = err is java.io.IOException
+                val isStale = err is IllegalStateException && err.message?.startsWith("STALE:") == true
                 _uiState.update { state ->
                     state.copy(
                         actionStates = state.actionStates + (
                             actionKey to AiActionExecutionState(
-                                status = if (isNetwork) AiActionStatus.RESULT_UNKNOWN else AiActionStatus.FAILED,
-                                message = if (isNetwork) {
-                                    "Mất kết nối khi xác nhận. Bạn có thể bấm thử lại an toàn."
-                                } else {
-                                    err.message?.takeIf { it.isNotBlank() } ?: "Không thể thực hiện thao tác."
+                                status = when {
+                                    isStale -> AiActionStatus.STALE
+                                    isNetwork -> AiActionStatus.RESULT_UNKNOWN
+                                    else -> AiActionStatus.FAILED
                                 },
-                                idempotencyKey = stableKey
+                                message = when {
+                                    isStale -> err.message?.removePrefix("STALE:").orEmpty().trim()
+                                    isNetwork -> "Mất kết nối khi xác nhận. Bạn có thể bấm thử lại an toàn với đúng dữ liệu cũ."
+                                    else -> err.message?.takeIf { it.isNotBlank() } ?: "Không thể thực hiện thao tác."
+                                },
+                                idempotencyKey = stableKey,
+                                submittedPayloadSignature = frozenSignature
                             )
                         )
                     )
@@ -192,13 +244,6 @@ class AiChatViewModel(
         val sessionId = activeStudySessionId ?: global?.sessionId ?: return
         val taskCode = activeStudyTaskCode ?: global?.taskCode ?: return
         val condition = if (activeStudySessionId != null) activeStudyCondition else (global?.studyCondition ?: "AI_ASSISTED")
-        val agentCond = global?.agentCondition
-        val mergedMeta = buildMap {
-            putAll(metadata)
-            if (condition == "AI_ASSISTED" && !agentCond.isNullOrBlank()) {
-                putIfAbsent("agent_condition", agentCond)
-            }
-        }
         val convId = _uiState.value.conversationId
         val event = AiStudyTelemetryEventDto(
             eventType = eventType,
@@ -212,7 +257,7 @@ class AiChatViewModel(
             durationMs = durationMs,
             success = success,
             clientTimestampMs = System.currentTimeMillis(),
-            metadata = mergedMeta
+            metadata = metadata
         )
         viewModelScope.launch {
             runCatching { repository.recordStudyTelemetry(listOf(event)) }
@@ -249,7 +294,8 @@ class AiChatViewModel(
                 canReconnect = false,
                 confirmedDeviceId = null,
                 actionStates = emptyMap(),
-                pendingHandoffTarget = null
+                pendingHandoffTarget = null,
+                pendingImage = null
             )
         }
     }
@@ -295,7 +341,8 @@ class AiChatViewModel(
                 canReconnect = false,
                 confirmedDeviceId = null,
                 actionStates = emptyMap(),
-                pendingHandoffTarget = null
+                pendingHandoffTarget = null,
+                pendingImage = null
             )
         }
         viewModelScope.launch {
@@ -372,19 +419,59 @@ class AiChatViewModel(
         }
     }
 
+    fun attachImage(base64: String, mimeType: String, displayName: String, sizeBytes: Int) {
+        if (mimeType !in SUPPORTED_IMAGE_MIME_TYPES) {
+            onImageAttachError("Chỉ hỗ trợ ảnh định dạng JPEG, PNG hoặc WEBP.")
+            return
+        }
+        if (sizeBytes <= 0 || sizeBytes > MAX_IMAGE_BYTES || base64.isBlank()) {
+            onImageAttachError("Ảnh vượt quá giới hạn 5 MB hoặc không hợp lệ.")
+            return
+        }
+        _uiState.update {
+            it.copy(
+                pendingImage = AiPendingImageAttachment(
+                    base64 = base64,
+                    mimeType = mimeType,
+                    displayName = displayName.ifBlank { "anh-chan-doan" },
+                    sizeBytes = sizeBytes
+                ),
+                errorMessage = null
+            )
+        }
+    }
+
+    fun clearPendingImage() {
+        _uiState.update { it.copy(pendingImage = null) }
+    }
+
+    fun onImageAttachError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
+    }
+
     fun sendTextMessage(overrideText: String? = null, newTask: Boolean = false) {
         val state = _uiState.value
         if (state.isBusy) return
-        val content = (overrideText ?: state.draftText).trim()
+        val attachment = if (overrideText == null) state.pendingImage else null
+        val rawContent = (overrideText ?: state.draftText).trim()
+        val content = rawContent.ifEmpty {
+            if (attachment != null) DEFAULT_IMAGE_PROMPT else ""
+        }
         if (content.isEmpty() || content.length > MAX_INPUT_CHARS) return
         turnStartedAtMs = System.currentTimeMillis()
         emitStudyEvent(
             eventType = "ai_message_sent",
-            actionName = if (overrideText != null) "send_suggestion" else "send_text"
+            actionName = when {
+                attachment != null -> "send_image"
+                overrideText != null -> "send_suggestion"
+                else -> "send_text"
+            }
         )
         submitTurn(
             prompt = content,
             turnType = "text",
+            imageBase64 = attachment?.base64,
+            imageMimeType = attachment?.mimeType,
             newTask = newTask,
             clearDraft = overrideText == null
         )
@@ -467,6 +554,8 @@ class AiChatViewModel(
         selectionKind: String? = null,
         selectedRef: String? = null,
         addressId: String? = null,
+        imageBase64: String? = null,
+        imageMimeType: String? = null,
         pendingConfirmedDeviceId: String? = null,
         newTask: Boolean = false,
         clearDraft: Boolean
@@ -477,7 +566,8 @@ class AiChatViewModel(
             id = messageId,
             messageId = messageId,
             prompt = prompt,
-            status = "QUEUED"
+            status = "QUEUED",
+            hasImageAttachment = imageBase64 != null
         )
         activeMessageId = messageId
         lastAppliedEventId = null
@@ -485,6 +575,7 @@ class AiChatViewModel(
         _uiState.update {
             it.copy(
                 draftText = if (clearDraft) "" else it.draftText,
+                pendingImage = if (clearDraft) null else it.pendingImage,
                 messages = it.messages + optimistic,
                 runPhase = AiRunPhase.SUBMITTING,
                 errorMessage = null,
@@ -527,7 +618,9 @@ class AiChatViewModel(
                 newTask = newTask,
                 turnType = turnType,
                 selectionKind = selectionKind,
-                selectedRef = selectedRef
+                selectedRef = selectedRef,
+                imageBase64 = imageBase64,
+                imageMimeType = imageMimeType
             )
             executeSubmission(convId, frozenInput, pendingConfirmedDeviceId = pendingConfirmedDeviceId)
         }
@@ -909,6 +1002,9 @@ class AiChatViewModel(
 
     companion object {
         const val MAX_INPUT_CHARS = 4000
+        const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+        val SUPPORTED_IMAGE_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
+        const val DEFAULT_IMAGE_PROMPT = "Hãy giúp tôi chẩn đoán sự cố qua hình ảnh này."
         private const val MAX_AUTO_RECONNECTS = 2
         private val TERMINAL_STATUSES = setOf("COMPLETED", "FAILED", "CANCELLED")
     }

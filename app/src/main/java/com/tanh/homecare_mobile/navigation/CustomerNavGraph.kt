@@ -720,12 +720,14 @@ internal fun NavGraphBuilder.customerNavGraph(
             viewModel = bookingViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onBookingCreated = { bookingId ->
-                model(CustomerDependencies::provideAiChatViewModel).emitStudyEvent(
+                val aiVm = model(CustomerDependencies::provideAiChatViewModel)
+                aiVm.emitStudyEvent(
                     eventType = "booking_submitted",
                     screenName = "BookingCreateAutoDispatchScreen",
                     actionName = "submit_booking",
                     success = true
                 )
+                aiVm.markHandoffBookingCompleted(bookingId)
                 model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
                     popUpTo(
@@ -782,12 +784,14 @@ internal fun NavGraphBuilder.customerNavGraph(
             viewModel = bookingViewModel,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onBookingCreated = { bookingId ->
-                model(CustomerDependencies::provideAiChatViewModel).emitStudyEvent(
+                val aiVm = model(CustomerDependencies::provideAiChatViewModel)
+                aiVm.emitStudyEvent(
                     eventType = "booking_submitted",
                     screenName = "BookingCreateAutoDispatchScreen",
                     actionName = "submit_booking",
                     success = true
                 )
+                aiVm.markHandoffBookingCompleted(bookingId)
                 model(CustomerDependencies::provideActivityViewModel).loadAll()
                 navController.navigate("${AppRoutes.CUSTOMER_BOOKING_DETAIL}/$bookingId") {
                     popUpTo("${AppRoutes.CUSTOMER_QUOTATION_REVIEW}/{requestId}") { inclusive = true }
@@ -866,15 +870,48 @@ internal fun NavGraphBuilder.customerNavGraph(
             onExecuteMaintenanceAction = { actionKey, block, draft ->
                 val actionType = block.action ?: return@AiAssistantScreen
                 val hhRepo = CustomerDependencies.householdRepository
-                aiViewModel.confirmMaintenanceAction(actionKey, actionType) { idemKey ->
+                val signature = when (actionType) {
+                    "set_maintenance_reminder" ->
+                        "set|${block.deviceId}|${block.resourceId}|${block.desiredEnabled}"
+                    "create_maintenance_schedule" -> {
+                        val t = (draft?.title?.takeIf { it.isNotBlank() } ?: block.title).trim()
+                        val c = draft?.cadenceMonths ?: block.cadenceMonths
+                        val d = (draft?.dueOn?.takeIf { it.isNotBlank() } ?: block.dueOn.orEmpty()).trim()
+                        val e = draft?.reminderEnabled ?: block.desiredEnabled ?: true
+                        val l = draft?.reminderLeadTimeDays ?: block.reminderLeadTimeDays ?: 7
+                        "create|${block.deviceId}|$t|$c|$d|$e|$l"
+                    }
+                    else -> null
+                }
+                aiViewModel.confirmMaintenanceAction(actionKey, actionType, payloadSignature = signature) { idemKey ->
                     when (actionType) {
                         "set_maintenance_reminder" -> {
                             val deviceId = block.deviceId.orEmpty()
                             val scheduleId = block.resourceId.orEmpty()
-                            val desired = block.desiredEnabled ?: true
+                            val desired = block.desiredEnabled
+                                ?: return@confirmMaintenanceAction Result.failure(
+                                    IllegalArgumentException("Thiếu trạng thái nhắc nhở cần cập nhật.")
+                                )
                             if (deviceId.isBlank() || scheduleId.isBlank()) {
                                 Result.failure(IllegalArgumentException("Thiếu thông tin lịch bảo dưỡng."))
                             } else {
+                                // Re-check authoritative server state before mutating (stale guard)
+                                val currentList = hhRepo.getDeviceMaintenanceSchedules(deviceId).getOrNull()
+                                val current = currentList?.firstOrNull { it.id == scheduleId }
+                                if (currentList != null && current == null) {
+                                    return@confirmMaintenanceAction Result.failure(
+                                        IllegalStateException("STALE:Lịch bảo dưỡng không còn tồn tại trên hệ thống.")
+                                    )
+                                }
+                                if (current != null && current.reminderEnabled == desired) {
+                                    val label = if (desired) "đang bật" else "đang tắt"
+                                    return@confirmMaintenanceAction Result.success("Nhắc bảo dưỡng hiện đã $label (đã đồng bộ).")
+                                }
+                                if (current != null && block.currentEnabled != null && current.reminderEnabled != block.currentEnabled) {
+                                    return@confirmMaintenanceAction Result.failure(
+                                        IllegalStateException("STALE:Trạng thái nhắc nhở đã thay đổi. Vui lòng hỏi lại AI trước khi xác nhận.")
+                                    )
+                                }
                                 hhRepo.updateMaintenanceSchedule(
                                     deviceId = deviceId,
                                     scheduleId = scheduleId,
@@ -888,8 +925,12 @@ internal fun NavGraphBuilder.customerNavGraph(
                         }
                         "create_maintenance_schedule" -> {
                             val deviceId = block.deviceId.orEmpty()
-                            val title = draft?.title?.takeIf { it.isNotBlank() } ?: block.title
-                            val dueOn = draft?.dueOn?.takeIf { it.isNotBlank() } ?: block.dueOn.orEmpty()
+                            val title = (draft?.title?.takeIf { it.isNotBlank() } ?: block.title).trim()
+                            val dueOn = (draft?.dueOn?.takeIf { it.isNotBlank() } ?: block.dueOn.orEmpty()).trim()
+                            val cadence = draft?.cadenceMonths ?: block.cadenceMonths
+                                ?: return@confirmMaintenanceAction Result.failure(
+                                    IllegalArgumentException("Thiếu chu kỳ bảo dưỡng (tháng).")
+                                )
                             if (deviceId.isBlank() || title.isBlank() || dueOn.isBlank()) {
                                 Result.failure(IllegalArgumentException("Thiếu thông tin thiết bị, tên lịch hoặc ngày đến hạn."))
                             } else {
@@ -897,7 +938,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                                     deviceId = deviceId,
                                     request = CreateMaintenanceScheduleRequest(
                                         title = title,
-                                        cadenceMonths = draft?.cadenceMonths ?: block.cadenceMonths ?: 6,
+                                        cadenceMonths = cadence,
                                         dueOn = dueOn,
                                         reminderEnabled = draft?.reminderEnabled ?: block.desiredEnabled ?: true,
                                         reminderLeadTimeDays = draft?.reminderLeadTimeDays ?: block.reminderLeadTimeDays ?: 7

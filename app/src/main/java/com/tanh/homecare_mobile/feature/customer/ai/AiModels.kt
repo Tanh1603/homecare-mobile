@@ -13,7 +13,9 @@ data class AiTurnInputDto(
     @SerialName("turn_type") val turnType: String = "text",
     @SerialName("selection_kind") val selectionKind: String? = null,
     @SerialName("selected_ref") val selectedRef: String? = null,
-    @SerialName("control_action") val controlAction: String? = null
+    @SerialName("control_action") val controlAction: String? = null,
+    @SerialName("image_base64") val imageBase64: String? = null,
+    @SerialName("image_mime_type") val imageMimeType: String? = null
 )
 
 @Serializable
@@ -21,6 +23,7 @@ data class AiUiBlockDto(
     val type: String,
     @SerialName("selection_ref") val selectionRef: String? = null,
     @SerialName("resource_id") val resourceId: String? = null,
+    @SerialName("request_id") val requestId: String? = null,
     @SerialName("provider_id") val providerId: String? = null,
     @SerialName("device_id") val deviceId: String? = null,
     val action: String? = null,
@@ -29,6 +32,12 @@ data class AiUiBlockDto(
     @SerialName("desired_enabled") val desiredEnabled: Boolean? = null,
     @SerialName("reminder_lead_time_days") val reminderLeadTimeDays: Int? = null,
     @SerialName("requires_confirmation") val requiresConfirmation: Boolean? = null,
+    val observations: List<String> = emptyList(),
+    @SerialName("possible_causes") val possibleCauses: List<String> = emptyList(),
+    val uncertainty: String? = null,
+    @SerialName("safety_status") val safetyStatus: String? = null,
+    @SerialName("missing_information") val missingInformation: List<String> = emptyList(),
+    @SerialName("recommended_next_step") val recommendedNextStep: String? = null,
     val title: String = "",
     val subtitle: String? = null,
     val category: String? = null,
@@ -50,7 +59,6 @@ data class AiUiBlockDto(
 @Serializable
 data class AiConversationDto(
     val id: String,
-    val condition: String = "B",
     val version: Int = 0,
     val busy: Boolean = false,
     val preview: String? = null,
@@ -137,7 +145,8 @@ enum class AiActionStatus {
 data class AiActionExecutionState(
     val status: AiActionStatus = AiActionStatus.AWAITING_CONFIRMATION,
     val message: String? = null,
-    val idempotencyKey: String? = null
+    val idempotencyKey: String? = null,
+    val submittedPayloadSignature: String? = null
 )
 
 enum class AiRunPhase {
@@ -162,7 +171,16 @@ data class AiChatMessageItem(
     val uiBlocks: List<AiUiBlockDto> = emptyList(),
     val status: String = "COMPLETED",
     val isPartial: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val hasImageAttachment: Boolean = false
+)
+
+/** Transient in-memory image attachment for multimodal diagnostics; never persisted locally. */
+data class AiPendingImageAttachment(
+    val base64: String,
+    val mimeType: String,
+    val displayName: String,
+    val sizeBytes: Int
 )
 
 data class AiPendingSubmission(
@@ -180,6 +198,7 @@ data class AiChatUiState(
     val isLoadingOlderHistory: Boolean = false,
     val historyError: String? = null,
     val draftText: String = "",
+    val pendingImage: AiPendingImageAttachment? = null,
     val runPhase: AiRunPhase = AiRunPhase.IDLE,
     val activeRunId: String? = null,
     val pendingRetrySubmission: AiPendingSubmission? = null,
@@ -190,7 +209,8 @@ data class AiChatUiState(
     val conversationsError: String? = null,
     val confirmedDeviceId: String? = null,
     val actionStates: Map<String, AiActionExecutionState> = emptyMap(),
-    val pendingHandoffTarget: String? = null
+    val pendingHandoffTarget: String? = null,
+    val handoffOutcomeNote: String? = null
 ) {
     val isBusy: Boolean
         get() = runPhase != AiRunPhase.IDLE || isLoadingHistory || activeRunId != null
