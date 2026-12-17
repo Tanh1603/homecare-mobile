@@ -319,6 +319,8 @@ class AiAssistantUnitTest {
     fun v2DeviceContextAddressSelectionAndStudyTelemetryWorkEndToEnd() = runTest {
         val capturedInputs = mutableListOf<AiTurnInputDto>()
         val capturedTelemetry = mutableListOf<AiStudyTelemetryEventDto>()
+        var failNextCreateRun = true
+        var streamEndsWithoutDone = false
         val repo = object : AiRepository {
             override suspend fun createConversation(): AiResult<AiConversationDto> =
                 AiResult.Success(AiConversationDto(id = "conv-v2", version = 0))
@@ -330,15 +332,24 @@ class AiAssistantUnitTest {
                 AiResult.Success(AiConversationMessagesDto(conversationId = conversationId, version = 0, busy = false))
             override suspend fun createRun(conversationId: String, input: AiTurnInputDto): AiResult<AiTurnViewDto> {
                 capturedInputs += input
+                if (failNextCreateRun) {
+                    failNextCreateRun = false
+                    return AiResult.Failure(httpCode = 422, messageVi = "Tham chiếu không hợp lệ")
+                }
                 return AiResult.Success(
                     AiTurnViewDto(runId = "run-${capturedInputs.size}", messageId = input.messageId, version = capturedInputs.size, status = "QUEUED")
                 )
             }
             override suspend fun getRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
-                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, reply = "Xong", status = "COMPLETED"))
+                AiResult.Success(
+                    AiTurnViewDto(runId = runId, messageId = "m", version = capturedInputs.size, reply = "Xong qua REST", replyKind = "answer", status = "COMPLETED")
+                )
             override suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
                 AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, status = "CANCELLED"))
             override fun streamRun(conversationId: String, runId: String, lastEventId: String?): Flow<AiStreamEvent> = flow {
+                if (streamEndsWithoutDone) {
+                    return@flow
+                }
                 emit(AiStreamEvent.Delta(eventId = "1-0", text = "Đã xác nhận lựa chọn."))
                 emit(
                     AiStreamEvent.Done(
@@ -360,24 +371,34 @@ class AiAssistantUnitTest {
         val vm = AiChatViewModel(repo)
         vm.configureStudySession(sessionId = "sess-42", taskCode = "T1_BOOK_AC", condition = "AI_ASSISTED")
 
+        // 1. Failed device selection must NOT prematurely set confirmedDeviceId
+        vm.sendSelection(selectionKind = "device", selectedRef = "bad-ref", label = "Máy lạnh lỗi", resourceId = "dev-uuid-bad")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.confirmedDeviceId)
+
+        // 2. Accepted device selection persists confirmedDeviceId
         vm.sendSelection(selectionKind = "device", selectedRef = "dev-ref-1", label = "Máy lạnh Daikin", resourceId = "dev-uuid-1")
         advanceUntilIdle()
         assertEquals("dev-uuid-1", vm.uiState.value.confirmedDeviceId)
-        assertEquals("selection", capturedInputs.first().turnType)
-        assertEquals("device", capturedInputs.first().selectionKind)
-        assertEquals("dev-ref-1", capturedInputs.first().selectedRef)
+        assertEquals("selection", capturedInputs.last().turnType)
+        assertEquals("device", capturedInputs.last().selectionKind)
+        assertEquals("dev-ref-1", capturedInputs.last().selectedRef)
 
-        vm.sendSelection(selectionKind = "saved_address", selectedRef = null, label = "Nhà riêng", addressId = "addr-uuid-9")
+        // 3. saved_address selection sends fixed non-PII message (never leaks label) and completes via REST reconciliation
+        streamEndsWithoutDone = true
+        vm.sendSelection(selectionKind = "saved_address", selectedRef = null, label = "Nhà anh Tuấn 0909123456", addressId = "addr-uuid-9")
         advanceUntilIdle()
         assertEquals("saved_address", capturedInputs.last().selectionKind)
         assertEquals("addr-uuid-9", capturedInputs.last().addressId)
+        assertEquals("Đã chọn địa chỉ đã lưu", capturedInputs.last().message)
 
+        // 4. Native handoff + response_kind (NOT reply_kind) + deduped ai_response_completed across SSE & REST
         vm.onNativeHandoffOpened(AiNativeDestination.ServiceBooking(serviceId = "srv-1", providerId = "prov-1", deviceId = "dev-uuid-1"))
         advanceUntilIdle()
-        val eventTypes = capturedTelemetry.map { it.eventType }
-        assertTrue("clarification_selected" in eventTypes)
-        assertTrue("ai_response_completed" in eventTypes)
-        assertTrue("native_handoff_opened" in eventTypes)
+        val completedEvents = capturedTelemetry.filter { it.eventType == "ai_response_completed" }
+        assertEquals(2, completedEvents.size)
+        assertTrue(completedEvents.all { it.metadata["response_kind"] == "answer" && !it.metadata.containsKey("reply_kind") })
+        assertTrue(capturedTelemetry.any { it.eventType == "native_handoff_opened" })
         assertTrue(capturedTelemetry.all { it.studyCondition == "AI_ASSISTED" && it.studySessionId == "sess-42" })
 
         vm.startNewConversation()
