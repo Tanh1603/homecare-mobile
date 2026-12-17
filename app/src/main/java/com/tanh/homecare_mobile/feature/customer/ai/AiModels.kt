@@ -90,6 +90,32 @@ data class AiConversationMessagesDto(
     @SerialName("has_more") val hasMore: Boolean = false
 )
 
+@Serializable
+data class AiStudyTelemetryEventDto(
+    @SerialName("event_type") val eventType: String,
+    @SerialName("study_condition") val studyCondition: String = "AI_ASSISTED",
+    @SerialName("study_session_id") val studySessionId: String,
+    @SerialName("task_code") val taskCode: String,
+    @SerialName("screen_name") val screenName: String? = null,
+    @SerialName("action_name") val actionName: String? = null,
+    @SerialName("conversation_id") val conversationId: String? = null,
+    @SerialName("run_id") val runId: String? = null,
+    @SerialName("duration_ms") val durationMs: Long? = null,
+    val success: Boolean? = null,
+    @SerialName("client_timestamp_ms") val clientTimestampMs: Long? = null,
+    val metadata: Map<String, String> = emptyMap()
+)
+
+@Serializable
+data class AiStudyTelemetryBatchDto(
+    val events: List<AiStudyTelemetryEventDto>
+)
+
+@Serializable
+data class AiStudyTelemetryAckDto(
+    val accepted: Int = 0
+)
+
 enum class AiRunPhase {
     IDLE,
     SUBMITTING,
@@ -136,7 +162,8 @@ data class AiChatUiState(
     val canReconnect: Boolean = false,
     val conversations: List<AiConversationDto> = emptyList(),
     val isLoadingConversations: Boolean = false,
-    val conversationsError: String? = null
+    val conversationsError: String? = null,
+    val confirmedDeviceId: String? = null
 ) {
     val isBusy: Boolean
         get() = runPhase != AiRunPhase.IDLE || isLoadingHistory || activeRunId != null
@@ -155,8 +182,14 @@ data class AiChatUiState(
 sealed interface AiNativeDestination {
     data class DeviceDetail(val deviceId: String) : AiNativeDestination
     data class ServiceDetail(val serviceId: String) : AiNativeDestination
+    data class ServiceBooking(
+        val serviceId: String,
+        val providerId: String? = null,
+        val deviceId: String? = null
+    ) : AiNativeDestination
     data class ProviderDetail(val providerId: String) : AiNativeDestination
     data class ProductDetail(val productId: String) : AiNativeDestination
     data class BookingDetail(val bookingId: String) : AiNativeDestination
+    data object ActivityOrders : AiNativeDestination
     data object AddressBook : AiNativeDestination
 }

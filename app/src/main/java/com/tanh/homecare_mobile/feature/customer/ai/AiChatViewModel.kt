@@ -23,6 +23,69 @@ class AiChatViewModel(
     private var submitJob: Job? = null
     private var lastAppliedEventId: String? = null
     private var activeMessageId: String? = null
+    private var activeStudySessionId: String? = null
+    private var activeStudyTaskCode: String? = null
+    private var activeStudyCondition: String = "AI_ASSISTED"
+    private var turnStartedAtMs: Long? = null
+
+    fun configureStudySession(
+        sessionId: String?,
+        taskCode: String?,
+        condition: String = "AI_ASSISTED"
+    ) {
+        activeStudySessionId = sessionId?.trim()?.ifEmpty { null }
+        activeStudyTaskCode = taskCode?.trim()?.ifEmpty { null }
+        activeStudyCondition = if (condition == "MANUAL") "MANUAL" else "AI_ASSISTED"
+    }
+
+    fun onNativeHandoffOpened(destination: AiNativeDestination) {
+        val actionName = when (destination) {
+            is AiNativeDestination.DeviceDetail -> "open_device_detail"
+            is AiNativeDestination.ServiceDetail -> "open_service_detail"
+            is AiNativeDestination.ServiceBooking -> "open_service_booking"
+            is AiNativeDestination.ProviderDetail -> "open_provider_detail"
+            is AiNativeDestination.ProductDetail -> "open_product_detail"
+            is AiNativeDestination.BookingDetail -> "open_booking_detail"
+            AiNativeDestination.ActivityOrders -> "open_activity_orders"
+            AiNativeDestination.AddressBook -> "open_address_book"
+        }
+        emitStudyEvent(
+            eventType = "native_handoff_opened",
+            actionName = actionName,
+            success = true
+        )
+    }
+
+    fun emitStudyEvent(
+        eventType: String,
+        screenName: String? = "AiAssistantScreen",
+        actionName: String? = null,
+        runId: String? = null,
+        durationMs: Long? = null,
+        success: Boolean? = null,
+        metadata: Map<String, String> = emptyMap()
+    ) {
+        val sessionId = activeStudySessionId ?: return
+        val taskCode = activeStudyTaskCode ?: return
+        val convId = _uiState.value.conversationId
+        val event = AiStudyTelemetryEventDto(
+            eventType = eventType,
+            studyCondition = activeStudyCondition,
+            studySessionId = sessionId,
+            taskCode = taskCode,
+            screenName = screenName,
+            actionName = actionName,
+            conversationId = convId,
+            runId = runId,
+            durationMs = durationMs,
+            success = success,
+            clientTimestampMs = System.currentTimeMillis(),
+            metadata = metadata
+        )
+        viewModelScope.launch {
+            runCatching { repository.recordStudyTelemetry(listOf(event)) }
+        }
+    }
 
     fun onDraftChanged(text: String) {
         if (text.length <= MAX_INPUT_CHARS) {
@@ -50,7 +113,8 @@ class AiChatViewModel(
                 activeRunId = null,
                 pendingRetrySubmission = null,
                 errorMessage = null,
-                canReconnect = false
+                canReconnect = false,
+                confirmedDeviceId = null
             )
         }
     }
@@ -92,7 +156,8 @@ class AiChatViewModel(
                 activeRunId = null,
                 pendingRetrySubmission = null,
                 errorMessage = if (preserveError) it.errorMessage else null,
-                canReconnect = false
+                canReconnect = false,
+                confirmedDeviceId = null
             )
         }
         viewModelScope.launch {
@@ -174,6 +239,11 @@ class AiChatViewModel(
         if (state.isBusy) return
         val content = (overrideText ?: state.draftText).trim()
         if (content.isEmpty() || content.length > MAX_INPUT_CHARS) return
+        turnStartedAtMs = System.currentTimeMillis()
+        emitStudyEvent(
+            eventType = "ai_message_sent",
+            actionName = if (overrideText != null) "send_suggestion" else "send_text"
+        )
         submitTurn(
             prompt = content,
             turnType = "text",
@@ -182,9 +252,24 @@ class AiChatViewModel(
         )
     }
 
-    fun sendSelection(selectionKind: String, selectedRef: String?, label: String, addressId: String? = null) {
+    fun sendSelection(
+        selectionKind: String,
+        selectedRef: String?,
+        label: String,
+        addressId: String? = null,
+        resourceId: String? = null
+    ) {
         val state = _uiState.value
         if (state.isBusy) return
+        if (selectionKind == "device" && !resourceId.isNullOrBlank()) {
+            _uiState.update { it.copy(confirmedDeviceId = resourceId) }
+        }
+        turnStartedAtMs = System.currentTimeMillis()
+        emitStudyEvent(
+            eventType = "clarification_selected",
+            actionName = "select_$selectionKind",
+            metadata = mapOf("selection_kind" to selectionKind)
+        )
         val prompt = label.trim().ifEmpty { "Chọn mục này" }
         submitTurn(
             prompt = prompt,
@@ -449,6 +534,18 @@ class AiChatViewModel(
                                         canReconnect = false
                                     )
                                 }
+                                val elapsedMs = turnStartedAtMs?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
+                                turnStartedAtMs = null
+                                emitStudyEvent(
+                                    eventType = "ai_response_completed",
+                                    runId = runId,
+                                    durationMs = elapsedMs,
+                                    success = true,
+                                    metadata = buildMap {
+                                        event.replyKind?.let { put("reply_kind", it) }
+                                        put("ui_block_count", event.uiBlocks.size.toString())
+                                    }
+                                )
                                 // Reconcile durable PostgreSQL reply when stream done carried no reply text
                                 val latestTurn = findTurnByRunOrMessage(runId)
                                 if (latestTurn == null || latestTurn.reply.isBlank()) {

@@ -30,6 +30,8 @@ interface AiRepository {
     suspend fun getRun(conversationId: String, runId: String): AiResult<AiTurnViewDto>
     suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto>
     fun streamRun(conversationId: String, runId: String, lastEventId: String? = null): Flow<AiStreamEvent>
+    suspend fun recordStudyTelemetry(events: List<AiStudyTelemetryEventDto>): AiResult<Int> =
+        AiResult.Success(0)
 }
 
 class DefaultAiRepository(
@@ -83,6 +85,13 @@ class DefaultAiRepository(
         runId: String,
         lastEventId: String?
     ): Flow<AiStreamEvent> = streamClient.streamRun(conversationId, runId, lastEventId)
+
+    override suspend fun recordStudyTelemetry(events: List<AiStudyTelemetryEventDto>): AiResult<Int> {
+        if (events.isEmpty()) return AiResult.Success(0)
+        return safeCall {
+            api.recordStudyTelemetry(AiStudyTelemetryBatchDto(events)).data?.accepted ?: events.size
+        }
+    }
 
     private suspend fun <T> safeCall(block: suspend () -> T): AiResult<T> {
         return try {

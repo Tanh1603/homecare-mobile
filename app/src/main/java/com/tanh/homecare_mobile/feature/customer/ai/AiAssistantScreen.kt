@@ -250,11 +250,26 @@ fun AiAssistantScreen(
                                     item = turn,
                                     isActiveTurn = isActive,
                                     runPhase = uiState.runPhase,
-                                    onSelectChoice = { kind, ref, label ->
-                                        viewModel.sendSelection(kind, ref, label)
+                                    confirmedDeviceId = uiState.confirmedDeviceId,
+                                    onSelectChoice = { kind, ref, label, resourceId ->
+                                        viewModel.sendSelection(kind, ref, label, resourceId = resourceId)
                                     },
-                                    onNavigateNative = onNavigateNative,
-                                    onOpenAddressBook = { onNavigateNative(AiNativeDestination.AddressBook) }
+                                    onSelectAddress = { addressId, label ->
+                                        viewModel.sendSelection(
+                                            selectionKind = "saved_address",
+                                            selectedRef = null,
+                                            label = label,
+                                            addressId = addressId
+                                        )
+                                    },
+                                    onNavigateNative = { destination ->
+                                        viewModel.onNativeHandoffOpened(destination)
+                                        onNavigateNative(destination)
+                                    },
+                                    onOpenAddressBook = {
+                                        viewModel.onNativeHandoffOpened(AiNativeDestination.AddressBook)
+                                        onNavigateNative(AiNativeDestination.AddressBook)
+                                    }
                                 )
                             }
                         }

@@ -46,4 +46,9 @@ interface AiApiService {
         @Path("conversationId") conversationId: String,
         @Path("runId") runId: String
     ): ApiEnvelope<AiTurnViewDto>
+
+    @POST("ai/telemetry/events")
+    suspend fun recordStudyTelemetry(
+        @Body batch: AiStudyTelemetryBatchDto
+    ): ApiEnvelope<AiStudyTelemetryAckDto>
 }
