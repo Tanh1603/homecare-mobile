@@ -64,6 +64,14 @@ class AiAssistantUnitTest {
         assertEquals("100-2", delta.eventId)
         assertEquals("Máy lạnh Daikin ", delta.text)
 
+        assertNull(parser.feedLine("id: 100-3"))
+        assertNull(parser.feedLine("event: status"))
+        assertNull(parser.feedLine("""data: {"status":"RUNNING","step":"diagnostic_agent","label":"Đang phân tích hình ảnh…"}"""))
+        val st = parser.feedLine("") as AiStreamEvent.Status
+        assertEquals("RUNNING", st.status)
+        assertEquals("diagnostic_agent", st.step)
+        assertEquals("Đang phân tích hình ảnh…", st.label)
+
         // Terminal snapshot without eventId replaces accumulated reply
         assertNull(parser.feedLine("event: done"))
         assertNull(parser.feedLine("""data: {"status":"COMPLETED","version":1,"reply":"Máy lạnh Daikin còn bảo hành.","ui_blocks":[{"type":"warranty_card","title":"Bảo hành hãng"}]}"""))
@@ -582,6 +590,8 @@ class AiAssistantUnitTest {
             assertTrue("in_chat_action_failed" in types)
             assertTrue("in_chat_action_completed" in types)
             assertEquals(1, types.count { it == "native_handoff_returned" })
+            val plainReturn = capturedTelemetry.last { it.eventType == "native_handoff_returned" }
+            assertNull(plainReturn.success)
 
             // 6. RESULT_UNKNOWN blocks changed payload; FAILED rotates idempotencyKey when payload changes
             val rotKey = "msg-3:create_maintenance_schedule:dev-2"

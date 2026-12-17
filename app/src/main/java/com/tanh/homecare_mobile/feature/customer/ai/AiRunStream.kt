@@ -45,6 +45,8 @@ data class RedisStreamId(val timestampMs: Long, val sequence: Long) : Comparable
 @Serializable
 data class AiSsePayloadDto(
     val status: String? = null,
+    val step: String? = null,
+    val label: String? = null,
     val text: String? = null,
     @SerialName("run_id") val runId: String? = null,
     val version: Int? = null,
@@ -57,7 +59,12 @@ data class AiSsePayloadDto(
 sealed interface AiStreamEvent {
     val eventId: String?
 
-    data class Status(override val eventId: String?, val status: String) : AiStreamEvent
+    data class Status(
+        override val eventId: String?,
+        val status: String,
+        val step: String? = null,
+        val label: String? = null
+    ) : AiStreamEvent
     data class Delta(override val eventId: String?, val text: String) : AiStreamEvent
     data class Done(
         override val eventId: String?,
@@ -137,7 +144,12 @@ class AiSseFrameParser(
         }.getOrNull() ?: return null
 
         return when (eventName) {
-            "status" -> AiStreamEvent.Status(eventId, payload.status.orEmpty())
+            "status" -> AiStreamEvent.Status(
+                eventId = eventId,
+                status = payload.status.orEmpty(),
+                step = payload.step,
+                label = payload.label
+            )
             "delta" -> AiStreamEvent.Delta(eventId, payload.text.orEmpty())
             "done" -> AiStreamEvent.Done(
                 eventId = eventId,

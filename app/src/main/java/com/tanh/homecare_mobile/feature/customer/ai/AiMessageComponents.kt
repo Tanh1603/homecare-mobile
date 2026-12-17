@@ -1,8 +1,16 @@
 package com.tanh.homecare_mobile.feature.customer.ai
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -45,6 +54,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +92,7 @@ fun AiTurnItem(
     item: AiChatMessageItem,
     isActiveTurn: Boolean,
     runPhase: AiRunPhase,
+    runStatusLabel: String? = null,
     confirmedDeviceId: String? = null,
     actionStates: Map<String, AiActionExecutionState> = emptyMap(),
     onSelectChoice: (selectionKind: String, selectionRef: String?, label: String, resourceId: String?) -> Unit,
@@ -156,12 +169,41 @@ fun AiTurnItem(
             }
 
             if (isActiveTurn && item.reply.isBlank() && runPhase != AiRunPhase.IDLE) {
-                AiRunStatusLabel(runPhase = runPhase)
+                AiRunStatusLabel(
+                    runPhase = runPhase,
+                    statusLabel = runStatusLabel,
+                    hasImage = item.hasImageAttachment,
+                    showSkeleton = true
+                )
             }
 
             if (item.reply.isNotBlank()) {
+                val isStreaming = isActiveTurn && runPhase == AiRunPhase.STREAMING
+                val hasDiagnosticCard = item.status == "COMPLETED" &&
+                    item.uiBlocks.any { it.type == "diagnostic_card" }
+                val hasPlanCards = item.status == "COMPLETED" &&
+                    item.uiBlocks.any { it.type == "maintenance_plan" }
+                val baseReply = when {
+                    hasDiagnosticCard && item.reply.trimStart().startsWith("Đánh giá sơ bộ thiết bị") ->
+                        "Mình đã phân tích sơ bộ từ thông tin và hình ảnh bạn gửi:"
+                    hasPlanCards && item.reply.contains("Kế hoạch bảo dưỡng") ->
+                        "Dưới đây là kế hoạch bảo dưỡng đề xuất cho các thiết bị của bạn:"
+                    else -> item.reply
+                }
+                val displayReply = if (isStreaming) {
+                    val blink = rememberInfiniteTransition(label = "stream_cursor")
+                    val cursorAlpha by blink.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0f,
+                        animationSpec = infiniteRepeatable(tween(450), RepeatMode.Reverse),
+                        label = "cursor_alpha"
+                    )
+                    if (cursorAlpha > 0.4f) "$baseReply ▍" else "$baseReply  "
+                } else {
+                    baseReply
+                }
                 Text(
-                    text = item.reply,
+                    text = displayReply,
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurface
                 )
@@ -238,22 +280,99 @@ fun AiTurnItem(
 }
 
 @Composable
-fun AiRunStatusLabel(runPhase: AiRunPhase, modifier: Modifier = Modifier) {
-    val label = when (runPhase) {
-        AiRunPhase.SUBMITTING -> "Đang gửi yêu cầu…"
-        AiRunPhase.QUEUED -> "Đang chuẩn bị phản hồi…"
-        AiRunPhase.RUNNING -> "Đang xử lý yêu cầu…"
+fun AiRunStatusLabel(
+    runPhase: AiRunPhase,
+    modifier: Modifier = Modifier,
+    statusLabel: String? = null,
+    hasImage: Boolean = false,
+    showSkeleton: Boolean = false
+) {
+    if (runPhase == AiRunPhase.IDLE) return
+    val scheme = MaterialTheme.colorScheme
+    val fallbackLabel = when (runPhase) {
+        AiRunPhase.SUBMITTING -> if (hasImage) "Đang gửi & phân tích hình ảnh…" else "Đang gửi yêu cầu…"
+        AiRunPhase.QUEUED -> "Đang tiếp nhận yêu cầu…"
+        AiRunPhase.RUNNING -> "Đang suy nghĩ & tra cứu…"
         AiRunPhase.STREAMING -> "Đang phản hồi…"
         AiRunPhase.RECONNECTING -> "Đang kết nối lại…"
         AiRunPhase.CANCELLING -> "Đang dừng…"
         AiRunPhase.IDLE -> return
     }
-    Text(
-        text = label,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.semantics { contentDescription = label }
+    val label = statusLabel?.takeIf { it.isNotBlank() } ?: fallbackLabel
+    val transition = rememberInfiniteTransition(label = "ai_thinking")
+    val pulseScale by transition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+        label = "pulse_scale"
     )
+    val shimmerAlpha by transition.animateFloat(
+        initialValue = 0.28f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Reverse),
+        label = "shimmer_alpha"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = label },
+        verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.scale(pulseScale)
+            ) {
+                repeat(3) { idx ->
+                    val dotAlpha by transition.animateFloat(
+                        initialValue = 0.3f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 600, delayMillis = idx * 150),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "dot_$idx"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(scheme.primary.copy(alpha = dotAlpha))
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.alpha(0.75f + 0.25f * shimmerAlpha)
+            )
+        }
+        if (showSkeleton && runPhase != AiRunPhase.CANCELLING) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(HcRadius.sm))
+                        .background(scheme.surfaceVariant.copy(alpha = shimmerAlpha))
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(HcRadius.sm))
+                        .background(scheme.surfaceVariant.copy(alpha = shimmerAlpha))
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -627,6 +746,13 @@ private fun AiUiBlockCard(
 
         "diagnostic_card" -> {
             val isHazard = block.safetyStatus == "hazard"
+            val safetyBadge = when (block.safetyStatus?.lowercase()) {
+                "hazard" -> "Cảnh báo nguy hiểm" to scheme.error
+                "needs_professional_inspection" -> "Cần kỹ thuật viên" to scheme.tertiary
+                "caution" -> "Cần lưu ý" to scheme.secondary
+                "safe" -> "An toàn cơ bản" to scheme.primary
+                else -> null
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(HcRadius.md),
@@ -637,12 +763,35 @@ private fun AiUiBlockCard(
                     modifier = Modifier.padding(HcSpacing.base),
                     verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
                 ) {
-                    Text(
-                        text = block.title.ifBlank { "Đánh giá sơ bộ thiết bị" },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isHazard) scheme.onErrorContainer else scheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = block.title.ifBlank { "Đánh giá sơ bộ thiết bị" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isHazard) scheme.onErrorContainer else scheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (safetyBadge != null) {
+                            Spacer(Modifier.width(HcSpacing.xs))
+                            Surface(
+                                shape = RoundedCornerShape(HcRadius.sm),
+                                color = safetyBadge.second.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = safetyBadge.first,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = safetyBadge.second,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
                     if (block.observations.isNotEmpty()) {
                         Text("Quan sát:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         block.observations.forEach { obs ->
@@ -656,8 +805,14 @@ private fun AiUiBlockCard(
                         }
                     }
                     block.uncertainty?.let { u ->
+                        val uncLabel = when (u.lowercase()) {
+                            "low" -> "Thấp"
+                            "medium" -> "Trung bình"
+                            "high" -> "Cao"
+                            else -> u
+                        }
                         Text(
-                            text = "Mức độ không chắc chắn: $u",
+                            text = "Mức độ chưa chắc chắn: $uncLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant
                         )
@@ -674,9 +829,15 @@ private fun AiUiBlockCard(
                             text = "Bước khuyến nghị: $step",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
-                            color = scheme.primary
+                            color = if (isHazard) scheme.error else scheme.primary
                         )
                     }
+                    Text(
+                        text = "Đây là đánh giá sơ bộ, không thay thế kiểm tra trực tiếp của kỹ thuật viên.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
             }
         }
@@ -922,12 +1083,20 @@ private fun AiUiBlockCard(
                             }
                         }
                         if (priorityLabel != null) {
-                            Text(
-                                text = priorityLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = priorityColor
-                            )
+                            Spacer(Modifier.width(HcSpacing.xs))
+                            Surface(
+                                shape = RoundedCornerShape(HcRadius.sm),
+                                color = priorityColor.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = priorityLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = priorityColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
 

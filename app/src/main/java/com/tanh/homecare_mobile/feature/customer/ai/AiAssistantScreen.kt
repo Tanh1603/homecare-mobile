@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.ai
 
+import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -151,8 +152,9 @@ fun AiAssistantScreen(
                             IllegalArgumentException("Chỉ hỗ trợ ảnh định dạng JPEG, PNG hoặc WEBP.")
                         )
                     val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                    val name = uri.lastPathSegment?.substringAfterLast('/')?.take(40).orEmpty()
-                    Result.success(AiPendingImageAttachment(encoded, mime, name, bytes.size))
+                    val displayName = resolveDisplayName(context.contentResolver, uri)
+                        ?: "Ảnh đính kèm"
+                    Result.success(AiPendingImageAttachment(encoded, mime, displayName, bytes.size))
                 }.getOrElse { Result.failure(it) }
             }
             loaded.onSuccess { att ->
@@ -313,6 +315,7 @@ fun AiAssistantScreen(
                                     item = turn,
                                     isActiveTurn = isActive,
                                     runPhase = uiState.runPhase,
+                                    runStatusLabel = if (isActive) uiState.runStatusLabel else null,
                                     confirmedDeviceId = uiState.confirmedDeviceId,
                                     actionStates = uiState.actionStates,
                                     onSelectChoice = { kind, ref, label, resourceId ->
@@ -608,6 +611,24 @@ private fun AiMessageComposer(
             modifier = Modifier.fillMaxWidth()
         )
     }
+}
+
+private fun resolveDisplayName(
+    resolver: android.content.ContentResolver,
+    uri: android.net.Uri
+): String? {
+    val queried = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx) else null
+            } else {
+                null
+            }
+        }
+    }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    val raw = queried ?: uri.lastPathSegment?.substringAfterLast('/')?.trim()
+    return raw?.takeIf { it.isNotEmpty() && !it.all(Char::isDigit) }?.take(40)
 }
 
 internal fun detectSupportedImageMime(bytes: ByteArray): String? {

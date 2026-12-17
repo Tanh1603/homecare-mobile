@@ -59,19 +59,31 @@ class AiChatViewModel(
         )
     }
 
-    fun markHandoffBookingCompleted(bookingId: String) {
-        if (_uiState.value.pendingHandoffTarget == null) return
+    fun markHandoffOutcome(
+        actionName: String,
+        summaryNote: String,
+        success: Boolean? = true
+    ) {
+        val target = _uiState.value.pendingHandoffTarget ?: return
         _uiState.update {
             it.copy(
                 pendingHandoffTarget = null,
-                handoffOutcomeNote = "Đã tạo lịch hẹn thành công (${bookingId.take(8)})."
+                handoffOutcomeNote = summaryNote
             )
         }
         emitStudyEvent(
             eventType = "native_handoff_returned",
+            actionName = actionName,
+            success = success,
+            metadata = mapOf("handoff_target" to target)
+        )
+    }
+
+    fun markHandoffBookingCompleted(bookingId: String) {
+        markHandoffOutcome(
             actionName = "return_completed_booking",
-            success = true,
-            metadata = mapOf("handoff_target" to "open_service_booking")
+            summaryNote = "Đã tạo lịch hẹn thành công (${bookingId.take(8)}).",
+            success = true
         )
     }
 
@@ -80,13 +92,15 @@ class AiChatViewModel(
         _uiState.update {
             it.copy(
                 pendingHandoffTarget = null,
-                handoffOutcomeNote = "Đã quay lại cuộc trò chuyện (chưa hoàn tất thao tác trên màn hình trước)."
+                handoffOutcomeNote = "Đã quay lại cuộc trò chuyện."
             )
         }
+        // Keep success = null on plain navigation return so business outcome is never
+        // falsely recorded as failure when a user approved a quote, paid, or simply peeked.
         emitStudyEvent(
             eventType = "native_handoff_returned",
-            actionName = "return_from_$target",
-            success = false,
+            actionName = "return_navigated_back_$target",
+            success = null,
             metadata = mapOf("handoff_target" to target)
         )
     }
@@ -288,6 +302,7 @@ class AiChatViewModel(
                 isLoadingHistory = false,
                 historyError = null,
                 runPhase = AiRunPhase.IDLE,
+                runStatusLabel = null,
                 activeRunId = null,
                 pendingRetrySubmission = null,
                 errorMessage = null,
@@ -335,6 +350,7 @@ class AiChatViewModel(
                 isLoadingOlderHistory = false,
                 historyError = null,
                 runPhase = AiRunPhase.IDLE,
+                runStatusLabel = null,
                 activeRunId = null,
                 pendingRetrySubmission = null,
                 errorMessage = if (preserveError) it.errorMessage else null,
@@ -578,6 +594,7 @@ class AiChatViewModel(
                 pendingImage = if (clearDraft) null else it.pendingImage,
                 messages = it.messages + optimistic,
                 runPhase = AiRunPhase.SUBMITTING,
+                runStatusLabel = null,
                 errorMessage = null,
                 canReconnect = false,
                 pendingRetrySubmission = null
@@ -732,7 +749,11 @@ class AiChatViewModel(
                                     else -> AiRunPhase.RUNNING
                                 }
                                 _uiState.update {
-                                    if (it.runPhase == AiRunPhase.CANCELLING) it else it.copy(runPhase = nextPhase)
+                                    if (it.runPhase == AiRunPhase.CANCELLING) it
+                                    else it.copy(
+                                        runPhase = nextPhase,
+                                        runStatusLabel = event.label?.takeIf { l -> l.isNotBlank() } ?: it.runStatusLabel
+                                    )
                                 }
                             }
                             is AiStreamEvent.Delta -> {
@@ -746,7 +767,7 @@ class AiChatViewModel(
                                     }
                                     _uiState.update {
                                         if (it.runPhase == AiRunPhase.CANCELLING) it
-                                        else it.copy(runPhase = AiRunPhase.STREAMING)
+                                        else it.copy(runPhase = AiRunPhase.STREAMING, runStatusLabel = null)
                                     }
                                 }
                             }

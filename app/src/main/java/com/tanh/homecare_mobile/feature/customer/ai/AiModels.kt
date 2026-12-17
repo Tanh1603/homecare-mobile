@@ -200,6 +200,7 @@ data class AiChatUiState(
     val draftText: String = "",
     val pendingImage: AiPendingImageAttachment? = null,
     val runPhase: AiRunPhase = AiRunPhase.IDLE,
+    val runStatusLabel: String? = null,
     val activeRunId: String? = null,
     val pendingRetrySubmission: AiPendingSubmission? = null,
     val errorMessage: String? = null,
