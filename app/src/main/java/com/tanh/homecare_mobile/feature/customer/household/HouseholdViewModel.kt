@@ -3,8 +3,8 @@ package com.tanh.homecare_mobile.feature.customer.household
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
-import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 
 data class HouseholdUiState(
     val isLoading: Boolean = false,
@@ -335,7 +336,7 @@ class HouseholdViewModel(
         model: String?,
         serialNumber: String?,
         purchaseDate: String?,
-        specs: Map<String, kotlinx.serialization.json.JsonPrimitive>? = null,
+        specs: Map<String, JsonPrimitive>? = null,
         onSuccess: (DeviceDto) -> Unit = {}
     ) {
         viewModelScope.launch {

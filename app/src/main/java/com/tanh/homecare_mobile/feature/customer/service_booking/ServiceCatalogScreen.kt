@@ -1,6 +1,5 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -16,11 +15,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -34,17 +32,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,17 +60,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.components.HcCatalogCardSurface
-import com.tanh.homecare_mobile.ui.components.HcCatalogPriceText
-import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
-import com.tanh.homecare_mobile.ui.components.HcNetworkImage
-import com.tanh.homecare_mobile.ui.components.HcSemanticPill
-import com.tanh.homecare_mobile.ui.components.HcServiceCard
-import com.tanh.homecare_mobile.ui.components.ServiceCardMode
-import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
-import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,7 +76,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -110,7 +91,12 @@ import com.tanh.homecare_mobile.core.format.resolveServiceCategoryIconKey
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.components.HcServiceCard
 import com.tanh.homecare_mobile.ui.components.HcSingleLineText
+import com.tanh.homecare_mobile.ui.components.ServiceCardMode
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 

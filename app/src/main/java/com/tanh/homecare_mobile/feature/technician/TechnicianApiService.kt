@@ -3,11 +3,9 @@ package com.tanh.homecare_mobile.feature.technician
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
-import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.IssueMediaUrlDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
-import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
 import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body

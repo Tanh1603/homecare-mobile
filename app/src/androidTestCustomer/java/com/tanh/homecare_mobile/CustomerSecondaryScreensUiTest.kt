@@ -3,9 +3,11 @@ package com.tanh.homecare_mobile
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,9 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,7 +40,6 @@ import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScre
 import com.tanh.homecare_mobile.feature.customer.household.AddApplianceScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
-import kotlinx.serialization.json.JsonPrimitive
 import com.tanh.homecare_mobile.feature.customer.household.CareRecordDto
 import com.tanh.homecare_mobile.feature.customer.household.CreateDeviceRequest
 import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
@@ -57,6 +56,7 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
 import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -144,7 +144,7 @@ class CustomerSecondaryScreensUiTest {
     fun profileScreenDisplaysIdentityAndPolicySheetInDarkModeAtLargeFontScale() {
         composeRule.setContent {
             val context = LocalContext.current
-            val tokenSessionManager = androidx.compose.runtime.remember(context) {
+            val tokenSessionManager = remember(context) {
                 TokenSessionManager(context)
             }
             val density = LocalDensity.current

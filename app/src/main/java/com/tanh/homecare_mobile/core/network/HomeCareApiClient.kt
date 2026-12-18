@@ -3,13 +3,18 @@ package com.tanh.homecare_mobile.core.network
 import android.content.Context
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
-import java.util.concurrent.TimeUnit
 
 object HomeCareApiClient {
 
@@ -118,16 +123,16 @@ object HomeCareApiClient {
     }
 }
 
-private class HostFallbackInterceptor : okhttp3.Interceptor {
-    override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
+private class HostFallbackInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val originalUrl = request.url
         try {
             return chain.proceed(request)
         } catch (e: Exception) {
-            val isConnectionProblem = e is java.net.SocketTimeoutException ||
-                    e is java.net.ConnectException ||
-                    e is java.net.UnknownHostException
+            val isConnectionProblem = e is SocketTimeoutException ||
+                    e is ConnectException ||
+                    e is UnknownHostException
             if (isConnectionProblem) {
                 val currentHost = originalUrl.host
                 val fallbackHost = when (currentHost) {

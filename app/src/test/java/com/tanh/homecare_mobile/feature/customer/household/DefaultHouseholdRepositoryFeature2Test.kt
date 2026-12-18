@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -62,10 +64,10 @@ class DefaultHouseholdRepositoryFeature2Test {
     fun `DefaultHouseholdRepository delegates removeDevice and skipMaintenanceSchedule to HouseholdApiService`() = runBlocking {
         var skippedScheduleId: String? = null
         var deletedDeviceId: String? = null
-        val stubApi = java.lang.reflect.Proxy.newProxyInstance(
+        val stubApi = Proxy.newProxyInstance(
             HouseholdApiService::class.java.classLoader,
             arrayOf(HouseholdApiService::class.java),
-            java.lang.reflect.InvocationHandler { _, method, args ->
+            InvocationHandler { _, method, args ->
                 when (method.name) {
                     "deleteDevice" -> {
                         deletedDeviceId = args[0] as String
@@ -125,10 +127,10 @@ class DefaultHouseholdRepositoryFeature2Test {
 
     @Test
     fun `DefaultHouseholdRepository rethrows CancellationException and surfaces maintenance HTTP failure`() = runBlocking {
-        val stubApi = java.lang.reflect.Proxy.newProxyInstance(
+        val stubApi = Proxy.newProxyInstance(
             HouseholdApiService::class.java.classLoader,
             arrayOf(HouseholdApiService::class.java),
-            java.lang.reflect.InvocationHandler { _, method, _ ->
+            InvocationHandler { _, method, _ ->
                 when (method.name) {
                     "getDevice" -> throw CancellationException("cancelled")
                     "getDeviceMaintenanceSchedules" -> Response.error<Any>(500, "Server error".toResponseBody())

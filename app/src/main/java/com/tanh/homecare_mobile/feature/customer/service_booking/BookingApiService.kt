@@ -11,6 +11,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.QueryMap
 
 @Serializable
 data class LinkDeviceRequest(
@@ -31,7 +32,7 @@ interface BookingApiService {
         @Query("wardCode") wardCode: String? = null,
         @Query("minRating") minRating: Double? = null,
         @Query("sort") sort: String? = null,
-        @retrofit2.http.QueryMap attrFilters: Map<String, String> = emptyMap(),
+        @QueryMap attrFilters: Map<String, String> = emptyMap(),
         @Query("page") page: Int = 1,
         @Query("size") size: Int = 50
     ): Response<ApiEnvelope<PageResponse<ServiceOfferingDto>>>
@@ -97,7 +98,7 @@ interface BookingApiService {
     @POST("bookings/{bookingId}/cancel")
     suspend fun cancelBooking(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
+        @Header("If-Match") ifMatch: String? = null,
         @Body request: CancelBookingRequest = CancelBookingRequest()
     ): Response<ApiEnvelope<BookingDto>>
 
@@ -105,7 +106,7 @@ interface BookingApiService {
     suspend fun approveExtraCost(
         @Path("bookingId") bookingId: String,
         @Path("updateId") updateId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Header("If-Match") ifMatch: String?,
         @Body request: ApproveExtraCostRequest
     ): Response<ApiEnvelope<BookingDto>>
 
@@ -117,7 +118,7 @@ interface BookingApiService {
 
     @POST("service-requests")
     suspend fun createServiceRequest(
-        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: CreateServiceRequestInput
     ): Response<ApiEnvelope<ServiceRequestDto>>
 
@@ -147,7 +148,7 @@ interface BookingApiService {
     suspend fun acceptQuotation(
         @Path("requestId") requestId: String,
         @Path("quoteId") quoteId: String,
-        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: AcceptQuotationRequest
     ): Response<ApiEnvelope<QuotationDto>>
 
@@ -173,28 +174,28 @@ interface BookingApiService {
     @POST("bookings/{bookingId}/reschedule-request")
     suspend fun requestReschedule(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Header("If-Match") ifMatch: String?,
         @Body request: RescheduleBookingRequest
     ): Response<ApiEnvelope<BookingDto>>
 
     @POST("bookings/{bookingId}/free-reschedule")
     suspend fun freeReschedule(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Header("If-Match") ifMatch: String?,
         @Body request: FreeRescheduleRequest
     ): Response<ApiEnvelope<BookingDto>>
 
     @POST("bookings/{bookingId}/reschedule-confirm")
     suspend fun confirmReschedule(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String?,
+        @Header("If-Match") ifMatch: String?,
         @Body request: ConfirmRescheduleRequest
     ): Response<ApiEnvelope<BookingDto>>
 
     @POST("bookings/{bookingId}/report-no-show")
     suspend fun reportTechnicianNoShow(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
+        @Header("If-Match") ifMatch: String? = null,
         @Body request: ReportNoShowRequest
     ): Response<ApiEnvelope<BookingDto>>
 
@@ -220,23 +221,23 @@ interface BookingApiService {
     @POST("bookings/{bookingId}/accept")
     suspend fun acceptBooking(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
-        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Header("If-Match") ifMatch: String? = null,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
         @Body request: AcceptBookingRequest = AcceptBookingRequest()
     ): Response<ApiEnvelope<BookingDto>>
 
     @POST("bookings/{bookingId}/request-revision")
     suspend fun requestRevision(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("If-Match") ifMatch: String? = null,
-        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Header("If-Match") ifMatch: String? = null,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
         @Body request: RequestRevisionRequest
     ): Response<ApiEnvelope<BookingDto>>
 
     @POST("bookings/{bookingId}/disputes")
     suspend fun openDispute(
         @Path("bookingId") bookingId: String,
-        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
         @Body request: OpenDisputeRequest
     ): Response<ApiEnvelope<DisputeDto>>
 
@@ -273,7 +274,7 @@ interface BookingApiService {
 
     @POST("warranty-claims")
     suspend fun submitWarrantyClaim(
-        @retrofit2.http.Header("Idempotency-Key") idempotencyKey: String? = null,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
         @Body request: SubmitWarrantyClaimRequest
     ): Response<ApiEnvelope<WarrantyClaimDto>>
 }

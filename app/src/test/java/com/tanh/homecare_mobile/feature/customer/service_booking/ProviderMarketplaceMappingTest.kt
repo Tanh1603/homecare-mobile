@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import com.tanh.homecare_mobile.core.network.HomeCareApiClient
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -124,7 +125,7 @@ class ProviderMarketplaceMappingTest {
             }
         """.trimIndent()
 
-        val dto = com.tanh.homecare_mobile.core.network.HomeCareApiClient.json
+        val dto = HomeCareApiClient.json
             .decodeFromString(ServiceOfferingDto.serializer(), raw)
         assertTrue(dto.deviceCompatibility?.supportedDeviceTypes.isNullOrEmpty())
         assertTrue(dto.deviceCompatibility?.supportedBrands.isNullOrEmpty())

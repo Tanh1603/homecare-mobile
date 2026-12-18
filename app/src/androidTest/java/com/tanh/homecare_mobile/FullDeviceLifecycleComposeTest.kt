@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile
 
+import android.os.Build
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -27,7 +28,7 @@ class FullDeviceLifecycleComposeTest {
     fun resetSession() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             instrumentation.uiAutomation
                 .executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
                 .close()

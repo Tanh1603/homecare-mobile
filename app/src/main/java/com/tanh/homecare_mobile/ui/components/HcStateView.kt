@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
 
 @Composable
 fun HcLoadingView(
@@ -114,6 +117,7 @@ fun HcErrorView(
     message: String,
     modifier: Modifier = Modifier,
     correlationId: String? = null,
+    retryLabel: String = stringResource(R.string.common_retry),
     onRetry: (() -> Unit)? = null
 ) {
     Box(
@@ -159,7 +163,7 @@ fun HcErrorView(
             if (onRetry != null) {
                 Spacer(modifier = Modifier.height(HcSpacing.base))
                 HcOutlinedButton(
-                    text = stringResource(R.string.common_retry),
+                    text = retryLabel,
                     onClick = onRetry,
                     modifier = Modifier.fillMaxWidth(0.6f)
                 )
@@ -168,10 +172,10 @@ fun HcErrorView(
     }
 }
 
-@androidx.compose.ui.tooling.preview.Preview(name = "State Empty Light", showBackground = true)
+@Preview(name = "State Empty Light", showBackground = true)
 @Composable
 private fun HcEmptyViewPreview() {
-    com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme(darkTheme = false) {
+    HomecaremobileTheme(darkTheme = false) {
         HcEmptyView(
             title = "Chưa có dữ liệu",
             message = "Danh sách hiện đang trống.",
@@ -181,15 +185,15 @@ private fun HcEmptyViewPreview() {
     }
 }
 
-@androidx.compose.ui.tooling.preview.Preview(
+@Preview(
     name = "State Error Dark 1.5x",
     showBackground = true,
-    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
     fontScale = 1.5f
 )
 @Composable
 private fun HcErrorViewDarkPreview() {
-    com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme(darkTheme = true) {
+    HomecaremobileTheme(darkTheme = true) {
         HcErrorView(
             message = "Không thể kết nối máy chủ. Vui lòng thử lại sau.",
             onRetry = {}

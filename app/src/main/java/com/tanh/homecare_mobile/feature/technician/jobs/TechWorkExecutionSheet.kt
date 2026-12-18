@@ -31,10 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,20 +61,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.technician.PartsRequestDto
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
+import com.tanh.homecare_mobile.ui.components.HcImagePreviewDialog
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -597,7 +598,7 @@ fun TechWorkExecutionSheet(
                             Text(
                                 text = stringResource(
                                     R.string.tech_work_extra_cost_notice,
-                                    String.format(java.util.Locale.GERMANY, "%,d ₫", totalExtraCost)
+                                    String.format(Locale.GERMANY, "%,d ₫", totalExtraCost)
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Bold,
@@ -767,7 +768,7 @@ fun TechWorkExecutionSheet(
                     items(evidenceUploads, key = { it.localId }, contentType = { "evidence-upload" }) { upload ->
                         var previewing by remember(upload.localId) { mutableStateOf(false) }
                         if (previewing) {
-                            com.tanh.homecare_mobile.ui.components.HcImagePreviewDialog(
+                            HcImagePreviewDialog(
                                 model = upload.localUriString,
                                 contentDescription = upload.fileName,
                                 onDismiss = { previewing = false }
