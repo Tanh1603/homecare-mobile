@@ -633,7 +633,7 @@ private fun DeviceInventoryCard(
     val modelSuffix = device.model?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
     val statusLabel = when {
         device.isArchived -> "Đã lưu trữ"
-        !device.isManualOrigin -> "Có bảo hành điện tử"
+        !device.isManualOrigin -> "Xem bảo hành"
         else -> "Đang sử dụng"
     }
     val statusBg = when {

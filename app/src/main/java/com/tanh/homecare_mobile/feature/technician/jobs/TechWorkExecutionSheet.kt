@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -763,12 +764,23 @@ fun TechWorkExecutionSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    items(evidenceUploads, key = { it.localId }) { upload ->
+                    items(evidenceUploads, key = { it.localId }, contentType = { "evidence-upload" }) { upload ->
+                        var previewing by remember(upload.localId) { mutableStateOf(false) }
+                        if (previewing) {
+                            com.tanh.homecare_mobile.ui.components.HcImagePreviewDialog(
+                                model = upload.localUriString,
+                                contentDescription = upload.fileName,
+                                onDismiss = { previewing = false }
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .size(84.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable(enabled = upload.status != EvidenceUploadStatus.FAILED) {
+                                    previewing = true
+                                }
                         ) {
                             AsyncImage(
                                 model = upload.localUriString,
@@ -804,15 +816,11 @@ fun TechWorkExecutionSheet(
                                         .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    IconButton(
-                                        onClick = { onRetryEvidence(upload.localId) }
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Refresh,
-                                            contentDescription = "Thử lại ${upload.fileName}",
-                                            tint = MaterialTheme.colorScheme.onErrorContainer
-                                        )
-                                    }
+                                    Icon(
+                                        Icons.Default.ErrorOutline,
+                                        contentDescription = "Lỗi ${upload.fileName}",
+                                        tint = MaterialTheme.colorScheme.onErrorContainer
+                                    )
                                 }
                             }
                             IconButton(

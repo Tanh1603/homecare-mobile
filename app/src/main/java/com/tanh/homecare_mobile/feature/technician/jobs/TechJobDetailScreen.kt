@@ -69,6 +69,7 @@ import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
+import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
@@ -361,7 +362,9 @@ fun TechJobDetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
-        if (uiState.isLoading && job == null) {
+        val detailError = uiState.detailLoadError?.takeIf { uiState.detailErrorBookingId == bookingId }
+        val isLoadingCurrentJob = (uiState.isLoadingDetail || uiState.isLoading) && job == null && detailError == null
+        if (isLoadingCurrentJob) {
             HcDetailSkeleton(modifier = Modifier.fillMaxSize().padding(paddingValues))
         } else if (job != null) {
             val completedSteps = TechnicianWorkflowValidator.resolveCompletedStepCount(job)
@@ -726,10 +729,10 @@ fun TechJobDetailScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 6.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .padding(vertical = HcSpacing.sm)
+                                        .clip(RoundedCornerShape(com.tanh.homecare_mobile.ui.theme.HcRadius.md))
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                        .padding(10.dp)
+                                        .padding(HcSpacing.md)
                                 ) {
                                     Text(
                                         text = update.displayKindVi,
@@ -759,6 +762,23 @@ fun TechJobDetailScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
             }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(bottom = HcSpacing.xl),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HcErrorView(
+                    message = detailError ?: stringResource(R.string.tech_job_detail_load_error),
+                    onRetry = { viewModel.loadJobDetail(bookingId) },
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onNavigateBack) {
+                    Text(text = stringResource(R.string.common_back))
+                }
+            }
         }
     }
 }
@@ -769,10 +789,10 @@ private fun FieldWorkflowStepperCard(
     onStepClick: (String) -> Unit
 ) {
     val steps = listOf(
-        Triple("ARRIVED", "1. Đến nơi", "Check-in GPS"),
-        Triple("DIAGNOSED", "2. Chẩn đoán", "Báo giá vật tư"),
-        Triple("IN_PROGRESS", "3. Sửa chữa", "Thực hiện"),
-        Triple("COMPLETED", "4. Nghiệm thu", "Bàn giao")
+        Triple("ARRIVED", stringResource(R.string.tech_step_1_title), stringResource(R.string.tech_step_1_subtitle)),
+        Triple("DIAGNOSED", stringResource(R.string.tech_step_2_title), stringResource(R.string.tech_step_2_subtitle)),
+        Triple("IN_PROGRESS", stringResource(R.string.tech_step_3_title), stringResource(R.string.tech_step_3_subtitle)),
+        Triple("COMPLETED", stringResource(R.string.tech_step_4_title), stringResource(R.string.tech_step_4_subtitle))
     )
 
     val semantic = MaterialTheme.hcSemanticColors
@@ -835,19 +855,19 @@ private fun FieldWorkflowStepperCard(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(HcSpacing.sm))
 
                         Text(
                             text = title,
                             color = if (isDone || isCurrent) scheme.onSurface else scheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
                             textAlign = TextAlign.Center
                         )
                         Text(
                             text = subtitle,
                             color = scheme.onSurfaceVariant,
-                            fontSize = 10.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             textAlign = TextAlign.Center
                         )
                     }

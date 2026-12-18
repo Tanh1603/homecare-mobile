@@ -82,4 +82,38 @@ object ErrorCodeMapper {
         }
         return serverMessage ?: "Đã xảy ra lỗi không xác định."
     }
+
+    fun toUserMessage(
+        error: Throwable?,
+        fallback: String = "Đã xảy ra lỗi. Vui lòng thử lại."
+    ): String {
+        if (error == null) return fallback
+        return when (error) {
+            is java.net.SocketTimeoutException -> "Kết nối quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại."
+            is java.net.UnknownHostException,
+            is java.net.ConnectException -> "Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng."
+            is java.io.FileNotFoundException,
+            is SecurityException -> "Không thể truy cập tệp đã chọn. Vui lòng chọn lại."
+            is java.io.IOException -> "Lỗi đường truyền mạng. Vui lòng thử lại sau."
+            else -> {
+                val raw = error.message?.trim().orEmpty()
+                when {
+                    raw.isBlank() -> fallback
+                    raw.contains("401") || raw.contains("unauthorized", ignoreCase = true) ->
+                        "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại."
+                    raw.contains("403") || raw.contains("forbidden", ignoreCase = true) ->
+                        "Bạn không có quyền thực hiện thao tác này."
+                    raw.contains("timeout", ignoreCase = true) || raw.contains("timed out", ignoreCase = true) ->
+                        "Kết nối quá thời gian chờ. Vui lòng thử lại."
+                    raw.startsWith("HTTP ", ignoreCase = true) ||
+                        raw.contains("Exception") ||
+                        raw.contains("java.") ||
+                        raw.contains("javax.") ||
+                        raw.contains("okhttp") ||
+                        raw.contains("Failed to connect", ignoreCase = true) -> fallback
+                    else -> mapCodeToMessage(raw, fallback = raw)
+                }
+            }
+        }
+    }
 }

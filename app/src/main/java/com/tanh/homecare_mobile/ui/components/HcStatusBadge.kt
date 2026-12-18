@@ -38,3 +38,11 @@ fun HcStatusBadge(
         )
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Status Badges Light", showBackground = true)
+@Composable
+private fun HcStatusBadgePreview() {
+    com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme(darkTheme = false) {
+        HcStatusBadge(status = "PENDING", domain = StatusDomain.SCHEDULE)
+    }
+}

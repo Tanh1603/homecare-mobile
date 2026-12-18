@@ -167,3 +167,32 @@ fun HcErrorView(
         }
     }
 }
+
+@androidx.compose.ui.tooling.preview.Preview(name = "State Empty Light", showBackground = true)
+@Composable
+private fun HcEmptyViewPreview() {
+    com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme(darkTheme = false) {
+        HcEmptyView(
+            title = "Chưa có dữ liệu",
+            message = "Danh sách hiện đang trống.",
+            actionButtonText = "Tải lại",
+            onActionClick = {}
+        )
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(
+    name = "State Error Dark 1.5x",
+    showBackground = true,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+    fontScale = 1.5f
+)
+@Composable
+private fun HcErrorViewDarkPreview() {
+    com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme(darkTheme = true) {
+        HcErrorView(
+            message = "Không thể kết nối máy chủ. Vui lòng thử lại sau.",
+            onRetry = {}
+        )
+    }
+}

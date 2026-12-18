@@ -117,19 +117,22 @@ object HcTypography {
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
-        lineHeight = 28.sp
+        lineHeight = 28.sp,
+        fontFeatureSettings = "tnum"
     )
     val heroStatValue = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
-        lineHeight = 32.sp
+        lineHeight = 32.sp,
+        fontFeatureSettings = "tnum"
     )
     val priceLarge = TextStyle(
         fontFamily = BeVietnamProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
-        lineHeight = 24.sp
+        lineHeight = 24.sp,
+        fontFeatureSettings = "tnum"
     )
     val badgeLabel = TextStyle(
         fontFamily = BeVietnamProFontFamily,
