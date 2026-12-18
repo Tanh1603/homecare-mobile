@@ -8,13 +8,20 @@ import com.tanh.homecare_mobile.core.network.PageResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.IssueMediaUrlDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkUpdateDto
 import com.tanh.homecare_mobile.feature.technician.jobs.TechJobUiState
+import com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual
+import com.tanh.homecare_mobile.feature.technician.profile.formatCredentialDateVi
+import com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso
+import java.lang.reflect.Proxy
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import okhttp3.Call
 import okhttp3.Connection
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -26,7 +33,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Response as RetrofitResponse
-import java.util.concurrent.TimeUnit
 
 class TechnicianWorkflowTest {
 
@@ -285,10 +291,10 @@ class TechnicianWorkflowTest {
             override suspend fun listPartsUsage(bookingId: String) =
                 RetrofitResponse.success(ApiEnvelope(data = emptyList<PartsUsageDto>()))
 
-            override suspend fun uploadWorkEvidence(bookingId: String, file: okhttp3.MultipartBody.Part) =
+            override suspend fun uploadWorkEvidence(bookingId: String, file: MultipartBody.Part) =
                 RetrofitResponse.success(
                     ApiEnvelope(
-                        data = com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto(
+                        data = WorkEvidenceDto(
                             id = "ev-1",
                             bookingId = bookingId
                         )
@@ -424,24 +430,24 @@ class TechnicianWorkflowTest {
 
     @Test
     fun validatesExpiryDatesFormatsVietnameseDatesAndMapsCredentialStatuses() {
-        val requiredEmpty = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("", requiresExpiry = true)
+        val requiredEmpty = validateAndToExpiryIso("", requiresExpiry = true)
         assertTrue(requiredEmpty.isFailure)
 
-        val optionalEmpty = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("", requiresExpiry = false)
+        val optionalEmpty = validateAndToExpiryIso("", requiresExpiry = false)
         assertTrue(optionalEmpty.isSuccess)
         assertNull(optionalEmpty.getOrNull())
 
-        val invalidCalendarDate = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("2027-02-30", requiresExpiry = true)
+        val invalidCalendarDate = validateAndToExpiryIso("2027-02-30", requiresExpiry = true)
         assertTrue(invalidCalendarDate.isFailure)
 
-        val validDate = com.tanh.homecare_mobile.feature.technician.profile.validateAndToExpiryIso("2028-12-31", requiresExpiry = true)
+        val validDate = validateAndToExpiryIso("2028-12-31", requiresExpiry = true)
         assertEquals("2028-12-31T23:59:59Z", validDate.getOrNull())
 
-        assertEquals("31/12/2028", com.tanh.homecare_mobile.feature.technician.profile.formatCredentialDateVi("2028-12-31T05:00:00Z"))
-        assertEquals("Đã duyệt", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("VERIFIED").label)
-        assertEquals("Chờ duyệt", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("PENDING").label)
-        assertEquals("Đã hết hạn", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("EXPIRED").label)
-        assertEquals("Chưa nộp", com.tanh.homecare_mobile.feature.technician.profile.credentialStatusVisual("NOT_SUBMITTED").label)
+        assertEquals("31/12/2028", formatCredentialDateVi("2028-12-31T05:00:00Z"))
+        assertEquals("Đã duyệt", credentialStatusVisual("VERIFIED").label)
+        assertEquals("Chờ duyệt", credentialStatusVisual("PENDING").label)
+        assertEquals("Đã hết hạn", credentialStatusVisual("EXPIRED").label)
+        assertEquals("Chưa nộp", credentialStatusVisual("NOT_SUBMITTED").label)
     }
 
     @Test
@@ -449,7 +455,7 @@ class TechnicianWorkflowTest {
         val submittedRequests = mutableListOf<Pair<String, UpsertTechCredentialRequest>>()
         val deletedIds = mutableListOf<String>()
         val apiType = TechnicianApiService::class.java
-        val api = java.lang.reflect.Proxy.newProxyInstance(apiType.classLoader, arrayOf(apiType)) { _, method, args ->
+        val api = Proxy.newProxyInstance(apiType.classLoader, arrayOf(apiType)) { _, method, args ->
             when (method.name) {
                 "getMyCredentials" -> RetrofitResponse.success(
                     ApiEnvelope(

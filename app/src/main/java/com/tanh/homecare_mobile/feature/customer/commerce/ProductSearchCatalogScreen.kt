@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -48,7 +47,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.home.ProductGridCard
 import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
 import com.tanh.homecare_mobile.ui.components.HcProductGridShimmer
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch

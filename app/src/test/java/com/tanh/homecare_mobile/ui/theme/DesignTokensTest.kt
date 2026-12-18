@@ -3,15 +3,16 @@ package com.tanh.homecare_mobile.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.ui.components.DefaultCustomerBanners
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import androidx.compose.ui.unit.dp
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
 
 class DesignTokensTest {
 
@@ -108,7 +109,7 @@ class DesignTokensTest {
 
     @Test
     fun defaultPromotionalBannersMatchCustomerSpecification() {
-        val banners = com.tanh.homecare_mobile.ui.components.DefaultCustomerBanners.items
+        val banners = DefaultCustomerBanners.items
         assertEquals(3, banners.size)
         assertEquals("BNR-CUS-01", banners[0].id)
         assertEquals("CHĂM SÓC THIẾT BỊ TẠI NHÀ", banners[0].badge)

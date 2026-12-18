@@ -8,10 +8,11 @@ import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
 import com.tanh.homecare_mobile.core.format.formatWarrantyCategoryLabel
 import com.tanh.homecare_mobile.core.format.formatWarrantyClaimStatusLabel
 import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
-import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.navigation.AppRoutes
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -42,7 +43,7 @@ class Slice01FormattingAndRoutingTest {
         assertEquals("SOLAR_PANEL_CARE", formatSpecialtyLabel("SOLAR_PANEL_CARE"))
         assertEquals("Sửa chữa ống nước", formatBookingServiceName("PLUMBING"))
 
-        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val json = Json { ignoreUnknownKeys = true }
         val decoded = json.decodeFromString<ServiceCategoryDto>(
             """
             {

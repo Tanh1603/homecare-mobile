@@ -1,5 +1,11 @@
 package com.tanh.homecare_mobile.core.network
 
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
 object ErrorCodeMapper {
 
     private val errorMessages = mapOf(
@@ -89,12 +95,12 @@ object ErrorCodeMapper {
     ): String {
         if (error == null) return fallback
         return when (error) {
-            is java.net.SocketTimeoutException -> "Kết nối quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại."
-            is java.net.UnknownHostException,
-            is java.net.ConnectException -> "Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng."
-            is java.io.FileNotFoundException,
+            is SocketTimeoutException -> "Kết nối quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại."
+            is UnknownHostException,
+            is ConnectException -> "Không thể kết nối máy chủ. Vui lòng kiểm tra kết nối mạng."
+            is FileNotFoundException,
             is SecurityException -> "Không thể truy cập tệp đã chọn. Vui lòng chọn lại."
-            is java.io.IOException -> "Lỗi đường truyền mạng. Vui lòng thử lại sau."
+            is IOException -> "Lỗi đường truyền mạng. Vui lòng thử lại sau."
             else -> {
                 val raw = error.message?.trim().orEmpty()
                 when {

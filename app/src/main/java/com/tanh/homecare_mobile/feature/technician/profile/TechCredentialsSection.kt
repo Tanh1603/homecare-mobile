@@ -70,7 +70,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
 import com.tanh.homecare_mobile.core.media.ContentUriMediaSource
 import com.tanh.homecare_mobile.core.media.MediaPurpose
@@ -97,14 +96,14 @@ import com.tanh.homecare_mobile.ui.theme.HcStatusWarning
 import com.tanh.homecare_mobile.ui.theme.HcStatusWarningContainer
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 private data class CredentialCardUiModel(
     val credentialTypeId: String,

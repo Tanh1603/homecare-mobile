@@ -8,10 +8,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
+import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
 
 @Composable
@@ -39,10 +41,10 @@ fun HcStatusBadge(
     }
 }
 
-@androidx.compose.ui.tooling.preview.Preview(name = "Status Badges Light", showBackground = true)
+@Preview(name = "Status Badges Light", showBackground = true)
 @Composable
 private fun HcStatusBadgePreview() {
-    com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme(darkTheme = false) {
+    HomecaremobileTheme(darkTheme = false) {
         HcStatusBadge(status = "PENDING", domain = StatusDomain.SCHEDULE)
     }
 }

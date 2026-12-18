@@ -1,7 +1,5 @@
 package com.tanh.homecare_mobile.feature.technician.jobs
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +44,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
@@ -73,10 +70,13 @@ import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
+import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcTypography
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
-import androidx.core.net.toUri
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -411,13 +411,13 @@ fun TechJobDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
+                                text = formatBookingServiceName(job.serviceName, job.purpose),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            HcStatusBadge(status = job.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.BOOKING)
+                            HcStatusBadge(status = job.status, domain = StatusDomain.BOOKING)
                         }
 
                         if (!job.preferredStart.isNullOrBlank()) {
@@ -625,7 +625,7 @@ fun TechJobDetailScreen(
                                             )
                                         }
                                         val priceSuffix = req.unitPrice?.takeIf { it > 0L }?.let {
-                                            " · " + String.format(java.util.Locale.GERMANY, "%,d ₫", it)
+                                            " · " + String.format(Locale.GERMANY, "%,d ₫", it)
                                         }.orEmpty()
                                         Text(
                                             text = "Nguồn: $sourceLabel$priceSuffix",
@@ -686,7 +686,7 @@ fun TechJobDetailScreen(
                                 )
                                 uiState.partsUsage.forEach { usage ->
                                     val unitPriceText = usage.unitPrice?.takeIf { it > 0L }?.let {
-                                        " · " + String.format(java.util.Locale.GERMANY, "%,d ₫", it)
+                                        " · " + String.format(Locale.GERMANY, "%,d ₫", it)
                                     }.orEmpty()
                                     Text(
                                         text = "• ${usage.partName} × ${usage.quantity}$unitPriceText",
@@ -730,7 +730,7 @@ fun TechJobDetailScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = HcSpacing.sm)
-                                        .clip(RoundedCornerShape(com.tanh.homecare_mobile.ui.theme.HcRadius.md))
+                                        .clip(RoundedCornerShape(HcRadius.md))
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                                         .padding(HcSpacing.md)
                                 ) {

@@ -14,9 +14,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import java.util.Locale
 
 fun formatVnd(amount: Long): String = try {
-    String.format(java.util.Locale.GERMANY, "%,d ₫", amount)
+    String.format(Locale.GERMANY, "%,d ₫", amount)
 } catch (_: Exception) {
     "$amount ₫"
 }
@@ -49,7 +50,7 @@ fun HcPriceText(
             modifier = modifier
         ) {
             val formatted = try {
-                String.format(java.util.Locale.GERMANY, "%,d", amount)
+                String.format(Locale.GERMANY, "%,d", amount)
             } catch (_: Exception) {
                 amount.toString()
             }

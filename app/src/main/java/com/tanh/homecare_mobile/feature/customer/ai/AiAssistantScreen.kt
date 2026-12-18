@@ -1,5 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.ai
 
+import android.content.ContentResolver
+import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,8 +57,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -69,12 +71,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class AiSuggestionPrompt(
     val icon: ImageVector,
@@ -129,7 +133,7 @@ fun AiAssistantScreen(
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
                         val maxRead = AiChatViewModel.MAX_IMAGE_BYTES + 1
-                        val buf = java.io.ByteArrayOutputStream()
+                        val buf = ByteArrayOutputStream()
                         val chunk = ByteArray(8192)
                         var total = 0
                         while (total < maxRead) {
@@ -161,7 +165,7 @@ fun AiAssistantScreen(
                 viewModel.attachImage(att.base64, att.mimeType, att.displayName, att.sizeBytes)
             }.onFailure { err ->
                 viewModel.onImageAttachError(
-                    com.tanh.homecare_mobile.core.network.ErrorCodeMapper.toUserMessage(
+                    ErrorCodeMapper.toUserMessage(
                         err,
                         "Không thể đính kèm ảnh. Vui lòng thử lại."
                     )
@@ -620,8 +624,8 @@ private fun AiMessageComposer(
 }
 
 private fun resolveDisplayName(
-    resolver: android.content.ContentResolver,
-    uri: android.net.Uri
+    resolver: ContentResolver,
+    uri: Uri
 ): String? {
     val queried = runCatching {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->

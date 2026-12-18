@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -101,7 +102,7 @@ fun HouseholdSelectionModalBottomSheet(
                                 MaterialTheme.colorScheme.surface
                             }
                         ),
-                        border = androidx.compose.foundation.BorderStroke(
+                        border = BorderStroke(
                             width = 1.dp,
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primary

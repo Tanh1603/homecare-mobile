@@ -6,11 +6,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.firebase.messaging.FirebaseMessaging
 import com.tanh.homecare_mobile.core.notification.HomeCareFcmService
+import com.tanh.homecare_mobile.core.notification.NotificationDeviceManager
+import com.tanh.homecare_mobile.feature.customer.ai.StudySessionRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -67,7 +68,7 @@ class TokenSessionManager(private val context: Context) {
             prefs[KEY_USER_ROLES] = roles.joinToString(",")
         }
         try {
-            com.tanh.homecare_mobile.core.notification.NotificationDeviceManager.syncToken(context)
+            NotificationDeviceManager.syncToken(context)
         } catch (_: Exception) {
             // Non-critical background push token sync failure
         }
@@ -77,13 +78,13 @@ class TokenSessionManager(private val context: Context) {
         if (!cachedAccessToken.isNullOrBlank()) {
             try {
                 withTimeoutOrNull(2000L) {
-                    com.tanh.homecare_mobile.core.notification.NotificationDeviceManager.unregisterDevice(context)
+                    NotificationDeviceManager.unregisterDevice(context)
                 }
             } catch (_: Exception) {
                 // Best-effort device unregister before clearing token
             }
         }
-        com.tanh.homecare_mobile.feature.customer.ai.StudySessionRegistry.clear()
+        StudySessionRegistry.clear()
         cachedAccessToken = null
         cachedRefreshToken = null
         try {

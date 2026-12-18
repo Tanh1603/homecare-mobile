@@ -1,17 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
-import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
-import com.tanh.homecare_mobile.core.format.formatPartSourceLabel
-import com.tanh.homecare_mobile.core.format.formatPartsWarrantyStatusLabel
-import com.tanh.homecare_mobile.core.format.formatWarrantyCategoryLabel
-import com.tanh.homecare_mobile.core.format.formatWarrantyClaimStatusLabel
-import com.tanh.homecare_mobile.core.tracking.HcTrackingTimelineCard
-import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
-
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,69 +20,80 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.filled.BrokenImage
-import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import coil3.compose.AsyncImage
+import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.R
-import com.tanh.homecare_mobile.ui.theme.HcRadius
-import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
-import com.tanh.homecare_mobile.ui.theme.StatusDomain
-import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.format.formatPartSourceLabel
+import com.tanh.homecare_mobile.core.format.formatPartsWarrantyStatusLabel
+import com.tanh.homecare_mobile.core.format.formatWarrantyCategoryLabel
+import com.tanh.homecare_mobile.core.format.formatWarrantyClaimStatusLabel
+import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.core.network.HomeCareApiClient
+import com.tanh.homecare_mobile.core.tracking.HcTrackingTimelineCard
+import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
+import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
+import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
+import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingTimeWindow
 import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.RepairAppointmentSheet
 import com.tanh.homecare_mobile.feature.customer.service_booking.formatQuotationPrice
-import com.tanh.homecare_mobile.feature.customer.household.HouseholdViewModel
-import com.tanh.homecare_mobile.feature.customer.review.ReviewDto
-import com.tanh.homecare_mobile.feature.customer.review.ReviewRepository
+import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcDetailSkeleton
 import com.tanh.homecare_mobile.ui.components.HcFormBottomSheet
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcSingleLineText
-import androidx.compose.material3.OutlinedTextField
+import com.tanh.homecare_mobile.ui.theme.HcRadius
+import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import java.util.Locale
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -474,7 +476,7 @@ fun BookingDetailScreen(
                             }
 
                             Spacer(Modifier.height(8.dp))
-                            Text(text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(booking.serviceName, booking.purpose), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(text = formatBookingServiceName(booking.serviceName, booking.purpose), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
@@ -678,7 +680,7 @@ fun BookingDetailScreen(
                                 }
                                 val extraCost = wu.extraCost
                                 if (extraCost != null && extraCost > 0L) {
-                                    val formattedExtra = String.format(java.util.Locale.GERMANY, "%,d ₫", extraCost)
+                                    val formattedExtra = String.format(Locale.GERMANY, "%,d ₫", extraCost)
                                     Text(
                                         text = stringResource(R.string.activity_extra_cost, formattedExtra),
                                         fontWeight = FontWeight.SemiBold,
@@ -867,7 +869,7 @@ fun BookingDetailScreen(
                             }
                         }
                     }
-                } else if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerReschedule(booking) &&
+                } else if (TechnicianWorkflowValidator.canCustomerReschedule(booking) &&
                     booking.pendingRescheduleStart.isNullOrBlank()
                 ) {
                     item {
@@ -882,7 +884,7 @@ fun BookingDetailScreen(
                 }
 
                 // Nút Hủy lịch đặt nếu đang chờ / mới phân công (chưa check-in arrived)
-                if (com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator.canCustomerCancel(booking)) {
+                if (TechnicianWorkflowValidator.canCustomerCancel(booking)) {
                     item {
                         Spacer(Modifier.height(6.dp))
                         if (booking.status == "ASSIGNED") {
@@ -1097,9 +1099,9 @@ private fun EvidenceThumbnail(
 ) {
     val resolvedUrl = remember(signedUrl) {
         val baseUrl = runCatching {
-            com.tanh.homecare_mobile.core.network.HomeCareApiClient.getRetrofit().baseUrl().toString()
-        }.getOrDefault(com.tanh.homecare_mobile.BuildConfig.API_BASE_URL)
-        com.tanh.homecare_mobile.core.media.resolveMediaUrl(signedUrl, baseUrl)
+            HomeCareApiClient.getRetrofit().baseUrl().toString()
+        }.getOrDefault(BuildConfig.API_BASE_URL)
+        resolveMediaUrl(signedUrl, baseUrl)
     }
     var isImageLoading by remember(resolvedUrl) { mutableStateOf(true) }
     var loadFailed by remember(resolvedUrl) { mutableStateOf(false) }
@@ -1116,7 +1118,7 @@ private fun EvidenceThumbnail(
         contentAlignment = Alignment.Center
     ) {
         if (!loadFailed) {
-            coil3.compose.AsyncImage(
+            AsyncImage(
                 model = resolvedUrl,
                 contentDescription = "Ảnh minh chứng công việc",
                 onLoading = { isImageLoading = true },

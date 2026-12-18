@@ -55,14 +55,26 @@ class VnpayPaymentResultStateTest {
     }
 
     @Test
-    fun `falls back to client report only when server verification is unavailable`() {
+    fun `returns UNKNOWN whenever server verification is unavailable regardless of client flag`() {
         assertEquals(
-            VnpayPaymentResultState.FAILED,
+            VnpayPaymentResultState.UNKNOWN,
             resolveVnpayPaymentResultState(null, canVerifyWithServer = false, clientReportedSuccess = false)
         )
         assertEquals(
-            VnpayPaymentResultState.PAID,
+            VnpayPaymentResultState.UNKNOWN,
             resolveVnpayPaymentResultState(null, canVerifyWithServer = false, clientReportedSuccess = true)
+        )
+    }
+
+    @Test
+    fun `maps EXPIRED and CANCELLED server statuses to terminal EXPIRED state`() {
+        assertEquals(
+            VnpayPaymentResultState.EXPIRED,
+            resolveVnpayPaymentResultState("EXPIRED", canVerifyWithServer = true, clientReportedSuccess = false)
+        )
+        assertEquals(
+            VnpayPaymentResultState.EXPIRED,
+            resolveVnpayPaymentResultState("CANCELLED", canVerifyWithServer = true, clientReportedSuccess = true)
         )
     }
 
@@ -83,13 +95,23 @@ class VnpayPaymentResultStateTest {
         )
         assertEquals("FAILED", resolveOrderPaymentVerificationStatus(failedRetryableOrder))
 
+        val staleFailedWithPendingAttempt = sampleOrder(
+            status = "AWAITING_PAYMENT",
+            paymentStatus = "FAILED",
+            attempts = listOf(
+                PaymentAttemptResponse("a1", "ord-1", amount = 250_000L, status = "FAILED", createdAt = "2026-12-18T10:00:00Z"),
+                PaymentAttemptResponse("a2", "ord-1", amount = 250_000L, status = "PENDING", createdAt = "2026-12-18T10:01:00Z")
+            )
+        )
+        assertEquals("PENDING", resolveOrderPaymentVerificationStatus(staleFailedWithPendingAttempt))
+
         val expiredOrder = sampleOrder(
             status = "EXPIRED",
             attempts = listOf(
                 PaymentAttemptResponse("a1", "ord-1", amount = 250_000L, status = "FAILED", createdAt = "2026-12-18T10:00:00Z")
             )
         )
-        assertEquals("PENDING", resolveOrderPaymentVerificationStatus(expiredOrder))
+        assertEquals("EXPIRED", resolveOrderPaymentVerificationStatus(expiredOrder))
 
         val paidByOrder = sampleOrder(status = "CONFIRMED", paymentStatus = "PAID")
         assertEquals("PAID", resolveOrderPaymentVerificationStatus(paidByOrder))

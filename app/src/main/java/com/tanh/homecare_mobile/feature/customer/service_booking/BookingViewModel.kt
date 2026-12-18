@@ -9,16 +9,16 @@ import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import com.tanh.homecare_mobile.feature.customer.household.HouseholdRepository
 import com.tanh.homecare_mobile.feature.customer.household.LocationDto
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
+import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
+import kotlinx.serialization.json.Json
 
 sealed interface AvailabilityPreviewUiState {
     data object Idle : AvailabilityPreviewUiState
@@ -682,7 +682,7 @@ class BookingViewModel(
     companion object {
         fun isValidUuid(value: String?): Boolean {
             if (value.isNullOrBlank()) return false
-            return runCatching { java.util.UUID.fromString(value.trim()) }.isSuccess
+            return runCatching { UUID.fromString(value.trim()) }.isSuccess
         }
     }
 
