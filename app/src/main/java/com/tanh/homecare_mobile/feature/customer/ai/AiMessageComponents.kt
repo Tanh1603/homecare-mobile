@@ -1,8 +1,16 @@
 package com.tanh.homecare_mobile.feature.customer.ai
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -19,22 +28,35 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,14 +76,30 @@ internal fun formatAiVnd(amount: Long?): String? {
     return "${vndFormatter.format(amount)} đ"
 }
 
+data class MaintenanceActionDraft(
+    val title: String,
+    val cadenceMonths: Int,
+    val dueOn: String,
+    val reminderEnabled: Boolean,
+    val reminderLeadTimeDays: Int
+)
+
+fun maintenanceActionKey(messageId: String, block: AiUiBlockDto): String =
+    "${messageId}:${block.action ?: "unknown"}:${block.resourceId ?: block.deviceId ?: "none"}"
+
 @Composable
 fun AiTurnItem(
     item: AiChatMessageItem,
     isActiveTurn: Boolean,
     runPhase: AiRunPhase,
+    runStatusLabel: String? = null,
     confirmedDeviceId: String? = null,
+    actionStates: Map<String, AiActionExecutionState> = emptyMap(),
     onSelectChoice: (selectionKind: String, selectionRef: String?, label: String, resourceId: String?) -> Unit,
     onSelectAddress: (addressId: String, label: String) -> Unit = { _, _ -> },
+    onEditAction: (actionKey: String, editing: Boolean) -> Unit = { _, _ -> },
+    onCancelAction: (actionKey: String) -> Unit = {},
+    onConfirmAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit,
     onOpenAddressBook: () -> Unit,
     modifier: Modifier = Modifier
@@ -86,12 +124,24 @@ fun AiTurnItem(
                 ),
                 color = scheme.primaryContainer
             ) {
-                Text(
-                    text = item.prompt,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = HcSpacing.base, vertical = HcSpacing.md)
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (item.hasImageAttachment) {
+                        Text(
+                            text = "Đã đính kèm 1 ảnh",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                    Text(
+                        text = item.prompt,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onPrimaryContainer
+                    )
+                }
             }
         }
 
@@ -119,12 +169,41 @@ fun AiTurnItem(
             }
 
             if (isActiveTurn && item.reply.isBlank() && runPhase != AiRunPhase.IDLE) {
-                AiRunStatusLabel(runPhase = runPhase)
+                AiRunStatusLabel(
+                    runPhase = runPhase,
+                    statusLabel = runStatusLabel,
+                    hasImage = item.hasImageAttachment,
+                    showSkeleton = true
+                )
             }
 
             if (item.reply.isNotBlank()) {
+                val isStreaming = isActiveTurn && runPhase == AiRunPhase.STREAMING
+                val hasDiagnosticCard = item.status == "COMPLETED" &&
+                    item.uiBlocks.any { it.type == "diagnostic_card" }
+                val hasPlanCards = item.status == "COMPLETED" &&
+                    item.uiBlocks.any { it.type == "maintenance_plan" }
+                val baseReply = when {
+                    hasDiagnosticCard && item.reply.trimStart().startsWith("Đánh giá sơ bộ thiết bị") ->
+                        "Mình đã phân tích sơ bộ từ thông tin và hình ảnh bạn gửi:"
+                    hasPlanCards && item.reply.contains("Kế hoạch bảo dưỡng") ->
+                        "Dưới đây là kế hoạch bảo dưỡng đề xuất cho các thiết bị của bạn:"
+                    else -> item.reply
+                }
+                val displayReply = if (isStreaming) {
+                    val blink = rememberInfiniteTransition(label = "stream_cursor")
+                    val cursorAlpha by blink.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0f,
+                        animationSpec = infiniteRepeatable(tween(450), RepeatMode.Reverse),
+                        label = "cursor_alpha"
+                    )
+                    if (cursorAlpha > 0.4f) "$baseReply ▍" else "$baseReply  "
+                } else {
+                    baseReply
+                }
                 Text(
-                    text = item.reply,
+                    text = displayReply,
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurface
                 )
@@ -173,11 +252,24 @@ fun AiTurnItem(
             if (item.uiBlocks.isNotEmpty() && item.status == "COMPLETED") {
                 Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
                     item.uiBlocks.forEach { block ->
+                        val aKey = when (block.type) {
+                            "maintenance_action" -> maintenanceActionKey(item.messageId, block)
+                            "maintenance_plan" -> maintenanceActionKey(
+                                item.messageId,
+                                block.copy(action = "create_maintenance_schedule")
+                            )
+                            else -> ""
+                        }
                         AiUiBlockCard(
                             block = block,
                             confirmedDeviceId = confirmedDeviceId,
+                            actionKey = aKey,
+                            actionState = if (aKey.isNotEmpty()) actionStates[aKey] else null,
                             onSelectChoice = onSelectChoice,
                             onSelectAddress = onSelectAddress,
+                            onEditAction = onEditAction,
+                            onCancelAction = onCancelAction,
+                            onConfirmAction = onConfirmAction,
                             onNavigateNative = onNavigateNative
                         )
                     }
@@ -188,30 +280,112 @@ fun AiTurnItem(
 }
 
 @Composable
-fun AiRunStatusLabel(runPhase: AiRunPhase, modifier: Modifier = Modifier) {
-    val label = when (runPhase) {
-        AiRunPhase.SUBMITTING -> "Đang gửi yêu cầu…"
-        AiRunPhase.QUEUED -> "Đang chuẩn bị phản hồi…"
-        AiRunPhase.RUNNING -> "Đang xử lý yêu cầu…"
+fun AiRunStatusLabel(
+    runPhase: AiRunPhase,
+    modifier: Modifier = Modifier,
+    statusLabel: String? = null,
+    hasImage: Boolean = false,
+    showSkeleton: Boolean = false
+) {
+    if (runPhase == AiRunPhase.IDLE) return
+    val scheme = MaterialTheme.colorScheme
+    val fallbackLabel = when (runPhase) {
+        AiRunPhase.SUBMITTING -> if (hasImage) "Đang gửi & phân tích hình ảnh…" else "Đang gửi yêu cầu…"
+        AiRunPhase.QUEUED -> "Đang tiếp nhận yêu cầu…"
+        AiRunPhase.RUNNING -> "Đang suy nghĩ & tra cứu…"
         AiRunPhase.STREAMING -> "Đang phản hồi…"
         AiRunPhase.RECONNECTING -> "Đang kết nối lại…"
         AiRunPhase.CANCELLING -> "Đang dừng…"
         AiRunPhase.IDLE -> return
     }
-    Text(
-        text = label,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.semantics { contentDescription = label }
+    val label = statusLabel?.takeIf { it.isNotBlank() } ?: fallbackLabel
+    val transition = rememberInfiniteTransition(label = "ai_thinking")
+    val pulseScale by transition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+        label = "pulse_scale"
     )
+    val shimmerAlpha by transition.animateFloat(
+        initialValue = 0.28f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Reverse),
+        label = "shimmer_alpha"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = label },
+        verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.scale(pulseScale)
+            ) {
+                repeat(3) { idx ->
+                    val dotAlpha by transition.animateFloat(
+                        initialValue = 0.3f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 600, delayMillis = idx * 150),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "dot_$idx"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(scheme.primary.copy(alpha = dotAlpha))
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.alpha(0.75f + 0.25f * shimmerAlpha)
+            )
+        }
+        if (showSkeleton && runPhase != AiRunPhase.CANCELLING) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(HcRadius.sm))
+                        .background(scheme.surfaceVariant.copy(alpha = shimmerAlpha))
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(HcRadius.sm))
+                        .background(scheme.surfaceVariant.copy(alpha = shimmerAlpha))
+                )
+            }
+        }
+    }
 }
 
 @Composable
 private fun AiUiBlockCard(
     block: AiUiBlockDto,
     confirmedDeviceId: String?,
+    actionKey: String = "",
+    actionState: AiActionExecutionState? = null,
     onSelectChoice: (selectionKind: String, selectionRef: String?, label: String, resourceId: String?) -> Unit,
     onSelectAddress: (addressId: String, label: String) -> Unit,
+    onEditAction: (actionKey: String, editing: Boolean) -> Unit = { _, _ -> },
+    onCancelAction: (actionKey: String) -> Unit = {},
+    onConfirmAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -552,14 +726,497 @@ private fun AiUiBlockCard(
                             color = scheme.primary
                         )
                     }
-                    if (block.type == "order_card") {
+                    if (block.type == "order_card" || block.type == "quotation_card") {
                         Spacer(Modifier.height(HcSpacing.xs))
+                        val targetDest = if (block.type == "quotation_card" && !block.requestId.isNullOrBlank()) {
+                            AiNativeDestination.QuotationReview(block.requestId)
+                        } else {
+                            AiNativeDestination.ActivityOrders
+                        }
                         OutlinedButton(
-                            onClick = { onNavigateNative(AiNativeDestination.ActivityOrders) },
+                            onClick = { onNavigateNative(targetDest) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Xem đơn hàng của tôi")
+                            Text(if (block.type == "order_card") "Xem đơn hàng của tôi" else "Xem & duyệt báo giá")
                         }
+                    }
+                }
+            }
+        }
+
+        "diagnostic_card" -> {
+            val isHazard = block.safetyStatus == "hazard"
+            val safetyBadge = when (block.safetyStatus?.lowercase()) {
+                "hazard" -> "Cảnh báo nguy hiểm" to scheme.error
+                "needs_professional_inspection" -> "Cần kỹ thuật viên" to scheme.tertiary
+                "caution" -> "Cần lưu ý" to scheme.secondary
+                "safe" -> "An toàn cơ bản" to scheme.primary
+                else -> null
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(HcRadius.md),
+                color = if (isHazard) scheme.errorContainer.copy(alpha = 0.4f) else scheme.surface,
+                border = BorderStroke(1.dp, if (isHazard) scheme.error else scheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(HcSpacing.base),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = block.title.ifBlank { "Đánh giá sơ bộ thiết bị" },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isHazard) scheme.onErrorContainer else scheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (safetyBadge != null) {
+                            Spacer(Modifier.width(HcSpacing.xs))
+                            Surface(
+                                shape = RoundedCornerShape(HcRadius.sm),
+                                color = safetyBadge.second.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = safetyBadge.first,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = safetyBadge.second,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (block.observations.isNotEmpty()) {
+                        Text("Quan sát:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        block.observations.forEach { obs ->
+                            Text("• $obs", style = MaterialTheme.typography.bodySmall, color = scheme.onSurface)
+                        }
+                    }
+                    if (block.possibleCauses.isNotEmpty()) {
+                        Text("Nguyên nhân có thể (chưa kết luận):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        block.possibleCauses.forEach { cause ->
+                            Text("• $cause", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        }
+                    }
+                    block.uncertainty?.let { u ->
+                        val uncLabel = when (u.lowercase()) {
+                            "low" -> "Thấp"
+                            "medium" -> "Trung bình"
+                            "high" -> "Cao"
+                            else -> u
+                        }
+                        Text(
+                            text = "Mức độ chưa chắc chắn: $uncLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    if (block.missingInformation.isNotEmpty()) {
+                        Text(
+                            text = "Cần bổ sung: ${block.missingInformation.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    block.recommendedNextStep?.let { step ->
+                        Text(
+                            text = "Bước khuyến nghị: $step",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isHazard) scheme.error else scheme.primary
+                        )
+                    }
+                    Text(
+                        text = "Đây là đánh giá sơ bộ, không thay thế kiểm tra trực tiếp của kỹ thuật viên.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        }
+
+        "maintenance_action" -> {
+            val state = actionState ?: AiActionExecutionState()
+            val isCreate = block.action == "create_maintenance_schedule"
+            var draftTitle by rememberSaveable(actionKey, block.title) { mutableStateOf(block.title) }
+            var draftCadence by rememberSaveable(actionKey, block.cadenceMonths) { mutableStateOf((block.cadenceMonths ?: 6).toString()) }
+            var draftDueOn by rememberSaveable(actionKey, block.dueOn) { mutableStateOf(block.dueOn.orEmpty()) }
+            var draftEnabled by rememberSaveable(actionKey, block.desiredEnabled) { mutableStateOf(block.desiredEnabled ?: true) }
+            var draftLeadDays by rememberSaveable(actionKey, block.reminderLeadTimeDays) { mutableStateOf((block.reminderLeadTimeDays ?: 7).toString()) }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(HcRadius.md),
+                color = scheme.surfaceVariant.copy(alpha = 0.35f),
+                border = BorderStroke(1.dp, if (state.status == AiActionStatus.SUCCEEDED) scheme.primary else scheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(HcSpacing.base),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                        Icon(
+                            imageVector = if (state.status == AiActionStatus.SUCCEEDED) Icons.Default.CheckCircle else Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isCreate) "Xác nhận tạo lịch bảo dưỡng" else block.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface
+                        )
+                    }
+                    if (!block.deviceLabel.isNullOrBlank()) {
+                        Text(
+                            text = "Thiết bị: ${block.deviceLabel}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    if (!isCreate) {
+                        if (!block.subtitle.isNullOrBlank()) {
+                            Text(text = "Lịch: ${block.subtitle}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurface)
+                        }
+                        val desiredLabel = if (block.desiredEnabled == true) "Bật nhắc nhở" else "Tắt nhắc nhở"
+                        val currentLabel = when (block.currentEnabled) {
+                            true -> "Đang bật"
+                            false -> "Đang tắt"
+                            null -> "Chưa rõ"
+                        }
+                        Text(
+                            text = "Trạng thái: $currentLabel → $desiredLabel",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface
+                        )
+                    } else if (state.status == AiActionStatus.EDITING) {
+                        OutlinedTextField(
+                            value = draftTitle,
+                            onValueChange = { draftTitle = it },
+                            label = { Text("Tên lịch bảo dưỡng") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = draftCadence,
+                                onValueChange = { draftCadence = it.filter(Char::isDigit).take(2) },
+                                label = { Text("Chu kỳ (tháng)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = draftLeadDays,
+                                onValueChange = { draftLeadDays = it.filter(Char::isDigit).take(2) },
+                                label = { Text("Nhắc trước (ngày)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = draftDueOn,
+                            onValueChange = { draftDueOn = it.take(10) },
+                            label = { Text("Ngày đến hạn (YYYY-MM-DD)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Bật nhắc nhở", style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = draftEnabled, onCheckedChange = { draftEnabled = it })
+                        }
+                    } else {
+                        Text(text = "Nội dung: $draftTitle", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+                        Text(
+                            text = "Chu kỳ: ${draftCadence.ifBlank { "6" }} tháng · Hạn đầu: $draftDueOn · Nhắc trước ${draftLeadDays.ifBlank { "7" }} ngày",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (draftEnabled) "Nhắc nhở: Bật" else "Nhắc nhở: Tắt",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (!state.message.isNullOrBlank()) {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when (state.status) {
+                                AiActionStatus.SUCCEEDED -> scheme.primary
+                                AiActionStatus.FAILED, AiActionStatus.RESULT_UNKNOWN -> scheme.error
+                                else -> scheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    when (state.status) {
+                        AiActionStatus.EXECUTING -> {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text("Đang xử lý yêu cầu…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        AiActionStatus.SUCCEEDED, AiActionStatus.CANCELLED -> Unit
+                        AiActionStatus.AWAITING_CONFIRMATION, AiActionStatus.EDITING, AiActionStatus.FAILED, AiActionStatus.RESULT_UNKNOWN, AiActionStatus.STALE -> {
+                            val canSubmit = !isCreate || (draftTitle.isNotBlank() && Regex("""\d{4}-\d{2}-\d{2}""").matches(draftDueOn))
+                            Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = {
+                                        val draft = if (isCreate) {
+                                            MaintenanceActionDraft(
+                                                title = draftTitle.trim(),
+                                                cadenceMonths = (draftCadence.toIntOrNull() ?: 6).coerceIn(1, 60),
+                                                dueOn = draftDueOn.trim(),
+                                                reminderEnabled = draftEnabled,
+                                                reminderLeadTimeDays = (draftLeadDays.toIntOrNull() ?: 7).coerceIn(0, 30)
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                        onConfirmAction(actionKey, block, draft)
+                                    },
+                                    enabled = canSubmit,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (state.status == AiActionStatus.FAILED || state.status == AiActionStatus.RESULT_UNKNOWN) "Thử lại" else "Xác nhận")
+                                }
+                                if (isCreate && state.status != AiActionStatus.RESULT_UNKNOWN && state.status != AiActionStatus.STALE) {
+                                    OutlinedButton(onClick = { onEditAction(actionKey, state.status != AiActionStatus.EDITING) }) {
+                                        Text(if (state.status == AiActionStatus.EDITING) "Xong" else "Sửa")
+                                    }
+                                }
+                                if (state.status != AiActionStatus.RESULT_UNKNOWN) {
+                                    OutlinedButton(onClick = { onCancelAction(actionKey) }) {
+                                        Text("Hủy")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        "maintenance_plan" -> {
+            val hasExisting = !block.resourceId.isNullOrBlank()
+            val canCreate = !hasExisting && !block.deviceId.isNullOrBlank()
+            val state = actionState ?: AiActionExecutionState()
+            var selected by rememberSaveable(actionKey) { mutableStateOf(canCreate) }
+            var editing by rememberSaveable(actionKey) {
+                mutableStateOf(canCreate && (block.dueOn.isNullOrBlank() || block.cadenceMonths == null))
+            }
+            var draftTitle by rememberSaveable(actionKey) { mutableStateOf(block.title) }
+            var draftDueOn by rememberSaveable(actionKey) { mutableStateOf(block.dueOn.orEmpty()) }
+            var draftCadence by rememberSaveable(actionKey) { mutableStateOf(block.cadenceMonths?.toString().orEmpty()) }
+            val priority = block.status?.uppercase()
+            val priorityLabel = when (priority) {
+                "HIGH" -> "Ưu tiên cao"
+                "MEDIUM" -> "Trung bình"
+                "LOW" -> "Thấp"
+                "UNVERIFIED" -> "Chưa xác minh"
+                else -> null
+            }
+            val priorityColor = when (priority) {
+                "HIGH" -> scheme.error
+                "MEDIUM" -> scheme.primary
+                else -> scheme.onSurfaceVariant
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(HcRadius.md),
+                color = scheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (selected && canCreate) scheme.primary.copy(alpha = 0.5f) else scheme.outlineVariant
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(HcSpacing.base),
+                    verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                    ) {
+                        if (canCreate) {
+                            Checkbox(
+                                checked = selected,
+                                onCheckedChange = { selected = it },
+                                enabled = state.status != AiActionStatus.EXECUTING &&
+                                    state.status != AiActionStatus.SUCCEEDED &&
+                                    state.status != AiActionStatus.RESULT_UNKNOWN
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Đã có lịch",
+                                tint = scheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = block.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurface
+                            )
+                            if (!block.deviceLabel.isNullOrBlank()) {
+                                Text(
+                                    text = block.deviceLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (priorityLabel != null) {
+                            Spacer(Modifier.width(HcSpacing.xs))
+                            Surface(
+                                shape = RoundedCornerShape(HcRadius.sm),
+                                color = priorityColor.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = priorityLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = priorityColor,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    val meta = listOfNotNull(
+                        block.subtitle,
+                        block.dueOn?.let { "Hạn: $it" },
+                        block.cadenceMonths?.let { "Chu kỳ: $it tháng" },
+                        if (hasExisting) "Đã có lịch" else null
+                    ).joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (canCreate && selected && state.status != AiActionStatus.SUCCEEDED && state.status != AiActionStatus.CANCELLED) {
+                        val needsInput = draftDueOn.isBlank() || draftCadence.isBlank()
+                        if (needsInput && !editing) {
+                            Text(
+                                text = "Cần chọn ngày đến hạn và chu kỳ trước khi tạo lịch.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.error
+                            )
+                        }
+                        if (editing) {
+                            OutlinedTextField(
+                                value = draftTitle,
+                                onValueChange = { draftTitle = it },
+                                label = { Text("Tên lịch bảo dưỡng") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                OutlinedTextField(
+                                    value = draftDueOn,
+                                    onValueChange = { draftDueOn = it.take(10) },
+                                    label = { Text("Ngày (YYYY-MM-DD)") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = draftCadence,
+                                    onValueChange = { draftCadence = it.filter(Char::isDigit).take(2) },
+                                    label = { Text("Chu kỳ (tháng)") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        if (!state.message.isNullOrBlank()) {
+                            Text(
+                                text = state.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = when (state.status) {
+                                    AiActionStatus.SUCCEEDED -> scheme.primary
+                                    AiActionStatus.FAILED, AiActionStatus.RESULT_UNKNOWN, AiActionStatus.STALE -> scheme.error
+                                    else -> scheme.onSurfaceVariant
+                                }
+                            )
+                        }
+
+                        if (state.status == AiActionStatus.EXECUTING) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text("Đang tạo lịch…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            val cadenceInt = draftCadence.toIntOrNull()
+                            val valid = draftTitle.isNotBlank() &&
+                                Regex("""\d{4}-\d{2}-\d{2}""").matches(draftDueOn.trim()) &&
+                                cadenceInt != null && cadenceInt in 1..60
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val draft = MaintenanceActionDraft(
+                                            title = draftTitle.trim(),
+                                            cadenceMonths = cadenceInt!!.coerceIn(1, 60),
+                                            dueOn = draftDueOn.trim(),
+                                            reminderEnabled = true,
+                                            reminderLeadTimeDays = (block.reminderLeadTimeDays ?: 7).coerceIn(0, 30)
+                                        )
+                                        onConfirmAction(
+                                            actionKey,
+                                            block.copy(action = "create_maintenance_schedule"),
+                                            draft
+                                        )
+                                    },
+                                    enabled = valid,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (state.status == AiActionStatus.FAILED || state.status == AiActionStatus.RESULT_UNKNOWN) "Thử lại" else "Tạo lịch")
+                                }
+                                if (state.status != AiActionStatus.RESULT_UNKNOWN && state.status != AiActionStatus.STALE) {
+                                    OutlinedButton(onClick = { editing = !editing }) {
+                                        Text(if (editing) "Xong" else "Sửa")
+                                    }
+                                }
+                            }
+                        }
+                    } else if (state.status == AiActionStatus.SUCCEEDED && !state.message.isNullOrBlank()) {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.primary
+                        )
                     }
                 }
             }
