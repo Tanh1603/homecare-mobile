@@ -154,25 +154,25 @@ class BookingViewModel(
             loadServices(null)
             return
         }
-        val categories = _catalogState.value.categories
+        val categories = _catalogState.value.categories.filter { it.active }
         val matched = when (hint.uppercase()) {
             "AC" -> categories.firstOrNull {
                 it.code.contains("AC", ignoreCase = true) ||
                     it.code.contains("AIR_CONDITIONER", ignoreCase = true) ||
                     it.name.contains("máy lạnh", ignoreCase = true) ||
                     it.name.contains("điều hòa", ignoreCase = true)
-            }?.code ?: "AC_CLEANING_MAINTENANCE"
+            }?.code
             "WASHER" -> categories.firstOrNull {
                 it.code.contains("WASH", ignoreCase = true) ||
                     it.name.contains("máy giặt", ignoreCase = true)
-            }?.code ?: "WASHING_MACHINE"
+            }?.code
             "WATER_PURIFIER" -> categories.firstOrNull {
                 it.code.contains("WATER_PURIFIER", ignoreCase = true) ||
                     it.name.contains("lọc nước", ignoreCase = true)
-            }?.code ?: "WATER_PURIFIER"
-            else -> categories.firstOrNull { it.code.equals(hint, ignoreCase = true) }?.code ?: hint
+            }?.code
+            else -> categories.firstOrNull { it.code.equals(hint, ignoreCase = true) }?.code
         }
-        loadServices(matched)
+        loadServices(matched?.takeIf { it.isNotBlank() })
     }
 
     fun updateSearchQuery(query: String, debounced: Boolean = true) {
