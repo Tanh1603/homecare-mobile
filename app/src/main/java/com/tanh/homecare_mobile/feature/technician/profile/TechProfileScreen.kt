@@ -21,11 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,12 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
 import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
@@ -247,7 +242,7 @@ fun TechProfileScreen(
                                 onClick = {},
                                 label = {
                                     Text(
-                                        com.tanh.homecare_mobile.core.format.formatSpecialtyLabel(spec),
+                                        formatSpecialtyLabel(spec),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 },

@@ -4,11 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
-import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPaymentSummaryDto
-import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPartsUsageDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPartsUsageDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingPaymentSummaryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingWarrantySnapshotsDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.FreeRescheduleRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.QuotationDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.RescheduleBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
@@ -306,7 +307,7 @@ class CustomerActivityViewModel(
         viewModelScope.launch {
             bookingRepository.freeReschedule(
                 bookingId,
-                com.tanh.homecare_mobile.feature.customer.service_booking.FreeRescheduleRequest(
+                FreeRescheduleRequest(
                     preferredStart,
                     preferredEnd,
                     reason

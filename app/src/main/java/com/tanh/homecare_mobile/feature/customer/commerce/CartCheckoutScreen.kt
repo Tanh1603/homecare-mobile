@@ -43,7 +43,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,15 +53,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.ui.components.LocalNetworkAvailable
+import com.tanh.homecare_mobile.ui.components.formatVnd
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -245,7 +245,7 @@ fun CartCheckoutScreen(
                                 }
                             }
                             Text(
-                                text = com.tanh.homecare_mobile.ui.components.formatVnd(grandTotal),
+                                text = formatVnd(grandTotal),
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
@@ -260,7 +260,7 @@ fun CartCheckoutScreen(
                         Button(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = com.tanh.homecare_mobile.ui.theme.HcTouchTarget.buttonHeight),
+                                .heightIn(min = HcTouchTarget.buttonHeight),
                             shape = RoundedCornerShape(12.dp),
                             enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable &&
                                     !hasIncompatiblePart &&

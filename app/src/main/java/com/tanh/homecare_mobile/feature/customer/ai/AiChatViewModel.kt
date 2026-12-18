@@ -2,6 +2,8 @@ package com.tanh.homecare_mobile.feature.customer.ai
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -10,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 class AiChatViewModel(
     private val repository: AiRepository
@@ -221,7 +222,7 @@ class AiChatViewModel(
                     metadata = mapOf("action_type" to actionType)
                 )
             }.onFailure { err ->
-                val isNetwork = err is java.io.IOException
+                val isNetwork = err is IOException
                 val isStale = err is IllegalStateException && err.message?.startsWith("STALE:") == true
                 _uiState.update { state ->
                     state.copy(

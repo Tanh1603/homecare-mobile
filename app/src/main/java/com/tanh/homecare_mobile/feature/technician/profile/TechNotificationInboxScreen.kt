@@ -34,7 +34,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +59,8 @@ import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
+import java.net.URI
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -76,7 +76,7 @@ data class TechNotificationItem(
 private fun extractBookingId(dto: NotificationItemDto): String? {
     val link = dto.deeplink?.trim().orEmpty()
     if (link.isNotBlank()) {
-        val uri = runCatching { java.net.URI(link) }.getOrNull()
+        val uri = runCatching { URI(link) }.getOrNull()
         val segments = (uri?.path ?: "").split('/').filter(String::isNotBlank)
         val customScheme = uri?.scheme.equals("homecare", ignoreCase = true) && !uri?.host.isNullOrBlank()
         val target = if (customScheme) uri?.host else segments.firstOrNull()

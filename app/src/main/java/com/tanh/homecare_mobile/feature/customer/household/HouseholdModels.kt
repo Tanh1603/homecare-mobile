@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
+import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -135,7 +136,7 @@ data class DeviceLifecycleDto(
 )
 
 data class CompatiblePartRecommendationDto(
-    val product: com.tanh.homecare_mobile.feature.customer.commerce.ProductDto,
+    val product: ProductDto,
     val compatibilityStatus: String,
     val source: String? = null
 )

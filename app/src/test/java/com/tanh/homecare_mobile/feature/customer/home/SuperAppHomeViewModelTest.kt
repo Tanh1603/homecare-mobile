@@ -1,6 +1,10 @@
 package com.tanh.homecare_mobile.feature.customer.home
 
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse
 import com.tanh.homecare_mobile.feature.customer.commerce.PriceDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
@@ -112,26 +116,26 @@ class SuperAppHomeViewModelTest {
         }
 
         override suspend fun createOrder(
-            items: List<com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest>,
+            items: List<OrderLineRequest>,
             shippingAddress: String
-        ): Result<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse> =
+        ): Result<OrderResponse> =
             Result.failure(NotImplementedError())
 
         override suspend fun listOrders(
             page: Int,
             size: Int
-        ): Result<List<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>> =
+        ): Result<List<OrderResponse>> =
             Result.success(emptyList())
 
         override suspend fun getOrder(
             orderId: String
-        ): Result<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse> =
+        ): Result<OrderResponse> =
             Result.failure(NotImplementedError())
 
         override suspend fun createPaymentAttempt(
             orderId: String,
             returnUrl: String
-        ): Result<com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse> =
+        ): Result<PaymentAttemptResponse> =
             Result.failure(NotImplementedError())
 
         override suspend fun createOrderReturn(
@@ -140,7 +144,7 @@ class SuperAppHomeViewModelTest {
             returnType: String,
             quantity: Int,
             reason: String
-        ): Result<com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse> =
+        ): Result<OrderReturnResponse> =
             Result.failure(NotImplementedError())
     }
 

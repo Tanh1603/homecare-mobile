@@ -1,6 +1,5 @@
 package com.tanh.homecare_mobile.navigation
 
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -12,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -21,6 +19,7 @@ import androidx.navigation.navArgument
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.media.ContentUriMediaSource
+import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
 import com.tanh.homecare_mobile.feature.technician.TechnicianDependencies
 import com.tanh.homecare_mobile.feature.technician.TechnicianMainScaffold
@@ -33,6 +32,7 @@ import com.tanh.homecare_mobile.feature.technician.jobs.TechWorkExecutionSheet
 import com.tanh.homecare_mobile.feature.technician.profile.TechNotificationInboxScreen
 import com.tanh.homecare_mobile.feature.technician.profile.TechProfileScreen
 import com.tanh.homecare_mobile.feature.technician.schedule.TechScheduleCalendarScreen
+import com.tanh.homecare_mobile.ui.components.HcImagePreviewDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -194,7 +194,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
 
         var previewIssueImageUrl by remember { mutableStateOf<String?>(null) }
         previewIssueImageUrl?.let { url ->
-            com.tanh.homecare_mobile.ui.components.HcImagePreviewDialog(
+            HcImagePreviewDialog(
                 model = url,
                 contentDescription = "Ảnh sự cố",
                 onDismiss = { previewIssueImageUrl = null }
@@ -221,7 +221,7 @@ internal fun NavGraphBuilder.technicianNavGraph(
                         .onFailure { error ->
                             Toast.makeText(
                                 context,
-                                com.tanh.homecare_mobile.core.network.ErrorCodeMapper.toUserMessage(
+                                ErrorCodeMapper.toUserMessage(
                                     error,
                                     "Không thể tải ảnh sự cố."
                                 ),

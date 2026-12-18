@@ -1,7 +1,10 @@
 package com.tanh.homecare_mobile.feature.customer.ai
 
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -193,7 +196,7 @@ class AiAssistantUnitTest {
 
     @Test
     fun composerBlockedWhileHistoryLoadingAndWhenReconnectExhaustedWithActiveRun() = runTest {
-        val historyGate = kotlinx.coroutines.CompletableDeferred<AiResult<AiConversationMessagesDto>>()
+        val historyGate = CompletableDeferred<AiResult<AiConversationMessagesDto>>()
         var createRunCalls = 0
         val repo = object : AiRepository {
             override suspend fun createConversation(): AiResult<AiConversationDto> =
@@ -213,7 +216,7 @@ class AiAssistantUnitTest {
             override suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
                 AiResult.Success(AiTurnViewDto(runId = runId, messageId = "msg-1", version = 1, status = "CANCELLED"))
             override fun streamRun(conversationId: String, runId: String, lastEventId: String?): Flow<AiStreamEvent> = flow {
-                throw java.io.IOException("connection dropped")
+                throw IOException("connection dropped")
             }
         }
 
@@ -250,7 +253,7 @@ class AiAssistantUnitTest {
 
     @Test
     fun stopResponseIgnoredWhenConversationSwitchedAnd409ErrorPreserved() = runTest {
-        val cancelGate = kotlinx.coroutines.CompletableDeferred<AiResult<AiTurnViewDto>>()
+        val cancelGate = CompletableDeferred<AiResult<AiTurnViewDto>>()
         var failConflict = true
         val repo = object : AiRepository {
             override suspend fun createConversation(): AiResult<AiConversationDto> =
@@ -288,7 +291,7 @@ class AiAssistantUnitTest {
             override suspend fun cancelRun(conversationId: String, runId: String): AiResult<AiTurnViewDto> =
                 cancelGate.await()
             override fun streamRun(conversationId: String, runId: String, lastEventId: String?): Flow<AiStreamEvent> = flow {
-                kotlinx.coroutines.awaitCancellation()
+                awaitCancellation()
             }
         }
 
@@ -549,7 +552,7 @@ class AiAssistantUnitTest {
                 seenKeys += idemKey
                 if (failIoOnce) {
                     failIoOnce = false
-                    Result.failure(java.io.IOException("timeout"))
+                    Result.failure(IOException("timeout"))
                 } else {
                     Result.success("Đã tạo lịch bảo dưỡng.")
                 }
@@ -602,7 +605,7 @@ class AiAssistantUnitTest {
             val rotSeen = mutableListOf<String>()
             vm.confirmMaintenanceAction(rotKey, "create_maintenance_schedule", payloadSignature = "sig-A") { k ->
                 rotSeen += k
-                Result.failure(java.io.IOException("timeout"))
+                Result.failure(IOException("timeout"))
             }
             advanceUntilIdle()
             assertEquals(AiActionStatus.RESULT_UNKNOWN, vm.uiState.value.actionStates[rotKey]?.status)

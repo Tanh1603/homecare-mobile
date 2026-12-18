@@ -1,5 +1,19 @@
 package com.tanh.homecare_mobile.feature.customer.household
 
+import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
+import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.PartCompatibilityResultDto
+import com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
+import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
+import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -136,7 +150,7 @@ class HouseholdViewModelTest {
         assertEquals("part-verified", parts[0].product.id)
         assertEquals("UNKNOWN", parts[1].compatibilityStatus)
 
-        val cartManager = com.tanh.homecare_mobile.feature.customer.commerce.CartManager()
+        val cartManager = CartManager()
         cartManager.clearAndAdd(parts[0].product, 1, targetDeviceId = "dev-1")
         assertEquals("dev-1", cartManager.items.value.first().targetDeviceId)
     }
@@ -335,7 +349,7 @@ class HouseholdViewModelTest {
     }
 
     private fun completionBooking(id: String, deviceId: String, status: String) =
-        com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto(
+        BookingDto(
             id = id,
             serviceId = "service-1",
             deviceId = deviceId,
@@ -344,27 +358,27 @@ class HouseholdViewModelTest {
         )
 
     private class FakeCompletionBookingRepository(
-        private val bookings: List<com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto>
-    ) : com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository {
+        private val bookings: List<BookingDto>
+    ) : BookingRepository {
         var requestedStatus: String? = "not-called"
 
         override suspend fun listServices(category: String?) =
-            Result.success(emptyList<com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto>())
+            Result.success(emptyList<ServiceOfferingDto>())
 
         override suspend fun getProvider(providerId: String) =
-            Result.failure<com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto>(NotImplementedError())
+            Result.failure<ProviderDto>(NotImplementedError())
 
         override suspend fun createBooking(
-            request: com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
-        ) = Result.failure<com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto>(NotImplementedError())
+            request: CreateBookingRequest
+        ) = Result.failure<BookingDto>(NotImplementedError())
 
         override suspend fun listBookings(status: String?) = Result.success(bookings).also { requestedStatus = status }
 
         override suspend fun getBooking(bookingId: String) =
-            Result.failure<com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto>(NotImplementedError())
+            Result.failure<BookingDto>(NotImplementedError())
     }
 
-    private class FakeCommerceRepository : com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository {
+    private class FakeCommerceRepository : CommerceRepository {
         override suspend fun getProducts(
             query: String?,
             category: String?,
@@ -376,14 +390,14 @@ class HouseholdViewModelTest {
             sort: String?
         ) = Result.success(
             listOf(
-                com.tanh.homecare_mobile.feature.customer.commerce.ProductDto(
+                ProductDto(
                     id = "part-unknown",
                     merchantId = "m-1",
                     name = "Lưới lọc chưa xác minh",
                     category = "AC",
                     productType = "SMALL_PART"
                 ),
-                com.tanh.homecare_mobile.feature.customer.commerce.ProductDto(
+                ProductDto(
                     id = "part-verified",
                     merchantId = "m-1",
                     name = "Lưới lọc Daikin chuẩn",
@@ -399,23 +413,23 @@ class HouseholdViewModelTest {
             deviceBrand: String,
             deviceModel: String
         ) = Result.success(
-            com.tanh.homecare_mobile.feature.customer.commerce.PartCompatibilityResultDto(
+            PartCompatibilityResultDto(
                 partProductId = partProductId,
                 status = if (partProductId == "part-verified") "VERIFIED_COMPATIBLE" else "UNKNOWN",
                 source = if (partProductId == "part-verified") "CURATED_PILOT" else "UNMAPPED"
             )
         )
 
-        override suspend fun getFeaturedServices() = Result.success(emptyList<com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto>())
-        override suspend fun getProductDetail(productId: String) = Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.ProductDto>(Exception("unused"))
-        override suspend fun createOrder(items: List<com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest>, shippingAddress: String) =
-            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>(Exception("unused"))
-        override suspend fun listOrders(page: Int, size: Int) = Result.success(emptyList<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>())
-        override suspend fun getOrder(orderId: String) = Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>(Exception("unused"))
+        override suspend fun getFeaturedServices() = Result.success(emptyList<ServiceOfferingItemDto>())
+        override suspend fun getProductDetail(productId: String) = Result.failure<ProductDto>(Exception("unused"))
+        override suspend fun createOrder(items: List<OrderLineRequest>, shippingAddress: String) =
+            Result.failure<OrderResponse>(Exception("unused"))
+        override suspend fun listOrders(page: Int, size: Int) = Result.success(emptyList<OrderResponse>())
+        override suspend fun getOrder(orderId: String) = Result.failure<OrderResponse>(Exception("unused"))
         override suspend fun createPaymentAttempt(orderId: String, returnUrl: String) =
-            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse>(Exception("unused"))
+            Result.failure<PaymentAttemptResponse>(Exception("unused"))
         override suspend fun createOrderReturn(orderId: String, lineId: String, returnType: String, quantity: Int, reason: String) =
-            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse>(Exception("unused"))
+            Result.failure<OrderReturnResponse>(Exception("unused"))
     }
 
     private class FakeHouseholdRepository(

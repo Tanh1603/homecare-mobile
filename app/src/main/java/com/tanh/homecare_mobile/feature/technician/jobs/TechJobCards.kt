@@ -20,17 +20,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
@@ -58,9 +57,6 @@ import com.tanh.homecare_mobile.ui.components.HcSingleLineText
 import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
-import com.tanh.homecare_mobile.ui.theme.HcStatusInfoDark
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessDark
-import com.tanh.homecare_mobile.ui.theme.HcStatusWarningDark
 import com.tanh.homecare_mobile.ui.theme.HcTypography
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
@@ -90,130 +86,84 @@ internal fun dialCustomerForBooking(context: Context, job: BookingDto) {
 }
 
 @Composable
-internal fun ShiftCommandHeroCard(
-    technicianTitle: String,
-    isOnline: Boolean,
+internal fun ShiftMetricsStrip(
     inProgressCount: Int,
     assignedCount: Int,
     completedCount: Int,
-    onRefresh: () -> Unit
+    modifier: Modifier = Modifier
 ) {
     val semantic = MaterialTheme.hcSemanticColors
-    val shiftStatusTint = if (isOnline) semantic.heroSuccess else semantic.heroWarning
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(HcRadius.lg),
-        border = BorderStroke(1.dp, semantic.onHeroContainer.copy(alpha = 0.14f)),
-        colors = CardDefaults.cardColors(containerColor = semantic.heroContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.card)
+        color = scheme.surface,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        tonalElevation = HcElevation.none
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(HcSpacing.base)
+                .padding(vertical = HcSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Bolt,
-                            contentDescription = null,
-                            tint = shiftStatusTint,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(HcSpacing.xs))
-                        Text(
-                            text = stringResource(
-                                if (isOnline) R.string.tech_hero_status_online else R.string.tech_hero_status_offline
-                            ),
-                            color = shiftStatusTint,
-                            style = HcTypography.badgeLabel
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = technicianTitle,
-                        color = semantic.onHeroContainer,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                IconButton(onClick = onRefresh) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.tech_action_refresh),
-                        tint = semantic.onHeroContainer.copy(alpha = 0.85f)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(HcSpacing.md))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HeroMetricBox(
-                    label = stringResource(R.string.tech_metric_in_progress),
-                    count = inProgressCount,
-                    accentColor = HcStatusInfoDark,
-                    onHeroContainer = semantic.onHeroContainer,
-                    modifier = Modifier.weight(1f)
-                )
-                HeroMetricBox(
-                    label = stringResource(R.string.tech_metric_assigned),
-                    count = assignedCount,
-                    accentColor = HcStatusWarningDark,
-                    onHeroContainer = semantic.onHeroContainer,
-                    modifier = Modifier.weight(1f)
-                )
-                HeroMetricBox(
-                    label = stringResource(R.string.tech_metric_completed),
-                    count = completedCount,
-                    accentColor = HcStatusSuccessDark,
-                    onHeroContainer = semantic.onHeroContainer,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            CompactMetricCell(
+                label = stringResource(R.string.tech_metric_in_progress),
+                count = inProgressCount,
+                accentColor = semantic.info,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(28.dp)
+                    .background(scheme.outlineVariant)
+            )
+            CompactMetricCell(
+                label = stringResource(R.string.tech_metric_assigned),
+                count = assignedCount,
+                accentColor = semantic.warning,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(28.dp)
+                    .background(scheme.outlineVariant)
+            )
+            CompactMetricCell(
+                label = stringResource(R.string.tech_metric_completed),
+                count = completedCount,
+                accentColor = semantic.success,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
 
 @Composable
-private fun HeroMetricBox(
+private fun CompactMetricCell(
     label: String,
     count: Int,
     accentColor: Color,
-    onHeroContainer: Color,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(HcRadius.md),
-        color = onHeroContainer.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, onHeroContainer.copy(alpha = 0.16f))
+    Column(
+        modifier = modifier.padding(horizontal = HcSpacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = HcSpacing.sm),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = count.toString(),
-                style = HcTypography.metricValue,
-                color = accentColor
-            )
-            Text(
-                text = label,
-                style = HcTypography.captionLabel,
-                color = onHeroContainer.copy(alpha = 0.88f)
-            )
-        }
+        Text(
+            text = count.toString(),
+            style = HcTypography.metricValue.copy(fontSize = 18.sp, lineHeight = 22.sp),
+            color = accentColor
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 
@@ -274,10 +224,10 @@ internal fun ActiveJobCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.md),
+        shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.none)
     ) {
         Column(modifier = Modifier.padding(HcSpacing.base)) {
             Row(
@@ -287,9 +237,9 @@ internal fun ActiveJobCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(HcRadius.sm))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .padding(horizontal = 10.dp, vertical = HcSpacing.xs)
+                        .clip(RoundedCornerShape(HcRadius.full))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
                 ) {
                     Text(
                         text = if (job.purpose == "DIAGNOSTIC") {
@@ -301,7 +251,7 @@ internal fun ActiveJobCard(
                                 completedSteps
                             )
                         },
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = HcTypography.badgeLabel
                     )
                 }
@@ -316,7 +266,7 @@ internal fun ActiveJobCard(
             Spacer(modifier = Modifier.height(HcSpacing.sm))
 
             Text(
-                text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
+                text = formatBookingServiceName(job.serviceName, job.purpose),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 2,
@@ -444,10 +394,10 @@ internal fun AssignedJobCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.md),
+        shape = RoundedCornerShape(HcRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.none)
     ) {
         Column(modifier = Modifier.padding(HcSpacing.base)) {
             Row(
@@ -506,7 +456,7 @@ internal fun AssignedJobCard(
             Spacer(modifier = Modifier.height(HcSpacing.sm))
 
             Text(
-                text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(job.serviceName, job.purpose),
+                text = formatBookingServiceName(job.serviceName, job.purpose),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -523,7 +473,7 @@ internal fun AssignedJobCard(
                     )
                     Spacer(modifier = Modifier.width(HcSpacing.xs))
                     Text(
-                        text = com.tanh.homecare_mobile.core.format.formatLocalBookingTime(job.preferredStart) ?: job.preferredStart,
+                        text = formatLocalBookingTime(job.preferredStart) ?: job.preferredStart,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

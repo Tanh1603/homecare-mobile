@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -148,7 +149,7 @@ fun HcPrimaryButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = com.tanh.homecare_mobile.ui.theme.HcTouchTarget.buttonHeight),
+            .heightIn(min = HcTouchTarget.buttonHeight),
         enabled = enabled && !isLoading,
         shape = RoundedCornerShape(HcRadius.md),
         colors = ButtonDefaults.buttonColors(
@@ -167,7 +168,7 @@ fun HcPrimaryButton(
                 text = text,
                 maxLines = 2,
                 softWrap = true,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -185,7 +186,7 @@ fun HcOutlinedButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = com.tanh.homecare_mobile.ui.theme.HcTouchTarget.buttonHeight),
+            .heightIn(min = HcTouchTarget.buttonHeight),
         enabled = enabled,
         shape = RoundedCornerShape(HcRadius.md),
         border = BorderStroke(
@@ -208,7 +209,7 @@ fun HcOutlinedButton(
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             softWrap = true,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -237,7 +238,7 @@ fun HcGhostButton(
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             softWrap = true,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }

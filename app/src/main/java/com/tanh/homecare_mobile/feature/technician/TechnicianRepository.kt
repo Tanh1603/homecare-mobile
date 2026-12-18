@@ -1,15 +1,16 @@
 package com.tanh.homecare_mobile.feature.technician
 
-import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
-import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
-
 import com.tanh.homecare_mobile.core.auth.HomeCareSupabaseClient
+import com.tanh.homecare_mobile.core.format.updateDynamicServiceCategories
 import com.tanh.homecare_mobile.core.network.EtagStore
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
+import kotlinx.coroutines.CancellationException
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.Locale
 
 class TechnicianRepository(
     private val apiService: TechnicianApiService
@@ -273,11 +274,11 @@ class TechnicianRepository(
         fileName: String,
         contentType: String,
         bytes: ByteArray
-    ): Result<com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto> {
+    ): Result<WorkEvidenceDto> {
         return try {
             val mediaType = contentType.toMediaTypeOrNull() ?: "image/jpeg".toMediaTypeOrNull()
             val body = bytes.toRequestBody(mediaType)
-            val part = okhttp3.MultipartBody.Part.createFormData("file", fileName, body)
+            val part = MultipartBody.Part.createFormData("file", fileName, body)
             val response = apiService.uploadWorkEvidence(bookingId, part)
             val remote = response.body()?.data
             if (response.isSuccessful && remote != null) {
@@ -392,7 +393,7 @@ class TechnicianRepository(
             } else {
                 Result.failure(Exception("Không tải được danh mục dịch vụ"))
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
