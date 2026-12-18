@@ -5,6 +5,9 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategory
 @Volatile
 private var dynamicCategoryLabels: Map<String, String> = emptyMap()
 
+@Volatile
+private var dynamicCategoryIcons: Map<String, String> = emptyMap()
+
 /**
  * Fallback labels only for legacy/historical category codes before the DB catalog
  * finishes loading or when formatting inactive historical records.
@@ -37,7 +40,7 @@ private val RAW_WITH_PURPOSE_REGEX = Regex("""^([A-Z][A-Z0-9_]*)\s*\(([A-Z_]+)\)
 private val RAW_CODE_REGEX = Regex("""^[A-Z][A-Z0-9_]{2,}$""")
 
 internal fun updateDynamicServiceCategories(categories: List<ServiceCategoryDto>) {
-    val updated = buildMap(categories.size) {
+    val updatedLabels = buildMap(categories.size) {
         categories.forEach { cat ->
             val code = cat.code.trim().uppercase()
             val name = cat.name.trim()
@@ -46,7 +49,23 @@ internal fun updateDynamicServiceCategories(categories: List<ServiceCategoryDto>
             }
         }
     }
-    dynamicCategoryLabels = updated
+    val updatedIcons = buildMap(categories.size) {
+        categories.forEach { cat ->
+            val code = cat.code.trim().uppercase()
+            val icon = cat.iconKey?.trim()?.takeIf { it.isNotEmpty() }
+                ?: cat.iconName?.trim()?.takeIf { it.isNotEmpty() }
+            if (code.isNotEmpty() && icon != null) {
+                put(code, icon)
+            }
+        }
+    }
+    dynamicCategoryLabels = updatedLabels
+    dynamicCategoryIcons = updatedIcons
+}
+
+fun resolveServiceCategoryIconKey(categoryCode: String?): String? {
+    val code = categoryCode?.trim()?.uppercase().orEmpty()
+    return if (code.isEmpty()) null else dynamicCategoryIcons[code]
 }
 
 internal fun clearDynamicServiceCategories() {

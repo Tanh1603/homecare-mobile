@@ -60,7 +60,8 @@ fun HcInlineRatingBadge(
     ratingAvg: Double?,
     reviewCount: Int,
     scopeLabel: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showScopeWhenEmpty: Boolean = true
 ) {
     val scheme = MaterialTheme.colorScheme
     val semantic = MaterialTheme.hcSemanticColors
@@ -113,7 +114,7 @@ fun HcInlineRatingBadge(
                 )
             }
         }
-        if (!scopeLabel.isNullOrBlank()) {
+        if (!scopeLabel.isNullOrBlank() && (hasReviews || showScopeWhenEmpty)) {
             Text(
                 text = scopeLabel,
                 style = MaterialTheme.typography.labelSmall,

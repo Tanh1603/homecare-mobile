@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.resolveServiceCategoryIconKey
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
@@ -91,6 +92,8 @@ import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcSemanticPill
+import com.tanh.homecare_mobile.ui.components.HcServiceCard
+import com.tanh.homecare_mobile.ui.components.ServiceCardMode
 import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -748,128 +751,25 @@ private fun FeaturedServiceHomeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isQuoteRequired = service.isQuoteRequired
     val thumbUrl = service.thumbnailUrl
         ?.takeIf { it.isNotBlank() }
         ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
 
-    HcCatalogCardSurface(
+    HcServiceCard(
+        name = service.name,
+        categoryLabel = formatBookingServiceName(service.category),
+        categoryIconKey = resolveServiceCategoryIconKey(service.category),
+        thumbnailUrl = thumbUrl,
+        providerName = service.providerName,
+        ratingAvg = service.providerRatingAvg,
+        reviewCount = service.providerReviewCount,
+        formattedPrice = service.formattedPrice,
+        isQuoteRequired = service.isQuoteRequired,
+        mode = ServiceCardMode.Compact,
+        durationMinutes = service.estimatedDurationMinutes,
         onClick = onClick,
         modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(HcSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(HcSpacing.md),
-            verticalAlignment = Alignment.Top
-        ) {
-            HcNetworkImage(
-                model = thumbUrl,
-                contentDescription = service.name,
-                compactFallback = true,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(HcRadius.md))
-            )
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = formatBookingServiceName(service.category),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = HcSpacing.xs)
-                    )
-
-                    HcSemanticPill(
-                        text = if (isQuoteRequired) "Khảo sát báo giá" else "Đặt trực tiếp",
-                        containerColor = if (isQuoteRequired) {
-                            MaterialTheme.hcSemanticColors.infoContainer
-                        } else {
-                            MaterialTheme.hcSemanticColors.successContainer
-                        },
-                        contentColor = if (isQuoteRequired) {
-                            MaterialTheme.hcSemanticColors.info
-                        } else {
-                            MaterialTheme.hcSemanticColors.success
-                        }
-                    )
-                }
-
-                Text(
-                    text = service.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Storefront,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = service.providerName?.takeIf { it.isNotBlank() } ?: "Đơn vị đối tác HomeCare",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                HcInlineRatingBadge(
-                    ratingAvg = service.providerRatingAvg,
-                    reviewCount = service.providerReviewCount,
-                    scopeLabel = "Đánh giá đơn vị cung cấp"
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HcCatalogPriceText(
-                        text = service.formattedPrice,
-                        modifier = Modifier.weight(1f).padding(end = HcSpacing.xs)
-                    )
-
-                    val duration = service.estimatedDurationMinutes
-                    if (duration != null && duration > 0) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "~$duration phút",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable
