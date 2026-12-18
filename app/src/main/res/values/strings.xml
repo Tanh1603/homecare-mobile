@@ -1,3 +1,106 @@
 <resources>
     <string name="app_name">homecare-mobile</string>
+
+    <!-- Common State & Components -->
+    <string name="common_loading_data">Đang tải dữ liệu…</string>
+    <string name="common_error_title">Đã xảy ra lỗi</string>
+    <string name="common_correlation_id">Mã tra cứu: %1$s</string>
+    <string name="common_retry">Thử lại</string>
+    <string name="offline_banner_message">Không có kết nối mạng — một số thao tác bị tạm khóa</string>
+    <string name="price_warranty_zero_cost">0 ₫ (Bảo hành chính hãng)</string>
+    <string name="dispatch_mode_warranty">Bảo hành chính hãng 0 ₫</string>
+    <string name="dispatch_mode_preferred">Thợ quen (+25đ Ưu tiên)</string>
+    <string name="dispatch_mode_standard_ai">AI Auto-Dispatch thợ gần nhất</string>
+
+    <!-- Technician App Chrome & Shift Command -->
+    <string name="tech_brand_name">HomeCare Pro</string>
+    <string name="tech_shift_pill_online">TRỰC CA</string>
+    <string name="tech_shift_pill_offline">TẠM NGHỈ</string>
+    <string name="tech_notifications_desc">Thông báo điều phối</string>
+    <string name="tech_shift_toggle_desc">Trạng thái trực nhận đơn</string>
+
+    <!-- Technician Jobs Dashboard & Cards -->
+    <string name="tech_hero_status_online">ĐANG TRỰC NHẬN ĐƠN</string>
+    <string name="tech_hero_status_offline">ĐANG TẠM NGHỈ NHẬN ĐƠN</string>
+    <string name="tech_action_refresh">Làm mới</string>
+    <string name="tech_metric_in_progress">Đang sửa</string>
+    <string name="tech_metric_assigned">Chờ xử lý</string>
+    <string name="tech_metric_completed">Hoàn thành</string>
+    <string name="tech_section_in_progress">CA ĐANG TÁC NGHIỆP TẠI HIỆN TRƯỜNG (%1$d)</string>
+    <string name="tech_section_assigned">LỊCH HẸN ĐÃ PHÂN CÔNG (%1$d)</string>
+    <string name="tech_jobs_empty_message">Hiện tại bạn đã xử lý xong các đơn được giao</string>
+
+    <string name="job_purpose_diagnostic">Khảo sát thiết bị</string>
+    <string name="job_purpose_repair">Thực hiện sửa chữa</string>
+    <string name="job_purpose_installation">Lắp đặt thiết bị</string>
+    <string name="job_purpose_warranty_rework">Xử lý bảo hành</string>
+    <string name="job_purpose_default">Dịch vụ kỹ thuật</string>
+
+    <string name="tech_survey_step_arrived">Lịch khảo sát · Xác nhận đã đến nơi</string>
+    <string name="tech_survey_step_diagnosed">Lịch khảo sát · Ghi kết quả</string>
+    <string name="tech_survey_step_recorded">Đã ghi kết quả khảo sát</string>
+    <string name="tech_survey_step_default">Lịch khảo sát</string>
+    <string name="tech_repair_step_arrived">Bước 1/4: Check-in Đã đến nơi</string>
+    <string name="tech_repair_step_diagnosed">Bước 2/4: Chẩn đoán &amp; Báo giá vật tư</string>
+    <string name="tech_repair_step_in_progress">Bước 3/4: Tiến hành sửa chữa</string>
+    <string name="tech_repair_step_finish">Bước 4/4: Nghiệm thu &amp; Hoàn tất</string>
+
+    <string name="tech_badge_diagnostic_upper">KHẢO SÁT THIẾT BỊ</string>
+    <string name="tech_badge_purpose_step">%1$s • BƯỚC %2$d/4</string>
+    <string name="tech_badge_warranty">BẢO HÀNH</string>
+    <string name="tech_default_service_active">Dịch vụ bảo dưỡng &amp; sửa chữa</string>
+    <string name="tech_default_service_assigned">Sửa chữa kỹ thuật tại nhà</string>
+    <string name="tech_appointment_customer_prefix">Hẹn khách: %1$s</string>
+    <string name="tech_action_detail">Chi tiết</string>
+    <string name="tech_action_arrive_diagnostic">Đến nơi khảo sát</string>
+    <string name="tech_action_arrive_default">Xác nhận đã đến nơi</string>
+
+    <!-- Technician Job Detail, Execution Sheet & History -->
+    <string name="tech_workflow_4_step_title">QUY TRÌNH TÁC NGHIỆP CHUẨN 4 BƯỚC</string>
+    <string name="tech_work_extra_cost_notice">Đề xuất %1$s sẽ được gửi cho khách duyệt. Chỉ tiếp tục sau khi khách xác nhận trên ứng dụng.</string>
+    <string name="tech_work_quick_notes_title">Mẫu ghi chú thao tác nhanh:</string>
+    <string name="tech_history_hero_title">TỔNG GIÁ TRỊ ĐƠN HOÀN THÀNH</string>
+    <string name="tech_history_hero_subtitle">Giá trị đơn khách hàng (chưa gồm đối soát thù lao KTV)</string>
+    <string name="tech_history_reload_desc">Tải lại</string>
+    <string name="tech_history_completed_count">%1$d ca</string>
+    <string name="tech_history_completed_label">Đơn hoàn thành</string>
+    <string name="tech_history_search_label">Tìm theo mã đơn …</string>
+    <string name="tech_history_search_placeholder">Nhập mã #BK hoặc tên đường…</string>
+
+    <!-- Customer Role Gate -->
+    <string name="role_unknown">Không xác định</string>
+    <string name="role_gate_title">Tài khoản không thuộc Ứng dụng Khách hàng</string>
+    <string name="role_gate_badge">Vai trò tài khoản: %1$s</string>
+    <string name="role_gate_technician_desc">• Bạn đang đăng nhập bằng tài khoản Kỹ thuật viên.\n• Vui lòng mở ứng dụng HomeCare Pro (Technician App) để nhận việc, cập nhật tiến độ và nghiệm thu.</string>
+    <string name="role_gate_partner_desc">• Tài khoản của bạn thuộc phân hệ Quản trị / Đối tác (Provider, Merchant, Admin).\n• Vui lòng truy cập HomeCare Web Portal trên trình duyệt máy tính để quản lý dịch vụ và đơn hàng.</string>
+    <string name="role_gate_logout">Đăng xuất tài khoản</string>
+
+    <!-- Customer Booking, Profile & VNPAY Payment Result -->
+    <string name="booking_warranty_zero_badge">Bảo hành 0 ₫</string>
+    <string name="booking_call_technician_desc">Gọi thợ</string>
+    <string name="customer_profile_loyalty_badge">Khách hàng thân thiết</string>
+    <string name="vnpay_verifying_transaction">Đang xác nhận giao dịch từ máy chủ…</string>
+    <string name="vnpay_status_success_desc">Thành công</string>
+    <string name="vnpay_status_failed_desc">Thất bại</string>
+    <string name="vnpay_payment_success_title">Thanh toán thành công!</string>
+    <string name="vnpay_order_code_label">Mã đơn hàng: #%1$s</string>
+    <string name="vnpay_warranty_auto_title">Bảo hành điện tử tự kích hoạt</string>
+    <string name="vnpay_warranty_auto_desc">Các thiết bị mua trong đơn hàng này đã được tự động thêm vào mục Thiết bị trong nhà và kích hoạt bảo hành điện tử chính hãng.</string>
+    <string name="vnpay_action_view_orders">Xem đơn hàng</string>
+    <string name="vnpay_action_view_appliances">Xem thiết bị &amp; hồ sơ bảo hành</string>
+    <string name="vnpay_action_go_home">Về trang chủ</string>
+    <string name="vnpay_payment_failed_title">Thanh toán chưa hoàn tất</string>
+    <string name="vnpay_payment_failed_desc">Giao dịch thanh toán đã bị hủy hoặc gặp sự cố từ cổng VNPAY. Đơn hàng #%1$s vẫn đang ở trạng thái Chờ thanh toán.</string>
+    <string name="vnpay_action_retry_payment">Thử thanh toán lại</string>
+
+    <!-- Notifications Inbox -->
+    <string name="notif_customer_title">Thông báo</string>
+    <string name="notif_tech_title">Thông báo điều phối</string>
+    <string name="notif_back_desc">Quay lại</string>
+    <string name="notif_refresh_desc">Làm mới thông báo</string>
+    <string name="notif_mark_all_read">Đọc tất cả</string>
+    <string name="notif_customer_empty_title">Hộp thư rỗng</string>
+    <string name="notif_customer_empty_desc">Bạn chưa có thông báo mới nào từ hệ thống HomeCare.</string>
+    <string name="notif_tech_empty_title">Không có thông báo mới</string>
+    <string name="notif_tech_empty_desc">Bạn chưa có thông báo điều phối ca trực hoặc lệnh phân công mới.</string>
 </resources>

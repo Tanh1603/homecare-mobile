@@ -1,58 +1,150 @@
 package com.tanh.homecare_mobile.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
+internal val DarkColorScheme = darkColorScheme(
+    primary = HcBrandPrimaryDark,
     onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    primaryContainer = HcBrandPrimaryContainerDark,
+    onPrimaryContainer = HcBrandPrimaryOnDarkContainer,
+    secondary = HcBrandSecondaryLight,
+    onSecondary = HcDarkCanvas,
+    secondaryContainer = HcBrandSecondaryContainerDark,
+    onSecondaryContainer = HcDarkTextPrimary,
+    tertiary = HcBrandAccentLight,
+    onTertiary = HcDarkCanvas,
+    background = HcDarkCanvas,
+    onBackground = HcDarkTextPrimary,
+    surface = HcDarkSurface,
+    onSurface = HcDarkTextPrimary,
+    surfaceVariant = HcDarkSurfaceVariant,
+    onSurfaceVariant = HcDarkTextSecondary,
+    error = HcStatusDangerBgDark,
+    onError = Color.White,
+    errorContainer = HcStatusDangerContainerDark,
+    onErrorContainer = HcStatusDangerOnContainerDark,
+    outline = HcDarkOutlineStrong,
+    outlineVariant = HcDarkBorder
 )
+
+internal val LightColorScheme = lightColorScheme(
+    primary = HcBrandPrimary,
+    onPrimary = Color.White,
+    primaryContainer = HcBrandPrimaryContainer,
+    onPrimaryContainer = HcBrandPrimary,
+    secondary = HcBrandSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = HcBrandSecondaryContainer,
+    onSecondaryContainer = HcLightTextPrimary,
+    tertiary = HcBrandAccent,
+    onTertiary = Color.White,
+    background = HcLightCanvas,
+    onBackground = HcLightTextPrimary,
+    surface = HcLightSurface,
+    onSurface = HcLightTextPrimary,
+    surfaceVariant = HcLightSurfaceVariant,
+    onSurfaceVariant = HcLightTextSecondary,
+    error = HcStatusDanger,
+    onError = Color.White,
+    errorContainer = HcStatusDangerContainer,
+    onErrorContainer = HcStatusDangerBgDark,
+    outline = HcLightOutlineStrong,
+    outlineVariant = HcLightBorder
+)
+
+@Immutable
+data class HcSemanticColors(
+    val success: Color,
+    val successContainer: Color,
+    val warning: Color,
+    val warningContainer: Color,
+    val info: Color,
+    val infoContainer: Color,
+    val heroContainer: Color,
+    val onHeroContainer: Color
+)
+
+internal val LightHcSemanticColors = HcSemanticColors(
+    success = HcStatusSuccess,
+    successContainer = HcStatusSuccessContainer,
+    warning = HcStatusWarning,
+    warningContainer = HcStatusWarningContainer,
+    info = HcStatusInfo,
+    infoContainer = HcStatusInfoContainer,
+    heroContainer = HcBrandHeroDark,
+    onHeroContainer = Color.White
+)
+
+internal val DarkHcSemanticColors = HcSemanticColors(
+    success = HcStatusSuccessDark,
+    successContainer = HcStatusSuccessContainerDark,
+    warning = HcStatusWarningDark,
+    warningContainer = HcStatusWarningContainerDark,
+    info = HcStatusInfoDark,
+    infoContainer = HcStatusInfoContainerDark,
+    heroContainer = HcBrandPrimaryContainerDark,
+    onHeroContainer = HcDarkTextPrimary
+)
+
+val LocalHcSemanticColors = staticCompositionLocalOf { LightHcSemanticColors }
+
+val MaterialTheme.hcSemanticColors: HcSemanticColors
+    @Composable get() = LocalHcSemanticColors.current
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun hcPrimaryTopAppBarColors(): TopAppBarColors {
+    val scheme = MaterialTheme.colorScheme
+    return TopAppBarDefaults.topAppBarColors(
+        containerColor = scheme.primary,
+        scrolledContainerColor = scheme.primary,
+        titleContentColor = scheme.onPrimary,
+        navigationIconContentColor = scheme.onPrimary,
+        actionIconContentColor = scheme.onPrimary
+    )
+}
 
 @Composable
 fun HomecaremobileTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val semanticColors = if (darkTheme) DarkHcSemanticColors else LightHcSemanticColors
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
         }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalHcSemanticColors provides semanticColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }
