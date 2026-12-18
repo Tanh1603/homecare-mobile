@@ -2,7 +2,6 @@ package com.tanh.homecare_mobile.feature.customer
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,11 +28,16 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -106,13 +110,23 @@ fun CustomerMainScaffold(
                                 }
                             },
                             label = {
+                                val baseStyle = MaterialTheme.typography.labelSmall
+                                val baseSp = if (baseStyle.fontSize.isSp) baseStyle.fontSize.value else 11f
+                                var labelSp by remember(tab.title, baseSp) {
+                                    mutableFloatStateOf(baseSp)
+                                }
                                 Text(
                                     text = tab.title,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = baseStyle.copy(fontSize = labelSp.sp),
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { result ->
+                                        if (result.hasVisualOverflow && labelSp > 9f) {
+                                            labelSp = (labelSp - 0.5f).coerceAtLeast(9f)
+                                        }
+                                    }
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
