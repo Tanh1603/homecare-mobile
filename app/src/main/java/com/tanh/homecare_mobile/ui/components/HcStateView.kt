@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
 
 @Composable
 fun HcLoadingView(
@@ -114,6 +117,7 @@ fun HcErrorView(
     message: String,
     modifier: Modifier = Modifier,
     correlationId: String? = null,
+    retryLabel: String = stringResource(R.string.common_retry),
     onRetry: (() -> Unit)? = null
 ) {
     Box(
@@ -159,11 +163,40 @@ fun HcErrorView(
             if (onRetry != null) {
                 Spacer(modifier = Modifier.height(HcSpacing.base))
                 HcOutlinedButton(
-                    text = stringResource(R.string.common_retry),
+                    text = retryLabel,
                     onClick = onRetry,
                     modifier = Modifier.fillMaxWidth(0.6f)
                 )
             }
         }
+    }
+}
+
+@Preview(name = "State Empty Light", showBackground = true)
+@Composable
+private fun HcEmptyViewPreview() {
+    HomecaremobileTheme(darkTheme = false) {
+        HcEmptyView(
+            title = "Chưa có dữ liệu",
+            message = "Danh sách hiện đang trống.",
+            actionButtonText = "Tải lại",
+            onActionClick = {}
+        )
+    }
+}
+
+@Preview(
+    name = "State Error Dark 1.5x",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    fontScale = 1.5f
+)
+@Composable
+private fun HcErrorViewDarkPreview() {
+    HomecaremobileTheme(darkTheme = true) {
+        HcErrorView(
+            message = "Không thể kết nối máy chủ. Vui lòng thử lại sau.",
+            onRetry = {}
+        )
     }
 }

@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -39,7 +40,7 @@ data class ProductDto(
         get() = unitPrice?.toLong() ?: (price.amount.toLongOrNull() ?: 0L)
 
     val formattedPrice: String
-        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", resolvedUnitPrice)
+        get() = String.format(Locale.GERMANY, "%,d ₫", resolvedUnitPrice)
 }
 
 @Serializable
@@ -68,7 +69,7 @@ data class ServiceOfferingItemDto(
             "Khảo sát báo giá"
         } else {
             effectivePrice?.let {
-                String.format(java.util.Locale.GERMANY, "%,d ₫", it)
+                String.format(Locale.GERMANY, "%,d ₫", it)
             } ?: "Khảo sát báo giá"
         }
 }
@@ -141,7 +142,7 @@ data class OrderLineResponse(
     val compatibilityAcknowledged: Boolean = false
 ) {
     val formattedLineTotal: String
-        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", lineTotal)
+        get() = String.format(Locale.GERMANY, "%,d ₫", lineTotal)
 }
 
 @Serializable
@@ -187,10 +188,10 @@ data class OrderResponse(
     val installOrderLineId: String? = null
 ) {
     val formattedTotalAmount: String
-        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", totalAmount)
+        get() = String.format(Locale.GERMANY, "%,d ₫", totalAmount)
 
     val formattedInstallAmount: String
-        get() = String.format(java.util.Locale.GERMANY, "%,d ₫", installAmount)
+        get() = String.format(Locale.GERMANY, "%,d ₫", installAmount)
 
     val isCod: Boolean
         get() = paymentMethod.equals("COD", ignoreCase = true)

@@ -3,8 +3,8 @@ package com.tanh.homecare_mobile.navigation
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,8 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import kotlinx.coroutines.launch
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -27,6 +29,7 @@ import com.tanh.homecare_mobile.BuildConfig.APP_FLAVOR
 import com.tanh.homecare_mobile.core.auth.JwtRoleParser
 import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.notification.NotificationRepository
+import com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute
 import com.tanh.homecare_mobile.feature.customer.CustomerDependencies
 import com.tanh.homecare_mobile.feature.customer.CustomerMainScaffold
 import com.tanh.homecare_mobile.feature.customer.CustomerTab
@@ -38,8 +41,6 @@ import com.tanh.homecare_mobile.feature.customer.activity.ReviewSubmitScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiAssistantScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiConversationHistoryScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiNativeDestination
-import com.tanh.homecare_mobile.feature.customer.household.CreateMaintenanceScheduleRequest
-import com.tanh.homecare_mobile.feature.customer.household.UpdateMaintenanceScheduleRequest
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
 import com.tanh.homecare_mobile.feature.customer.commerce.CheckoutUiState
@@ -47,11 +48,14 @@ import com.tanh.homecare_mobile.feature.customer.commerce.ProductDetailScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductSearchCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentWebViewScreen
+import com.tanh.homecare_mobile.feature.customer.commerce.resolveOrderPaymentVerificationStatus
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddApplianceScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddressBookScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.household.ApplianceInventoryListScreen
+import com.tanh.homecare_mobile.feature.customer.household.CreateMaintenanceScheduleRequest
+import com.tanh.homecare_mobile.feature.customer.household.UpdateMaintenanceScheduleRequest
 import com.tanh.homecare_mobile.feature.customer.profile.CustomerProfileScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingCreateAutoDispatchScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel
@@ -61,6 +65,7 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.RecentServiceSe
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceDetailScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestQuotationScreen
+import kotlinx.coroutines.launch
 
 internal fun NavGraphBuilder.customerNavGraph(
     navController: NavHostController,
@@ -162,8 +167,16 @@ internal fun NavGraphBuilder.customerNavGraph(
                     checkoutViewModel.handlePaymentResult(isSuccess, launchingPayment.orderId, responseCode)
                 },
                 onCancel = {
+                    val cancelledOrderId = launchingPayment.orderId
                     checkoutViewModel.resetState()
                     activityViewModel.loadAll()
+                    if (cancelledOrderId.isNotBlank()) {
+                        navController.navigate(
+                            "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$cancelledOrderId&status=99"
+                        ) {
+                            launchSingleTop = true
+                        }
+                    }
                 }
             )
             return@roleDestination
@@ -252,7 +265,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                     )
                 }
                 CustomerTab.SERVICES -> {
-                    val bookingViewModel: com.tanh.homecare_mobile.feature.customer.service_booking.BookingViewModel =
+                    val bookingViewModel: BookingViewModel =
                         model(CustomerDependencies::provideBookingViewModel)
                     LaunchedEffect(pendingServiceCategoryHint, hasPendingServiceCategoryReset) {
                         val hint = pendingServiceCategoryHint
@@ -493,7 +506,9 @@ internal fun NavGraphBuilder.customerNavGraph(
             orderId = orderId,
             isSuccess = isSuccess,
             onFetchPaymentStatus = { id ->
-                CustomerDependencies.commerceRepository.getOrder(id).getOrNull()?.paymentStatus
+                CustomerDependencies.commerceRepository.getOrder(id)
+                    .getOrNull()
+                    ?.let(::resolveOrderPaymentVerificationStatus)
             },
             onNavigateToHome = { navigateHomeWithTab("HOME", null) },
             onNavigateToAppliances = { navigateHomeWithTab("DEVICES", null) },
@@ -567,11 +582,11 @@ internal fun NavGraphBuilder.customerNavGraph(
     ) { backStackEntry ->
         val isSearchMode = backStackEntry.arguments?.getBoolean("search") == true
         val catalogViewModel: BookingViewModel = if (isSearchMode) {
-            androidx.lifecycle.viewmodel.compose.viewModel(
+            viewModel(
                 viewModelStoreOwner = backStackEntry,
-                factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                factory = object : ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
-                    override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T =
                         BookingViewModel(
                             CustomerDependencies.bookingRepository,
                             loadInitialServices = false,
@@ -844,7 +859,7 @@ internal fun NavGraphBuilder.customerNavGraph(
             repository = notificationSession.value,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onNotificationClick = { item ->
-                val target = com.tanh.homecare_mobile.core.notification.resolveCustomerNotificationRoute(
+                val target = resolveCustomerNotificationRoute(
                     deeplink = item.deeplink,
                     eventType = item.type
                 )

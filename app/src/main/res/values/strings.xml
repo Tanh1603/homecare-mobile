@@ -6,6 +6,8 @@
     <string name="common_error_title">Đã xảy ra lỗi</string>
     <string name="common_correlation_id">Mã tra cứu: %1$s</string>
     <string name="common_retry">Thử lại</string>
+    <string name="common_back">Quay lại</string>
+    <string name="common_image_load_error">Không thể tải hình ảnh.</string>
     <string name="offline_banner_message">Không có kết nối mạng — một số thao tác bị tạm khóa</string>
     <string name="price_warranty_zero_cost">0 ₫ (Bảo hành chính hãng)</string>
     <string name="dispatch_mode_warranty">Bảo hành chính hãng 0 ₫</string>
@@ -29,6 +31,13 @@
     <string name="tech_section_in_progress">CA ĐANG TÁC NGHIỆP TẠI HIỆN TRƯỜNG (%1$d)</string>
     <string name="tech_section_assigned">LỊCH HẸN ĐÃ PHÂN CÔNG (%1$d)</string>
     <string name="tech_jobs_empty_message">Hiện tại bạn đã xử lý xong các đơn được giao</string>
+    <string name="tech_section_in_progress_short">Đang thực hiện</string>
+    <string name="tech_section_next">Tiếp theo</string>
+    <string name="tech_section_assigned_short">Chờ xử lý</string>
+    <string name="tech_jobs_empty_online_title">Chưa có ca mới</string>
+    <string name="tech_jobs_empty_online_desc">Hệ thống sẽ thông báo ngay khi có lệnh điều phối.</string>
+    <string name="tech_jobs_empty_offline_title">Bạn đang tạm nghỉ</string>
+    <string name="tech_jobs_empty_offline_desc">Bật Trực ca ở góc trên để bắt đầu nhận đơn mới.</string>
 
     <string name="job_purpose_diagnostic">Khảo sát thiết bị</string>
     <string name="job_purpose_repair">Thực hiện sửa chữa</string>
@@ -66,6 +75,16 @@
     <string name="tech_history_completed_label">Đơn hoàn thành</string>
     <string name="tech_history_search_label">Tìm theo mã đơn …</string>
     <string name="tech_history_search_placeholder">Nhập mã #BK hoặc tên đường…</string>
+    <string name="tech_history_search_clear_desc">Xóa từ khóa tìm kiếm</string>
+    <string name="tech_history_filter_all">Tất cả</string>
+    <string name="tech_history_filter_completed">Hoàn thành</string>
+    <string name="tech_history_filter_no_show">Khách vắng</string>
+    <string name="tech_history_filter_unresolved">Chưa xử lý</string>
+    <string name="tech_history_empty_title">Chưa có lịch sử công việc</string>
+    <string name="tech_history_empty_desc">Các ca đã hoàn tất hoặc đóng sẽ hiển thị tại đây.</string>
+    <string name="tech_history_empty_filtered_title">Không tìm thấy đơn phù hợp</string>
+    <string name="tech_history_empty_filtered_desc">Thử đổi bộ lọc hoặc từ khóa tìm kiếm khác.</string>
+    <string name="tech_history_open_report">Báo cáo →</string>
 
     <!-- Customer Role Gate -->
     <string name="role_unknown">Không xác định</string>
@@ -90,8 +109,32 @@
     <string name="vnpay_action_view_appliances">Xem thiết bị &amp; hồ sơ bảo hành</string>
     <string name="vnpay_action_go_home">Về trang chủ</string>
     <string name="vnpay_payment_failed_title">Thanh toán chưa hoàn tất</string>
-    <string name="vnpay_payment_failed_desc">Giao dịch thanh toán đã bị hủy hoặc gặp sự cố từ cổng VNPAY. Đơn hàng #%1$s vẫn đang ở trạng thái Chờ thanh toán.</string>
+    <string name="vnpay_payment_failed_desc">Máy chủ xác nhận giao dịch cho đơn hàng #%1$s đã thất bại hoặc bị hủy. Bạn có thể thử thanh toán lại.</string>
     <string name="vnpay_action_retry_payment">Thử thanh toán lại</string>
+    <string name="vnpay_status_pending_desc">Đang chờ xác nhận</string>
+    <string name="vnpay_payment_pending_title">Đang chờ xác nhận thanh toán</string>
+    <string name="vnpay_payment_pending_desc">Hệ thống chưa nhận được kết quả cuối cùng từ cổng VNPAY cho đơn hàng #%1$s. Vui lòng kiểm tra lại sau ít phút và không thanh toán lại để tránh bị trừ tiền hai lần.</string>
+    <string name="vnpay_status_unknown_desc">Chưa thể xác minh</string>
+    <string name="vnpay_payment_unknown_title">Chưa thể xác minh giao dịch</string>
+    <string name="vnpay_payment_unknown_desc">Không thể kết nối máy chủ để kiểm tra trạng thái đơn hàng #%1$s. Vui lòng kiểm tra lại hoặc xem đơn hàng trước khi thực hiện thanh toán mới.</string>
+    <string name="vnpay_action_recheck_status">Kiểm tra lại</string>
+    <string name="vnpay_action_check_order_status">Kiểm tra trạng thái đơn</string>
+    <string name="vnpay_status_expired_desc">Đã hết hạn</string>
+    <string name="vnpay_payment_expired_title">Đơn hàng đã hết hạn thanh toán</string>
+    <string name="vnpay_payment_expired_desc">Đơn hàng #%1$s đã hết hạn hoặc bị hủy và không còn khả dụng để thanh toán. Vui lòng xem chi tiết đơn hàng hoặc tạo đơn mới.</string>
+    <string name="vnpay_webview_load_error">Không thể tải trang thanh toán ngân hàng. Vui lòng kiểm tra trạng thái đơn hàng trước khi thử lại.</string>
+    <string name="vnpay_webview_http_error">Cổng thanh toán tạm thời gián đoạn. Vui lòng kiểm tra trạng thái đơn hàng.</string>
+    <string name="tech_jobs_load_error">Không thể tải danh sách công việc.</string>
+    <string name="tech_jobs_refresh_error_prefix">Không thể làm mới danh sách: %1$s</string>
+    <string name="tech_job_detail_load_error">Không thể tải chi tiết công việc.</string>
+    <string name="tech_step_1_title">1. Đến nơi</string>
+    <string name="tech_step_1_subtitle">Check-in GPS</string>
+    <string name="tech_step_2_title">2. Chẩn đoán</string>
+    <string name="tech_step_2_subtitle">Báo giá vật tư</string>
+    <string name="tech_step_3_title">3. Sửa chữa</string>
+    <string name="tech_step_3_subtitle">Thực hiện</string>
+    <string name="tech_step_4_title">4. Nghiệm thu</string>
+    <string name="tech_step_4_subtitle">Bàn giao</string>
 
     <!-- Notifications Inbox -->
     <string name="notif_customer_title">Thông báo</string>

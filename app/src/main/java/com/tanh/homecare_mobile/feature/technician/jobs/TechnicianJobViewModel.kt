@@ -2,15 +2,20 @@ package com.tanh.homecare_mobile.feature.technician.jobs
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanh.homecare_mobile.core.format.formatSpecialtyLabel
 import com.tanh.homecare_mobile.core.media.MediaContentSource
 import com.tanh.homecare_mobile.core.media.MediaPurpose
 import com.tanh.homecare_mobile.core.media.MediaUploadRepository
+import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingHistoryDto
+import com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput
 import com.tanh.homecare_mobile.feature.technician.PartsRequestDto
 import com.tanh.homecare_mobile.feature.technician.PartsUsageDto
+import com.tanh.homecare_mobile.feature.technician.RecordPartsUsageRequest
 import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.feature.technician.TechnicianWorkflowValidator
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -19,7 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 enum class EvidenceUploadStatus {
     UPLOADING,
@@ -40,6 +44,11 @@ data class EvidenceUploadItem(
 
 data class TechJobUiState(
     val isLoading: Boolean = false,
+    val isLoadingDetail: Boolean = false,
+    val hasLoadedJobs: Boolean = false,
+    val jobsLoadError: String? = null,
+    val detailLoadError: String? = null,
+    val detailErrorBookingId: String? = null,
     val isSubmittingAction: Boolean = false,
     val isShiftOnline: Boolean = true,
     val technicianDisplayTitle: String = "Kỹ thuật viên HomeCare",
@@ -65,6 +74,8 @@ class TechnicianJobViewModel(
 
     private var dashboardLoaded = false
     private var jobsRefresh: Job? = null
+    private var detailLoadJob: Job? = null
+    private var requestedDetailBookingId: String? = null
     private val uploadJobs = mutableMapOf<String, Job>()
     private val uploadSources = mutableMapOf<String, Pair<MediaPurpose, MediaContentSource>>()
 
@@ -81,7 +92,7 @@ class TechnicianJobViewModel(
                 val suffix = profile.providerName.trim().ifBlank {
                     profile.specialties
                         .filter { it.isNotBlank() }
-                        .map { com.tanh.homecare_mobile.core.format.formatSpecialtyLabel(it) }
+                        .map { formatSpecialtyLabel(it) }
                         .joinToString(", ")
                 }
                 val title = listOf(profile.fullName.trim(), suffix)
@@ -115,7 +126,10 @@ class TechnicianJobViewModel(
                 .onFailure { err ->
                     _uiState.value = _uiState.value.copy(
                         isShiftOnline = previous,
-                        errorMessage = err.message ?: "Không thể cập nhật trạng thái Online/Offline."
+                        errorMessage = ErrorCodeMapper.toUserMessage(
+                            err,
+                            "Không thể cập nhật trạng thái Online/Offline."
+                        )
                     )
                 }
         }
@@ -124,7 +138,13 @@ class TechnicianJobViewModel(
     fun loadJobs(clearError: Boolean = true) {
         if (jobsRefresh?.isActive == true) return
         jobsRefresh = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = if (clearError) null else it.errorMessage) }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    jobsLoadError = if (clearError) null else it.jobsLoadError,
+                    errorMessage = if (clearError) null else it.errorMessage
+                )
+            }
             val result = repository.listJobs()
             ensureActive()
             result.onSuccess { allJobs ->
@@ -132,17 +152,26 @@ class TechnicianJobViewModel(
                 val inProgress = allJobs.filter {
                     it.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS", "REVISION_REQUESTED")
                 }
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    assignedJobs = assigned,
-                    inProgressJobs = inProgress,
-                    completedJobs = allJobs.filter { it.status in completedStatuses }
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        hasLoadedJobs = true,
+                        jobsLoadError = null,
+                        assignedJobs = assigned,
+                        inProgressJobs = inProgress,
+                        completedJobs = allJobs.filter { job -> job.status in completedStatuses }
+                    )
+                }
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    errorMessage = err.localizedMessage ?: "Không thể tải danh sách công việc."
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        jobsLoadError = ErrorCodeMapper.toUserMessage(
+                            err,
+                            "Không thể tải danh sách công việc."
+                        )
+                    )
+                }
             }
         }
     }
@@ -152,21 +181,47 @@ class TechnicianJobViewModel(
     )
 
     fun loadJobDetail(bookingId: String) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.getJobDetail(bookingId)
-            result.onSuccess { job ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    activeJob = job
+        detailLoadJob?.cancel()
+        requestedDetailBookingId = bookingId
+        detailLoadJob = viewModelScope.launch {
+            _uiState.update { state ->
+                val isSwitchingJob = state.activeJob != null && state.activeJob.id != bookingId
+                state.copy(
+                    isLoadingDetail = true,
+                    detailLoadError = null,
+                    detailErrorBookingId = null,
+                    errorMessage = null,
+                    activeJob = if (isSwitchingJob) null else state.activeJob,
+                    timeline = if (isSwitchingJob) emptyList() else state.timeline,
+                    partsRequests = if (isSwitchingJob) emptyList() else state.partsRequests,
+                    partsUsage = if (isSwitchingJob) emptyList() else state.partsUsage
                 )
+            }
+            val result = repository.getJobDetail(bookingId)
+            ensureActive()
+            if (requestedDetailBookingId != bookingId) return@launch
+            result.onSuccess { job ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingDetail = false,
+                        detailLoadError = null,
+                        detailErrorBookingId = null,
+                        activeJob = job
+                    )
+                }
                 loadTimeline(bookingId)
                 loadPartsForJob(bookingId)
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    errorMessage = err.localizedMessage ?: "Lỗi tải chi tiết công việc."
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoadingDetail = false,
+                        detailLoadError = ErrorCodeMapper.toUserMessage(
+                            err,
+                            "Lỗi tải chi tiết công việc."
+                        ),
+                        detailErrorBookingId = bookingId
+                    )
+                }
             }
         }
     }
@@ -174,8 +229,9 @@ class TechnicianJobViewModel(
     fun loadTimeline(bookingId: String) {
         viewModelScope.launch {
             val result = repository.getJobTimeline(bookingId)
+            if (requestedDetailBookingId != null && requestedDetailBookingId != bookingId) return@launch
             result.onSuccess { list ->
-                _uiState.value = _uiState.value.copy(timeline = list)
+                _uiState.update { it.copy(timeline = list) }
             }
         }
     }
@@ -184,6 +240,7 @@ class TechnicianJobViewModel(
         viewModelScope.launch {
             val reqs = repository.listPartsRequests(bookingId).getOrNull()
             val usage = repository.listPartsUsage(bookingId).getOrNull()
+            if (requestedDetailBookingId != null && requestedDetailBookingId != bookingId) return@launch
             _uiState.update { state ->
                 state.copy(
                     partsRequests = reqs ?: state.partsRequests,
@@ -200,7 +257,7 @@ class TechnicianJobViewModel(
                 _uiState.update {
                     it.copy(
                         isSubmittingAction = false,
-                        activeJob = updated,
+                        activeJob = if (it.activeJob == null || it.activeJob.id == bookingId) updated else it.activeJob,
                         actionSuccessMessage = "Đã mở lại trạng thái Đang sửa chữa"
                     )
                 }
@@ -211,7 +268,10 @@ class TechnicianJobViewModel(
                 _uiState.update {
                     it.copy(
                         isSubmittingAction = false,
-                        errorMessage = err.localizedMessage ?: "Không thể tiếp tục sửa chữa."
+                        errorMessage = ErrorCodeMapper.toUserMessage(
+                            err,
+                            "Không thể tiếp tục sửa chữa."
+                        )
                     )
                 }
             }
@@ -362,7 +422,7 @@ class TechnicianJobViewModel(
                                     item.copy(
                                         status = EvidenceUploadStatus.FAILED,
                                         progress = 0,
-                                        errorMessage = err.localizedMessage ?: "Tải ảnh minh chứng thất bại."
+                                        errorMessage = ErrorCodeMapper.toUserMessage(err, "Tải ảnh minh chứng thất bại.")
                                     )
                                 } else item
                             }
@@ -395,7 +455,7 @@ class TechnicianJobViewModel(
                 .onFailure { err ->
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        errorMessage = err.localizedMessage ?: "Tải ảnh minh chứng thất bại."
+                        errorMessage = ErrorCodeMapper.toUserMessage(err, "Tải ảnh minh chứng thất bại.")
                     )
                 }
         }
@@ -487,7 +547,7 @@ class TechnicianJobViewModel(
                     it.copy(
                         isLoading = false,
                         isSubmittingAction = false,
-                        activeJob = updatedJob,
+                        activeJob = if (it.activeJob == null || it.activeJob.id == bookingId) updatedJob else it.activeJob,
                         actionSuccessMessage = when (kind.uppercase()) {
                             "ARRIVED" -> "Đã xác nhận đến nơi"
                             "DIAGNOSED" -> "Đã lưu kết quả khảo sát / chẩn đoán"
@@ -507,7 +567,10 @@ class TechnicianJobViewModel(
                     it.copy(
                         isLoading = false,
                         isSubmittingAction = false,
-                        errorMessage = err.localizedMessage ?: "Cập nhật tiến độ thất bại."
+                        errorMessage = ErrorCodeMapper.toUserMessage(
+                            err,
+                            "Cập nhật tiến độ thất bại."
+                        )
                     )
                 }
             }
@@ -533,7 +596,10 @@ class TechnicianJobViewModel(
                 loadJobs()
                 loadTimeline(bookingId)
             }.onFailure { err ->
-                refreshAfterOfferFailure(bookingId, err.localizedMessage ?: "Không thể nhận việc.")
+                refreshAfterOfferFailure(
+                    bookingId,
+                    ErrorCodeMapper.toUserMessage(err, "Không thể nhận việc.")
+                )
             }
         }
     }
@@ -558,7 +624,10 @@ class TechnicianJobViewModel(
                 loadJobs()
                 onSuccess()
             }.onFailure { err ->
-                refreshAfterOfferFailure(bookingId, err.localizedMessage ?: "Không thể từ chối việc.")
+                refreshAfterOfferFailure(
+                    bookingId,
+                    ErrorCodeMapper.toUserMessage(err, "Không thể từ chối việc.")
+                )
             }
         }
     }
@@ -588,7 +657,7 @@ class TechnicianJobViewModel(
         viewModelScope.launch {
             repository.createPartsRequest(
                 bookingId,
-                com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput(
+                CreatePartsRequestInput(
                     partName = partName.trim(),
                     quantity = quantity.coerceAtLeast(1),
                     partSource = partSource,
@@ -600,7 +669,7 @@ class TechnicianJobViewModel(
                 _uiState.value = _uiState.value.copy(actionSuccessMessage = "Đã ghi nhận yêu cầu linh kiện: ${it.partName}")
                 loadPartsForJob(bookingId)
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(errorMessage = err.message)
+                _uiState.update { it.copy(errorMessage = ErrorCodeMapper.toUserMessage(err)) }
             }
         }
     }
@@ -625,14 +694,14 @@ class TechnicianJobViewModel(
             }
             val target = existing ?: repository.createPartsRequest(
                 bookingId,
-                com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput(
+                CreatePartsRequestInput(
                     partName = partName.trim().ifBlank { "Linh kiện khách cung cấp" },
                     quantity = 1,
                     partSource = "CUSTOMER_SUPPLIED",
                     evidenceRef = evidenceRef?.trim()?.takeIf { it.isNotBlank() }
                 )
             ).getOrElse { err ->
-                _uiState.value = _uiState.value.copy(errorMessage = err.message)
+                _uiState.update { it.copy(errorMessage = ErrorCodeMapper.toUserMessage(err)) }
                 return@launch
             }
             repository.refuseCustomerPart(bookingId, target.id, target.version, cleanReason, evidenceRef)
@@ -642,7 +711,7 @@ class TechnicianJobViewModel(
                     loadJobs()
                     loadPartsForJob(bookingId)
                 }.onFailure { err ->
-                    _uiState.value = _uiState.value.copy(errorMessage = err.message)
+                    _uiState.update { it.copy(errorMessage = ErrorCodeMapper.toUserMessage(err)) }
                 }
         }
     }
@@ -663,7 +732,7 @@ class TechnicianJobViewModel(
         viewModelScope.launch {
             repository.recordPartsUsage(
                 bookingId,
-                com.tanh.homecare_mobile.feature.technician.RecordPartsUsageRequest(
+                RecordPartsUsageRequest(
                     partsRequestId = partsRequestId?.trim()?.takeIf { it.isNotBlank() },
                     orderLineId = orderLineId?.trim()?.takeIf { it.isNotBlank() },
                     partName = partName.trim(),
@@ -680,7 +749,7 @@ class TechnicianJobViewModel(
                 loadPartsForJob(bookingId)
                 loadJobDetail(bookingId)
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(errorMessage = err.message)
+                _uiState.update { it.copy(errorMessage = ErrorCodeMapper.toUserMessage(err)) }
             }
         }
     }

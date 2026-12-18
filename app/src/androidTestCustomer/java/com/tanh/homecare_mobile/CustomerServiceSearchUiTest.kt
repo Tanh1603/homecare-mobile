@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
@@ -18,15 +20,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.test.platform.app.InstrumentationRegistry
-import com.tanh.homecare_mobile.feature.customer.service_booking.RecentServiceSearchStore
-import java.io.File
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.tanh.homecare_mobile.feature.customer.CustomerMainScaffold
 import com.tanh.homecare_mobile.feature.customer.CustomerTab
+import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse
+import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
+import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeScreen
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeViewModel
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
@@ -37,14 +47,14 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.CatalogPresenta
 import com.tanh.homecare_mobile.feature.customer.service_booking.CatalogSearchFilter
 import com.tanh.homecare_mobile.feature.customer.service_booking.CreateBookingRequest
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.RecentServiceSearchStore
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryFieldDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceOfferingDto
-import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
-import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
-import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.ui.theme.HomecaremobileTheme
+import java.io.File
+import org.junit.Assert
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,18 +94,18 @@ class CustomerServiceSearchUiTest {
             Result.failure<ProductDto>(NotImplementedError())
 
         override suspend fun createOrder(
-            items: List<com.tanh.homecare_mobile.feature.customer.commerce.OrderLineRequest>,
+            items: List<OrderLineRequest>,
             shippingAddress: String
-        ) = Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>(NotImplementedError())
+        ) = Result.failure<OrderResponse>(NotImplementedError())
 
         override suspend fun listOrders(page: Int, size: Int) =
-            Result.success(emptyList<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>())
+            Result.success(emptyList<OrderResponse>())
 
         override suspend fun getOrder(orderId: String) =
-            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse>(NotImplementedError())
+            Result.failure<OrderResponse>(NotImplementedError())
 
         override suspend fun createPaymentAttempt(orderId: String, returnUrl: String) =
-            Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.PaymentAttemptResponse>(NotImplementedError())
+            Result.failure<PaymentAttemptResponse>(NotImplementedError())
 
         override suspend fun createOrderReturn(
             orderId: String,
@@ -103,7 +113,7 @@ class CustomerServiceSearchUiTest {
             returnType: String,
             quantity: Int,
             reason: String
-        ) = Result.failure<com.tanh.homecare_mobile.feature.customer.commerce.OrderReturnResponse>(NotImplementedError())
+        ) = Result.failure<OrderReturnResponse>(NotImplementedError())
     }
 
     private fun fakeBookingRepo(): BookingRepository = object : BookingRepository {
@@ -160,11 +170,11 @@ class CustomerServiceSearchUiTest {
                         }
                     }
                     composable("search") { backStackEntry ->
-                        val searchVm = androidx.lifecycle.viewmodel.compose.viewModel<BookingViewModel>(
+                        val searchVm = viewModel<BookingViewModel>(
                             viewModelStoreOwner = backStackEntry,
-                            factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            factory = object : ViewModelProvider.Factory {
                                 @Suppress("UNCHECKED_CAST")
-                                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                                override fun <T : ViewModel> create(modelClass: Class<T>): T =
                                     BookingViewModel(bookingRepo) as T
                             }
                         )
@@ -184,8 +194,8 @@ class CustomerServiceSearchUiTest {
                             modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                             contentAlignment = Alignment.Center
                         ) {
-                            androidx.compose.material3.Button(onClick = { navController.popBackStack() }) {
-                                androidx.compose.material3.Text("Chi tiết mẫu")
+                            Button(onClick = { navController.popBackStack() }) {
+                                Text("Chi tiết mẫu")
                             }
                         }
                     }
@@ -209,7 +219,7 @@ class CustomerServiceSearchUiTest {
         composeRule.waitUntil(3_000) {
             composeRule.onAllNodesWithText("Kết quả: máy lạnh").fetchSemanticsNodes().isNotEmpty()
         }
-        org.junit.Assert.assertEquals("", tabBookingVm.catalogState.value.searchQuery)
+        Assert.assertEquals("", tabBookingVm.catalogState.value.searchQuery)
         composeRule.onNodeWithText("Kết quả: máy lạnh", useUnmergedTree = true).performClick()
         composeRule.waitUntil(3_000) {
             composeRule.onAllNodesWithText("Chi tiết mẫu").fetchSemanticsNodes().isNotEmpty()

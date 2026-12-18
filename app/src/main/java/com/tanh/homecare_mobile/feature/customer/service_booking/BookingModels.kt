@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
 import com.tanh.homecare_mobile.feature.customer.commerce.AddressSnapshotDto
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -129,12 +131,12 @@ data class ServiceOfferingDto(
     val formattedPrice: String
         get() = when {
             priceType == "QUOTE_REQUIRED" -> "Cần báo giá"
-            basePrice != null -> String.format(java.util.Locale.GERMANY, "%,d ₫", basePrice)
+            basePrice != null -> String.format(Locale.GERMANY, "%,d ₫", basePrice)
             else -> "Chưa có giá"
         }
 
     val categoryVi: String
-        get() = com.tanh.homecare_mobile.core.format.formatBookingServiceName(category)
+        get() = formatBookingServiceName(category)
 }
 
 @Serializable
@@ -350,7 +352,7 @@ data class BookingDto(
 
     val formattedPrice: String
         get() = if (isWarrantyClaim) "0 ₫ (Bảo hành chính hãng)"
-        else String.format(java.util.Locale.GERMANY, "%,d ₫", quotedPrice)
+        else String.format(Locale.GERMANY, "%,d ₫", quotedPrice)
 
     val statusVi: String
         get() = when {

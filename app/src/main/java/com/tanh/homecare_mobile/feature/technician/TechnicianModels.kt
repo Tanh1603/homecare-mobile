@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.technician
 
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -21,7 +22,7 @@ data class SparePartQuoteItem(
     val quantity: Int = 1
 ) {
     val totalPrice: Long get() = unitPrice * quantity
-    val formattedPrice: String get() = String.format(java.util.Locale.GERMANY, "+%,d ₫", totalPrice)
+    val formattedPrice: String get() = String.format(Locale.GERMANY, "+%,d ₫", totalPrice)
 }
 
 @Serializable

@@ -19,12 +19,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -68,20 +71,23 @@ fun Modifier.VnpayPaymentResultScreen(
     verifyKey: Int = 0,
     onRetryPayment: () -> Unit
 ) {
-    var isVerifying by remember(orderId, verifyKey) {
-        mutableStateOf(onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current")
+    val canVerifyWithServer = onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current"
+    var manualVerifyTick by remember(orderId, verifyKey) { mutableStateOf(0) }
+    var isVerifying by remember(orderId, verifyKey, manualVerifyTick) {
+        mutableStateOf(canVerifyWithServer)
     }
-    var serverPaymentStatus by remember(orderId, verifyKey) { mutableStateOf<String?>(null) }
+    var serverPaymentStatus by remember(orderId, verifyKey, manualVerifyTick) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(orderId, onFetchPaymentStatus, verifyKey) {
-        if (onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current") {
+    LaunchedEffect(orderId, onFetchPaymentStatus, verifyKey, manualVerifyTick) {
+        if (canVerifyWithServer) {
             isVerifying = true
+            serverPaymentStatus = null
             val maxAttempts = if (isSuccess) 3 else 1
             repeat(maxAttempts) { attempt ->
-                val status = runCatching { onFetchPaymentStatus(orderId) }.getOrNull()
+                val status = runCatching { onFetchPaymentStatus.invoke(orderId) }.getOrNull()
                 if (status != null) {
                     serverPaymentStatus = status
-                    if (status.equals("PAID", ignoreCase = true) || status.equals("FAILED", ignoreCase = true)) {
+                    if (isTerminalVerificationStatus(status)) {
                         isVerifying = false
                         return@LaunchedEffect
                     }
@@ -92,11 +98,11 @@ fun Modifier.VnpayPaymentResultScreen(
         }
     }
 
-    val effectiveSuccess = when {
-        serverPaymentStatus != null -> serverPaymentStatus.equals("PAID", ignoreCase = true)
-        onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current" -> false
-        else -> isSuccess
-    }
+    val resultState = resolveVnpayPaymentResultState(
+        serverPaymentStatus = serverPaymentStatus,
+        canVerifyWithServer = canVerifyWithServer,
+        clientReportedSuccess = isSuccess
+    )
 
     Scaffold(modifier = this) { paddingValues ->
         Box(
@@ -123,7 +129,8 @@ fun Modifier.VnpayPaymentResultScreen(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (effectiveSuccess) {
+                    when (resultState) {
+                        VnpayPaymentResultState.PAID -> {
                         Box(
                             modifier = Modifier
                                 .size(80.dp)
@@ -202,7 +209,7 @@ fun Modifier.VnpayPaymentResultScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = HcTouchTarget.buttonHeight)
                         ) {
-                            Icon(Icons.Default.ReceiptLong, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null)
                             Spacer(Modifier.width(HcSpacing.sm))
                             Text(
                                 text = stringResource(R.string.vnpay_action_view_orders),
@@ -249,7 +256,8 @@ fun Modifier.VnpayPaymentResultScreen(
                                 modifier = Modifier.basicMarquee()
                             )
                         }
-                    } else {
+                        }
+                        VnpayPaymentResultState.FAILED -> {
                         Box(
                             modifier = Modifier
                                 .size(80.dp)
@@ -310,7 +318,7 @@ fun Modifier.VnpayPaymentResultScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = HcTouchTarget.buttonHeight)
                         ) {
-                            Icon(Icons.Default.ReceiptLong, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null)
                             Spacer(Modifier.width(HcSpacing.sm))
                             Text(
                                 text = stringResource(R.string.vnpay_action_view_orders),
@@ -335,6 +343,199 @@ fun Modifier.VnpayPaymentResultScreen(
                                 softWrap = false,
                                 modifier = Modifier.basicMarquee()
                             )
+                        }
+                        }
+                        VnpayPaymentResultState.EXPIRED -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = stringResource(R.string.vnpay_status_expired_desc),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+
+                            Spacer(Modifier.height(HcSpacing.xl))
+
+                            Text(
+                                text = stringResource(R.string.vnpay_payment_expired_title),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(Modifier.height(HcSpacing.sm))
+
+                            Text(
+                                text = stringResource(R.string.vnpay_payment_expired_desc, orderId),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(Modifier.height(HcSpacing.xxl))
+
+                            Button(
+                                onClick = onNavigateToOrders,
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = HcTouchTarget.buttonHeight)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null)
+                                Spacer(Modifier.width(HcSpacing.sm))
+                                Text(
+                                    text = stringResource(R.string.vnpay_action_view_orders),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
+
+                            Spacer(Modifier.height(HcSpacing.md))
+
+                            TextButton(
+                                onClick = onNavigateToHome,
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = HcTouchTarget.minSize)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.vnpay_action_go_home),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
+                        }
+                        VnpayPaymentResultState.PENDING,
+                        VnpayPaymentResultState.UNKNOWN -> {
+                            val isPending = resultState == VnpayPaymentResultState.PENDING
+                            val containerColor = MaterialTheme.hcSemanticColors.warningContainer
+                            val contentColor = MaterialTheme.hcSemanticColors.warning
+
+                            Box(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(CircleShape)
+                                    .background(containerColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isPending) Icons.Default.Schedule else Icons.Outlined.ErrorOutline,
+                                    contentDescription = stringResource(
+                                        if (isPending) R.string.vnpay_status_pending_desc else R.string.vnpay_status_unknown_desc
+                                    ),
+                                    tint = contentColor,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+
+                            Spacer(Modifier.height(HcSpacing.xl))
+
+                            Text(
+                                text = stringResource(
+                                    if (isPending) R.string.vnpay_payment_pending_title else R.string.vnpay_payment_unknown_title
+                                ),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = contentColor,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(Modifier.height(HcSpacing.sm))
+
+                            Text(
+                                text = stringResource(
+                                    if (isPending) R.string.vnpay_payment_pending_desc else R.string.vnpay_payment_unknown_desc,
+                                    orderId
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(Modifier.height(HcSpacing.xxl))
+
+                            if (canVerifyWithServer) {
+                                Button(
+                                    onClick = { manualVerifyTick++ },
+                                    shape = RoundedCornerShape(HcRadius.md),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = HcTouchTarget.buttonHeight)
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null)
+                                    Spacer(Modifier.width(HcSpacing.sm))
+                                    Text(
+                                        text = stringResource(R.string.vnpay_action_recheck_status),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
+                                    )
+                                }
+
+                                Spacer(Modifier.height(HcSpacing.md))
+
+                                OutlinedButton(
+                                    onClick = onNavigateToOrders,
+                                    shape = RoundedCornerShape(HcRadius.md),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = HcTouchTarget.buttonHeight)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null)
+                                    Spacer(Modifier.width(HcSpacing.sm))
+                                    Text(
+                                        text = stringResource(R.string.vnpay_action_view_orders),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = onNavigateToOrders,
+                                    shape = RoundedCornerShape(HcRadius.md),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = HcTouchTarget.buttonHeight)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null)
+                                    Spacer(Modifier.width(HcSpacing.sm))
+                                    Text(
+                                        text = stringResource(R.string.vnpay_action_view_orders),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(HcSpacing.md))
+
+                            TextButton(
+                                onClick = onNavigateToHome,
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = HcTouchTarget.minSize)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.vnpay_action_go_home),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         }
                     }
                 }

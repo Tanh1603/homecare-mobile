@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -29,8 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.ExpandLess
@@ -39,10 +38,8 @@ import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.LocalLaundryService
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Plumbing
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -243,8 +240,9 @@ fun SuperAppHomeScreen(
                                     .padding(HcSpacing.md),
                                 verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                             ) {
+                                val hasServiceError = uiState.servicesError != null || uiState.errorMessage != null
                                 Text(
-                                    text = if (uiState.errorMessage != null) {
+                                    text = if (hasServiceError) {
                                         "Chưa tải được danh sách dịch vụ nổi bật."
                                     } else {
                                         "Khám phá toàn bộ dịch vụ sửa chữa và bảo dưỡng tại nhà."
@@ -252,12 +250,23 @@ fun SuperAppHomeScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                OutlinedButton(
-                                    onClick = { onNavigateToServices(null) },
-                                    shape = RoundedCornerShape(HcRadius.md),
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text("Mở danh mục dịch vụ", style = MaterialTheme.typography.labelLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                                    if (hasServiceError) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.retryServices() },
+                                            shape = RoundedCornerShape(HcRadius.md),
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text("Thử lại", style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onNavigateToServices(null) },
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Mở danh mục dịch vụ", style = MaterialTheme.typography.labelLarge)
+                                    }
                                 }
                             }
                         }
@@ -292,22 +301,54 @@ fun SuperAppHomeScreen(
                 }
 
                 if (uiState.products.isEmpty()) {
+                    val hasProductError = uiState.productsError != null || uiState.errorMessage != null
                     item(key = "products-empty-link") {
-                        OutlinedButton(
-                            onClick = onNavigateToProductSearch,
-                            shape = RoundedCornerShape(HcRadius.md),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = homeSidePadding)
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Text(
-                                text = "Tìm kiếm sản phẩm & linh kiện",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.basicMarquee()
-                            )
+                        if (hasProductError) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = homeSidePadding),
+                                shape = RoundedCornerShape(HcRadius.md),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(HcSpacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                                ) {
+                                    Text(
+                                        text = "Chưa tải được danh sách sản phẩm & linh kiện.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    OutlinedButton(
+                                        onClick = { viewModel.retryProducts() },
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Thử lại", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onNavigateToProductSearch,
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = homeSidePadding)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = "Tìm kiếm sản phẩm & linh kiện",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         }
                     }
                 } else {

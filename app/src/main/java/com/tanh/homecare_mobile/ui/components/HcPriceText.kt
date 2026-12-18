@@ -8,11 +8,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import java.util.Locale
+
+fun formatVnd(amount: Long): String = try {
+    String.format(Locale.GERMANY, "%,d ₫", amount)
+} catch (_: Exception) {
+    "$amount ₫"
+}
 
 @Composable
 fun HcPriceText(
@@ -42,15 +50,18 @@ fun HcPriceText(
             modifier = modifier
         ) {
             val formatted = try {
-                String.format(java.util.Locale.GERMANY, "%,d", amount)
-            } catch (e: Exception) {
+                String.format(Locale.GERMANY, "%,d", amount)
+            } catch (_: Exception) {
                 amount.toString()
             }
 
             Text(
                 text = formatted,
-                fontSize = fontSize,
-                fontWeight = fontWeight,
+                style = TextStyle(
+                    fontSize = fontSize,
+                    fontWeight = fontWeight,
+                    fontFeatureSettings = "tnum"
+                ),
                 color = resolvedColor
             )
             Text(

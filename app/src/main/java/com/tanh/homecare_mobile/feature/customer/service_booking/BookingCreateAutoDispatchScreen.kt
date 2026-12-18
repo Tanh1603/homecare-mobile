@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,7 +45,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,20 +59,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.core.media.ContentUriMediaSource
 import com.tanh.homecare_mobile.core.media.MediaPurpose
-import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.core.media.MediaUploadRepository
 import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
 import com.tanh.homecare_mobile.feature.customer.household.SavedAddressSelector
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
+import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -257,12 +259,48 @@ fun Modifier.BookingCreateAutoDispatchScreen(
         )
     }
 
+    val defaultServiceId = if (hasValidInitialService) serviceId else catalogState.services.firstOrNull()?.id ?: ""
+    val defaultAddressId = if (initialAddress.isNullOrBlank()) {
+        savedAddresses.firstOrNull { it.defaultShipping }?.id ?: savedAddresses.firstOrNull()?.id
+    } else null
+    val isBusy = createState is BookingCreateUiState.Submitting || isUploadingIssueMedia
+    val hasUnsavedChanges = successBookingId == null && (
+        notes.isNotBlank() ||
+            selectedTimeSlot != null ||
+            useCustomSchedule ||
+            issueMediaIds != initialIssueMediaIds ||
+            address.trim() != (initialAddress ?: "").trim() ||
+            selectedServiceId != defaultServiceId ||
+            selectedDeviceId != deviceId ||
+            selectedAddressId != defaultAddressId
+        )
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val attemptBack: () -> Unit = {
+        when {
+            isBusy -> Unit
+            hasUnsavedChanges -> showDiscardDialog = true
+            else -> onBackClick()
+        }
+    }
+    BackHandler(enabled = isBusy || hasUnsavedChanges) {
+        attemptBack()
+    }
+    if (showDiscardDialog) {
+        HcDiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onBackClick()
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (needsQuote) "Yêu cầu báo giá" else "Đặt lịch dịch vụ") },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
+                    IconButton(onClick = attemptBack, enabled = !isBusy) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },
@@ -744,7 +782,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
             if (!isWarrantyClaim && selectedService != null) {
                 val fee = selectedService.inspectionFee
                 if (fee != null && (needsQuote || fee > 0)) {
-                    val feeLabel = if (fee > 0) String.format(java.util.Locale.GERMANY, "%,d ₫", fee) else "Miễn phí"
+                    val feeLabel = if (fee > 0) String.format(Locale.GERMANY, "%,d ₫", fee) else "Miễn phí"
                     Text("Phí khảo sát: $feeLabel", style = MaterialTheme.typography.bodyMedium)
                     if (fee > 0) {
                         val policy = when (selectedService.inspectionFeePolicy) {

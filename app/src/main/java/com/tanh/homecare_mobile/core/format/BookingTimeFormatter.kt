@@ -11,7 +11,7 @@ internal fun formatLocalBookingTime(value: String?): String? {
             isLenient = false
         }.parse(value.replace(Regex("""\.\d+(?=Z|[+-])"""), ""))
     }.getOrNull() ?: return null
-    return SimpleDateFormat("HH:mm · dd/MM/yyyy", Locale.forLanguageTag("vi-VN")).apply {
+    return SimpleDateFormat("dd/MM/yyyy • HH:mm", Locale.forLanguageTag("vi-VN")).apply {
         timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
     }.format(instant)
 }

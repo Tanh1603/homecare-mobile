@@ -3,6 +3,7 @@ package com.tanh.homecare_mobile.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -147,7 +149,7 @@ fun HcPrimaryButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .heightIn(min = HcTouchTarget.buttonHeight),
         enabled = enabled && !isLoading,
         shape = RoundedCornerShape(HcRadius.md),
         colors = ButtonDefaults.buttonColors(
@@ -164,8 +166,9 @@ fun HcPrimaryButton(
         } else {
             Text(
                 text = text,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
+                softWrap = true,
+                textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -183,7 +186,7 @@ fun HcOutlinedButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .heightIn(min = HcTouchTarget.buttonHeight),
         enabled = enabled,
         shape = RoundedCornerShape(HcRadius.md),
         border = BorderStroke(
@@ -204,8 +207,9 @@ fun HcOutlinedButton(
         Text(
             text = text,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = 2,
+            softWrap = true,
+            textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -232,8 +236,9 @@ fun HcGhostButton(
         Text(
             text = text,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = 2,
+            softWrap = true,
+            textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }

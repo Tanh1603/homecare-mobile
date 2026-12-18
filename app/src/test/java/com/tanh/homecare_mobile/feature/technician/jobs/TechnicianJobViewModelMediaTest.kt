@@ -14,12 +14,15 @@ import com.tanh.homecare_mobile.feature.customer.service_booking.IssueMediaUrlDt
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.WorkEvidenceDto
 import com.tanh.homecare_mobile.feature.technician.CreatePartsRequestInput
+import com.tanh.homecare_mobile.feature.technician.CreateScheduleChangeRequestDto
+import com.tanh.homecare_mobile.feature.technician.EvidenceReadUrlDto
 import com.tanh.homecare_mobile.feature.technician.PartsRequestDto
 import com.tanh.homecare_mobile.feature.technician.PartsUsageDto
 import com.tanh.homecare_mobile.feature.technician.RecordPartsUsageRequest
 import com.tanh.homecare_mobile.feature.technician.RefuseCustomerPartRequest
 import com.tanh.homecare_mobile.feature.technician.ScheduleChangeRequestDto
-import com.tanh.homecare_mobile.feature.technician.CreateScheduleChangeRequestDto
+import com.tanh.homecare_mobile.feature.technician.TechCategoryEligibilityDto
+import com.tanh.homecare_mobile.feature.technician.TechCredentialDto
 import com.tanh.homecare_mobile.feature.technician.TechCustomerNoShowRequest
 import com.tanh.homecare_mobile.feature.technician.TechOfferDecisionRequest
 import com.tanh.homecare_mobile.feature.technician.TechResumeFromPartsRequest
@@ -27,10 +30,17 @@ import com.tanh.homecare_mobile.feature.technician.TechSubmitCompletionRequest
 import com.tanh.homecare_mobile.feature.technician.TechWaitingForPartsRequest
 import com.tanh.homecare_mobile.feature.technician.TechWorkUpdateRequest
 import com.tanh.homecare_mobile.feature.technician.TechnicianApiService
-import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianCalendarDto
+import com.tanh.homecare_mobile.feature.technician.TechnicianProfileDto
 import com.tanh.homecare_mobile.feature.technician.TechnicianRepository
 import com.tanh.homecare_mobile.feature.technician.UpdateOnlineStatusRequest
+import com.tanh.homecare_mobile.feature.technician.UpsertTechCredentialRequest
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -41,6 +51,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import okhttp3.Dispatcher
 import okhttp3.Interceptor
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -52,12 +63,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response as RetrofitResponse
-import java.io.ByteArrayInputStream
-import java.io.InputStream
-import java.util.concurrent.AbstractExecutorService
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 private class DirectExecutorService : AbstractExecutorService() {
     override fun shutdown() {}
@@ -137,6 +142,10 @@ class TechnicianJobViewModelMediaTest {
         var noShowCalls = 0
         var workUpdateCalls = 0
         val offerDecisions = mutableListOf<Pair<String?, Long?>>()
+        var failListJobs = false
+        val failBookingIds = mutableSetOf<String>()
+        val jobsById = mutableMapOf<String, BookingDto>()
+        val bookingDelaysMs = mutableMapOf<String, Long>()
         var job = BookingDto(
             id = "bk-1",
             serviceId = "svc-1",
@@ -152,10 +161,20 @@ class TechnicianJobViewModelMediaTest {
             RetrofitResponse.success(ApiEnvelope<List<ServiceCategoryDto>>(data = emptyList()))
 
         override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
-            RetrofitResponse.success(ApiEnvelope(data = PageResponse(items = listOf(job))))
+            if (failListJobs) {
+                RetrofitResponse.error(500, "".toResponseBody(null))
+            } else {
+                RetrofitResponse.success(ApiEnvelope(data = PageResponse(items = listOf(job))))
+            }
 
-        override suspend fun getBooking(bookingId: String) =
-            RetrofitResponse.success(ApiEnvelope(data = job))
+        override suspend fun getBooking(bookingId: String): RetrofitResponse<ApiEnvelope<BookingDto>> {
+            bookingDelaysMs[bookingId]?.let { delay(it) }
+            if (bookingId in failBookingIds) {
+                return RetrofitResponse.error(500, "".toResponseBody(null))
+            }
+            val found = jobsById[bookingId] ?: job.copy(id = bookingId)
+            return RetrofitResponse.success(ApiEnvelope(data = found))
+        }
 
         override suspend fun createWorkUpdate(bookingId: String, idempotencyKey: String, request: TechWorkUpdateRequest, ifMatch: String?): RetrofitResponse<ApiEnvelope<BookingDto>> {
             workUpdateCalls++
@@ -171,7 +190,7 @@ class TechnicianJobViewModelMediaTest {
             return RetrofitResponse.success(ApiEnvelope(data = job))
         }
 
-        override suspend fun declineJobOffer(bookingId: String, ifMatch: String?, request: com.tanh.homecare_mobile.feature.technician.TechOfferDecisionRequest) =
+        override suspend fun declineJobOffer(bookingId: String, ifMatch: String?, request: TechOfferDecisionRequest) =
             RetrofitResponse.success(ApiEnvelope(data = job.copy(assignmentStatus = "REASSIGNING", technicianCommitted = false)))
 
         override suspend fun submitCompletion(bookingId: String, ifMatch: String?, request: TechSubmitCompletionRequest): RetrofitResponse<ApiEnvelope<BookingDto>> {
@@ -192,7 +211,7 @@ class TechnicianJobViewModelMediaTest {
             return RetrofitResponse.success(ApiEnvelope(data = job.copy(status = "CUSTOMER_NO_SHOW")))
         }
 
-        override suspend fun uploadWorkEvidence(bookingId: String, file: okhttp3.MultipartBody.Part) =
+        override suspend fun uploadWorkEvidence(bookingId: String, file: MultipartBody.Part) =
             RetrofitResponse.success(ApiEnvelope(data = WorkEvidenceDto(id = "ev-legacy", bookingId = bookingId)))
 
         override suspend fun getMyProfile() =
@@ -259,17 +278,17 @@ class TechnicianJobViewModelMediaTest {
             RetrofitResponse.success(ApiEnvelope(data = emptyList<PartsUsageDto>()))
 
         override suspend fun getMyCredentials() =
-            RetrofitResponse.success(ApiEnvelope(data = emptyList<com.tanh.homecare_mobile.feature.technician.TechCredentialDto>()))
+            RetrofitResponse.success(ApiEnvelope(data = emptyList<TechCredentialDto>()))
 
         override suspend fun getMyEligibility() =
-            RetrofitResponse.success(ApiEnvelope(data = emptyList<com.tanh.homecare_mobile.feature.technician.TechCategoryEligibilityDto>()))
+            RetrofitResponse.success(ApiEnvelope(data = emptyList<TechCategoryEligibilityDto>()))
 
         override suspend fun submitMyCredential(
             credentialTypeId: String,
-            request: com.tanh.homecare_mobile.feature.technician.UpsertTechCredentialRequest
+            request: UpsertTechCredentialRequest
         ) = RetrofitResponse.success(
             ApiEnvelope(
-                data = com.tanh.homecare_mobile.feature.technician.TechCredentialDto(
+                data = TechCredentialDto(
                     id = "cred-1",
                     credentialTypeId = credentialTypeId,
                     credentialTypeCode = "TECH_CERT",
@@ -282,7 +301,7 @@ class TechnicianJobViewModelMediaTest {
             RetrofitResponse.success(Unit)
 
         override suspend fun getMyCredentialEvidenceReadUrl(mediaId: String?, objectKey: String?) =
-            RetrofitResponse.success(ApiEnvelope(data = com.tanh.homecare_mobile.feature.technician.EvidenceReadUrlDto("https://cdn.example/read")))
+            RetrofitResponse.success(ApiEnvelope(data = EvidenceReadUrlDto("https://cdn.example/read")))
     }
 
     @Before
@@ -461,5 +480,62 @@ class TechnicianJobViewModelMediaTest {
         assertFalse(vm.uiState.value.isSubmittingAction)
         assertTrue(vm.uiState.value.evidenceUploads.isEmpty())
         assertTrue(mediaApi.cancelledIds.isEmpty())
+    }
+
+    @Test
+    fun `initial loadJobs failure keeps hasLoadedJobs false and records jobsLoadError without clearing later success`() = runTest {
+        val techApi = FakeTechApi().apply { failListJobs = true }
+        val vm = TechnicianJobViewModel(TechnicianRepository(techApi))
+
+        vm.loadJobs()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.hasLoadedJobs)
+        assertTrue(vm.uiState.value.jobsLoadError != null)
+        assertTrue(vm.uiState.value.inProgressJobs.isEmpty())
+        assertTrue(vm.uiState.value.assignedJobs.isEmpty())
+
+        // Retry succeeds -> hasLoadedJobs true and error cleared
+        techApi.failListJobs = false
+        vm.loadJobs()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedJobs)
+        assertEquals(null, vm.uiState.value.jobsLoadError)
+        assertEquals(1, vm.uiState.value.inProgressJobs.size)
+
+        // Subsequent refresh fails -> keeps existing jobs and surfaces jobsLoadError
+        techApi.failListJobs = true
+        vm.loadJobs()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedJobs)
+        assertTrue(vm.uiState.value.jobsLoadError != null)
+        assertEquals(1, vm.uiState.value.inProgressJobs.size)
+    }
+
+    @Test
+    fun `loadJobDetail failure persists detailLoadError after clearMessages and isolates stale job when switching`() = runTest {
+        val techApi = FakeTechApi().apply {
+            jobsById["bk-a"] = job.copy(id = "bk-a", address = "District 1")
+            jobsById["bk-b"] = job.copy(id = "bk-b", address = "District 7")
+            bookingDelaysMs["bk-a"] = 500L
+            failBookingIds += "bk-err"
+        }
+        val vm = TechnicianJobViewModel(TechnicianRepository(techApi))
+
+        vm.loadJobDetail("bk-err")
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.activeJob)
+        assertEquals("bk-err", vm.uiState.value.detailErrorBookingId)
+        assertTrue(vm.uiState.value.detailLoadError != null)
+
+        // Snackbar dismissal must not erase persistent detail load error
+        vm.clearMessages()
+        assertTrue(vm.uiState.value.detailLoadError != null)
+
+        // Switch quickly from slow bk-a to fast bk-b -> bk-a must not overwrite bk-b
+        vm.loadJobDetail("bk-a")
+        vm.loadJobDetail("bk-b")
+        advanceUntilIdle()
+        assertEquals("bk-b", vm.uiState.value.activeJob?.id)
+        assertEquals(null, vm.uiState.value.detailLoadError)
     }
 }

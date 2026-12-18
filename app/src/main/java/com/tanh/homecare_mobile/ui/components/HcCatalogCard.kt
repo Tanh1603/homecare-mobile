@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -42,7 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,7 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -122,22 +123,47 @@ fun HcCatalogPriceText(
 ) {
     val baseStyle = MaterialTheme.typography.titleMedium
     val baseSp = if (baseStyle.fontSize.isSp) baseStyle.fontSize.value else 16f
-    var currentSp by remember(text, baseSp) { mutableFloatStateOf(baseSp) }
+    val textMeasurer = rememberTextMeasurer()
+    var availableWidthPx by remember { mutableIntStateOf(0) }
+    val resolvedSp = remember(text, baseSp, minFontSizeSp, availableWidthPx) {
+        if (availableWidthPx <= 0) {
+            baseSp
+        } else {
+            var candidate = baseSp
+            while (candidate > minFontSizeSp) {
+                val measured = textMeasurer.measure(
+                    text = text,
+                    style = baseStyle.copy(
+                        fontSize = candidate.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (measured.size.width <= availableWidthPx) break
+                candidate = (candidate - 1f).coerceAtLeast(minFontSizeSp)
+            }
+            candidate
+        }
+    }
 
     Text(
         text = text,
-        style = baseStyle.copy(fontSize = currentSp.sp),
+        style = baseStyle.copy(
+            fontSize = resolvedSp.sp,
+            fontFeatureSettings = "tnum"
+        ),
         fontWeight = FontWeight.Bold,
         color = color,
-        maxLines = 1,
-        softWrap = false,
+        maxLines = 2,
+        softWrap = true,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { result ->
-            if (result.hasVisualOverflow && currentSp > minFontSizeSp) {
-                currentSp = (currentSp - 1f).coerceAtLeast(minFontSizeSp)
+        modifier = modifier.onSizeChanged { size ->
+            if (size.width != availableWidthPx) {
+                availableWidthPx = size.width
             }
-        },
-        modifier = modifier
+        }
     )
 }
 

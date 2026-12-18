@@ -43,7 +43,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -51,12 +50,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +60,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanh.homecare_mobile.feature.technician.CalendarDayDto
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.feature.technician.CalendarDayDto
 import com.tanh.homecare_mobile.feature.technician.CalendarSlotDto
 import com.tanh.homecare_mobile.feature.technician.ScheduleChangeRequestDto
 import com.tanh.homecare_mobile.ui.components.HcEmptyState
@@ -80,7 +76,11 @@ import com.tanh.homecare_mobile.ui.components.HcPrimaryButton
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.components.HcTextField
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -478,7 +478,7 @@ private fun ScheduleRequestStatusCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = typeLabel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                HcStatusBadge(status = request.status)
+                HcStatusBadge(status = request.status, domain = StatusDomain.SCHEDULE)
             }
             Text(
                 text = if (request.fromDate == request.toDate) request.fromDate else "${request.fromDate} → ${request.toDate}",
@@ -751,7 +751,7 @@ private fun ScheduleChangeRequestSheet(
 private fun SchedulePickerButton(
     label: String,
     value: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {

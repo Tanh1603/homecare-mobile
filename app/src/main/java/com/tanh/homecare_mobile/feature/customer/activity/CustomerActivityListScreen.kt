@@ -1,6 +1,5 @@
 package com.tanh.homecare_mobile.feature.customer.activity
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -35,8 +34,6 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -54,8 +51,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -63,23 +60,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
-import com.tanh.homecare_mobile.core.tracking.HcTrackingProgressBar
-import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
+import com.tanh.homecare_mobile.core.tracking.HcTrackingProgressBar
+import com.tanh.homecare_mobile.core.tracking.resolveServiceTrackingSummary
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceRequestDto
@@ -354,7 +352,7 @@ fun CustomerActivityListScreen(
                                 }
                             }
                             if (showServices) {
-                                items(visibleRequests, key = { "request-${it.id}" }) { request ->
+                                items(visibleRequests, key = { "request-${it.id}" }, contentType = { "service-request" }) { request ->
                                     ServiceRequestCard(
                                         request = request,
                                         bookings = listOfNotNull(request.diagnosticBookingId, request.repairBookingId)
@@ -364,7 +362,7 @@ fun CustomerActivityListScreen(
                                         onCancelRequest = { viewModel.cancelServiceRequest(request.id) }
                                     )
                                 }
-                                items(visibleBookings, key = { "booking-${it.id}" }) { bk ->
+                                items(visibleBookings, key = { "booking-${it.id}" }, contentType = { "booking" }) { bk ->
                                     val summary = resolveServiceTrackingSummary(
                                         priceType = "FIXED",
                                         requiresOnsiteSurvey = false,
@@ -400,7 +398,7 @@ fun CustomerActivityListScreen(
                                                         color = MaterialTheme.colorScheme.primary
                                                     )
                                                     Text(
-                                                        text = com.tanh.homecare_mobile.core.format.formatBookingServiceName(bk.serviceName, bk.purpose),
+                                                        text = formatBookingServiceName(bk.serviceName, bk.purpose),
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 15.sp
                                                     )
@@ -440,7 +438,7 @@ fun CustomerActivityListScreen(
                                 }
                             }
                             if (showOrders && visibleOrders.isNotEmpty()) {
-                                items(visibleOrders, key = { "order-${it.id}" }) { ord ->
+                                items(visibleOrders, key = { "order-${it.id}" }, contentType = { "order" }) { ord ->
                                     OrderSummaryCard(
                                         order = ord,
                                         isPaymentLaunching = isPaymentLaunching,
@@ -985,7 +983,7 @@ private fun ServiceRequestCard(
     val repair = bookings.firstOrNull { it.id == request.repairBookingId }
     val rawTitle = repair?.serviceName ?: diagnostic?.serviceName
     val title = if (!rawTitle.isNullOrBlank()) {
-        com.tanh.homecare_mobile.core.format.formatBookingServiceName(rawTitle)
+        formatBookingServiceName(rawTitle)
     } else if (request.priceType == "QUOTE_REQUIRED") {
         stringResource(R.string.activity_quote_service)
     } else {

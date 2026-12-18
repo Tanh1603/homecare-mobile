@@ -4,7 +4,8 @@
     <color name="hc_brand_primary_light">#FF16A34A</color>
     <color name="hc_brand_secondary">#FF007B4D</color>
     <color name="hc_brand_rail">#FF0C1713</color>
-    <color name="hc_light_canvas">#FFF6F8F7</color>
+    <color name="hc_light_canvas">#FFEDF2EF</color>
+    <color name="hc_dark_canvas">#FF090C0B</color>
     <color name="black">#FF111815</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

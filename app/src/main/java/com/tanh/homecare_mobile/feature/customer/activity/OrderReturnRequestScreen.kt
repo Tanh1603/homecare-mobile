@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,7 +35,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,10 +45,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import com.tanh.homecare_mobile.feature.customer.commerce.CommerceRepository
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderLineResponse
 import com.tanh.homecare_mobile.feature.customer.commerce.OrderResponse
@@ -58,6 +58,9 @@ import com.tanh.homecare_mobile.ui.components.HcLoadingView
 import com.tanh.homecare_mobile.ui.components.HcStatusBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
+import com.tanh.homecare_mobile.ui.theme.StatusDomain
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.launch
 
@@ -362,7 +365,12 @@ fun OrderReturnRequestScreen(
                         reason = reason
                     ).getOrElse { err ->
                         scope.launch {
-                            snackbarHostState.showSnackbar(err.message ?: "Dữ liệu hoàn trả không hợp lệ")
+                            snackbarHostState.showSnackbar(
+                            ErrorCodeMapper.toUserMessage(
+                                err,
+                                "Dữ liệu hoàn trả không hợp lệ."
+                            )
+                        )
                         }
                         return@Button
                     }
@@ -384,14 +392,19 @@ fun OrderReturnRequestScreen(
                                 onReturnSubmitted()
                             },
                             onFailure = { err ->
-                                snackbarHostState.showSnackbar("Gửi yêu cầu thất bại: ${err.message}")
+                                snackbarHostState.showSnackbar(
+                                    ErrorCodeMapper.toUserMessage(
+                                        err,
+                                        "Gửi yêu cầu hoàn trả thất bại. Vui lòng thử lại."
+                                    )
+                                )
                             }
                         )
                     }
                 },
                 enabled = !isSubmitting && targetLine != null && canSubmitLine && (!requiresUnitSelection || selectedUnitKeys.isNotEmpty()),
                 shape = RoundedCornerShape(HcRadius.md),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = HcTouchTarget.buttonHeight)
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
@@ -434,7 +447,7 @@ fun OrderReturnRequestScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
-                                HcStatusBadge(status = ret.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.RETURN)
+                                HcStatusBadge(status = ret.status, domain = StatusDomain.RETURN)
                             }
                             Text(
                                 text = ret.reason,

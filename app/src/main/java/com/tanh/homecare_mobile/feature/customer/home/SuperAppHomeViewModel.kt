@@ -38,6 +38,8 @@ data class SuperAppHomeUiState(
     val featuredServices: List<ServiceOfferingItemDto> = emptyList(),
     val activeBookings: List<BookingDto> = emptyList(),
     val activeBookingsError: String? = null,
+    val servicesError: String? = null,
+    val productsError: String? = null,
     val errorMessage: String? = null
 )
 
@@ -92,6 +94,8 @@ class SuperAppHomeViewModel(
                     isLoading = !isRefresh && it.featuredServices.isEmpty() && it.products.isEmpty(),
                     isRefreshing = isRefresh,
                     errorMessage = null,
+                    servicesError = null,
+                    productsError = null,
                     activeBookingsError = null
                 )
             }
@@ -146,6 +150,8 @@ class SuperAppHomeViewModel(
                     featuredServices = typedServices.getOrDefault(current.featuredServices),
                     activeBookings = activeBookings,
                     activeBookingsError = typedBookings.exceptionOrNull()?.message,
+                    servicesError = typedServices.exceptionOrNull()?.message,
+                    productsError = typedProducts.exceptionOrNull()?.message,
                     errorMessage = if (typedServices.isFailure && typedProducts.isFailure) {
                         typedServices.exceptionOrNull()?.message ?: typedProducts.exceptionOrNull()?.message
                     } else null
@@ -164,6 +170,38 @@ class SuperAppHomeViewModel(
                     isLoading = false,
                     products = result.getOrDefault(emptyList()),
                     errorMessage = result.exceptionOrNull()?.message
+                )
+            }
+        }
+    }
+
+    fun retryServices() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(servicesError = null) }
+            val result = repository.getFeaturedServices()
+            _uiState.update { current ->
+                current.copy(
+                    featuredServices = result.getOrDefault(current.featuredServices),
+                    servicesError = result.exceptionOrNull()?.message,
+                    errorMessage = if (result.isFailure && current.productsError != null) {
+                        result.exceptionOrNull()?.message ?: current.productsError
+                    } else null
+                )
+            }
+        }
+    }
+
+    fun retryProducts() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(productsError = null) }
+            val result = repository.getProducts(category = _uiState.value.selectedCategory)
+            _uiState.update { current ->
+                current.copy(
+                    products = result.getOrDefault(current.products),
+                    productsError = result.exceptionOrNull()?.message,
+                    errorMessage = if (result.isFailure && current.servicesError != null) {
+                        current.servicesError ?: result.exceptionOrNull()?.message
+                    } else null
                 )
             }
         }

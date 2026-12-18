@@ -32,6 +32,11 @@ internal val DarkColorScheme = darkColorScheme(
     onBackground = HcDarkTextPrimary,
     surface = HcDarkSurface,
     onSurface = HcDarkTextPrimary,
+    surfaceContainerLowest = HcDarkSurfaceContainerLowest,
+    surfaceContainerLow = HcDarkSurfaceContainerLow,
+    surfaceContainer = HcDarkSurfaceContainer,
+    surfaceContainerHigh = HcDarkSurfaceContainerHigh,
+    surfaceContainerHighest = HcDarkSurfaceContainerHighest,
     surfaceVariant = HcDarkSurfaceVariant,
     onSurfaceVariant = HcDarkTextSecondary,
     error = HcStatusDangerBgDark,
@@ -57,6 +62,11 @@ internal val LightColorScheme = lightColorScheme(
     onBackground = HcLightTextPrimary,
     surface = HcLightSurface,
     onSurface = HcLightTextPrimary,
+    surfaceContainerLowest = HcLightSurfaceContainerLowest,
+    surfaceContainerLow = HcLightSurfaceContainerLow,
+    surfaceContainer = HcLightSurfaceContainer,
+    surfaceContainerHigh = HcLightSurfaceContainerHigh,
+    surfaceContainerHighest = HcLightSurfaceContainerHighest,
     surfaceVariant = HcLightSurfaceVariant,
     onSurfaceVariant = HcLightTextSecondary,
     error = HcStatusDanger,
@@ -76,7 +86,9 @@ data class HcSemanticColors(
     val info: Color,
     val infoContainer: Color,
     val heroContainer: Color,
-    val onHeroContainer: Color
+    val onHeroContainer: Color,
+    val heroSuccess: Color,
+    val heroWarning: Color
 )
 
 internal val LightHcSemanticColors = HcSemanticColors(
@@ -87,7 +99,9 @@ internal val LightHcSemanticColors = HcSemanticColors(
     info = HcStatusInfo,
     infoContainer = HcStatusInfoContainer,
     heroContainer = HcBrandHeroDark,
-    onHeroContainer = Color.White
+    onHeroContainer = Color.White,
+    heroSuccess = HcStatusSuccessDark,
+    heroWarning = HcStatusWarningDark
 )
 
 internal val DarkHcSemanticColors = HcSemanticColors(
@@ -98,7 +112,9 @@ internal val DarkHcSemanticColors = HcSemanticColors(
     info = HcStatusInfoDark,
     infoContainer = HcStatusInfoContainerDark,
     heroContainer = HcBrandPrimaryContainerDark,
-    onHeroContainer = HcDarkTextPrimary
+    onHeroContainer = HcDarkTextPrimary,
+    heroSuccess = HcStatusSuccessDark,
+    heroWarning = HcStatusWarningDark
 )
 
 val LocalHcSemanticColors = staticCompositionLocalOf { LightHcSemanticColors }

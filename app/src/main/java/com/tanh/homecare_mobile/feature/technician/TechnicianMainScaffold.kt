@@ -40,7 +40,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -58,12 +56,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.ui.components.HcBrandLogo
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcTypography
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
 sealed class TechNavigationItem(
@@ -138,40 +137,43 @@ fun TechnicianMainScaffold(
                             text = stringResource(R.string.tech_brand_name),
                             fontWeight = FontWeight.ExtraBold,
                             color = scheme.onPrimary,
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        // Interactive Online / Offline Shift Switch Pill
-                        val shiftStateText = stringResource(if (isShiftOnline) R.string.tech_shift_pill_online else R.string.tech_shift_pill_offline)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(HcRadius.xl))
-                                .background(
-                                    if (isShiftOnline) semantic.successContainer else scheme.surfaceVariant
-                                )
-                                .clickable(role = Role.Switch) { onToggleShiftOnline() }
-                                .semantics { stateDescription = shiftStateText }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isShiftOnline) semantic.success else semantic.warning)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = shiftStateText,
-                                    color = if (isShiftOnline) semantic.success else scheme.onSurfaceVariant,
-                                    style = HcTypography.badgeLabel
-                                )
-                            }
-                        }
                     }
                 },
                 actions = {
+                    // Interactive Online / Offline Shift Switch Pill
+                    val shiftStateText = stringResource(if (isShiftOnline) R.string.tech_shift_pill_online else R.string.tech_shift_pill_offline)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(HcRadius.full))
+                            .background(
+                                if (isShiftOnline) semantic.successContainer else scheme.surfaceVariant
+                            )
+                            .clickable(role = Role.Switch) { onToggleShiftOnline() }
+                            .semantics { stateDescription = shiftStateText }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isShiftOnline) semantic.success else semantic.warning)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = shiftStateText,
+                                color = if (isShiftOnline) semantic.success else scheme.onSurfaceVariant,
+                                style = HcTypography.badgeLabel,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
                     IconButton(onClick = onNavigateToNotifications) {
                         BadgedBox(
                             badge = {

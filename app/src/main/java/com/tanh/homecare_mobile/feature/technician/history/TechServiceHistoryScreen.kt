@@ -1,8 +1,10 @@
 package com.tanh.homecare_mobile.feature.technician.history
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,145 +18,121 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingDto
 import com.tanh.homecare_mobile.feature.technician.jobs.TechnicianJobViewModel
+import com.tanh.homecare_mobile.ui.components.HcEmptyView
+import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
-import com.tanh.homecare_mobile.ui.components.HcOutlinedButton
 import com.tanh.homecare_mobile.ui.components.HcTextField
+import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
-import com.tanh.homecare_mobile.ui.theme.HcStatusSuccessDark
-import com.tanh.homecare_mobile.ui.theme.HcTypography
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
-import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
+private enum class HistoryStatusFilter(@param:StringRes val labelRes: Int) {
+    ALL(R.string.tech_history_filter_all),
+    COMPLETED(R.string.tech_history_filter_completed),
+    NO_SHOW(R.string.tech_history_filter_no_show),
+    UNRESOLVED(R.string.tech_history_filter_unresolved);
+
+    fun matches(status: String): Boolean = when (this) {
+        ALL -> true
+        COMPLETED -> status in COMPLETED_GROUP
+        NO_SHOW -> status == "CUSTOMER_NO_SHOW"
+        UNRESOLVED -> status == "CLOSED_UNRESOLVED"
+    }
+
+    companion object {
+        private val COMPLETED_GROUP = setOf("COMPLETED", "COMPLETED_PENDING_ACCEPTANCE", "ACCEPTED")
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TechServiceHistoryScreen(
     viewModel: TechnicianJobViewModel,
-    onNavigateToJobDetail: (bookingId: String) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNavigateToJobDetail: (bookingId: String) -> Unit,
     onNavigateToTimeline: (bookingId: String) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    var searchQuery by remember { mutableStateOf("") }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedFilter by rememberSaveable { mutableStateOf(HistoryStatusFilter.ALL) }
 
-    val filteredList = uiState.completedJobs.filter { job ->
-        searchQuery.isBlank() ||
-                job.id.contains(searchQuery, ignoreCase = true) ||
-                (job.serviceName?.contains(searchQuery, ignoreCase = true) == true) ||
-                job.address.contains(searchQuery, ignoreCase = true)
+    val listState = rememberLazyListState()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
     }
 
-    val totalEarnings = uiState.completedJobs.sumOf { it.quotedPrice }
-    val formattedTotalEarnings = String.format(java.util.Locale.GERMANY, "%,d ₫", totalEarnings)
+    val trimmedQuery = searchQuery.trim()
+    val isFiltering = trimmedQuery.isNotEmpty() || selectedFilter != HistoryStatusFilter.ALL
+    val filteredList = remember(uiState.completedJobs, trimmedQuery, selectedFilter) {
+        uiState.completedJobs.filter { job ->
+            selectedFilter.matches(job.status) && (
+                trimmedQuery.isEmpty() ||
+                    job.id.contains(trimmedQuery, ignoreCase = true) ||
+                    (job.serviceName?.contains(trimmedQuery, ignoreCase = true) == true) ||
+                    job.displayAddress.contains(trimmedQuery, ignoreCase = true)
+                )
+        }
+    }
+
+    val jobsLoadError = uiState.jobsLoadError
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        val semantic = MaterialTheme.hcSemanticColors
-        // Earnings & Performance Hero Card
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(HcSpacing.md),
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, semantic.onHeroContainer.copy(alpha = 0.14f)),
-            colors = CardDefaults.cardColors(containerColor = semantic.heroContainer),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(HcSpacing.md)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.tech_history_completed_count, uiState.completedJobs.size),
-                            color = semantic.onHeroContainer,
-                            style = HcTypography.heroStatValue
-                        )
-                        Text(
-                            text = stringResource(R.string.tech_history_completed_label),
-                            color = HcStatusSuccessDark,
-                            style = HcTypography.badgeLabel
-                        )
-                    }
-                    IconButton(onClick = { viewModel.loadJobs() }) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.tech_history_reload_desc),
-                            tint = semantic.onHeroContainer.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(HcSpacing.md))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(HcRadius.md))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.tech_history_hero_title),
-                            style = HcTypography.captionLabel,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = formattedTotalEarnings,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 18.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.tech_history_hero_subtitle),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            }
-        }
+        Spacer(modifier = Modifier.height(HcSpacing.md))
 
         Box(modifier = Modifier.padding(horizontal = HcSpacing.md)) {
             HcTextField(
@@ -163,58 +141,181 @@ fun TechServiceHistoryScreen(
                 label = stringResource(R.string.tech_history_search_label),
                 placeholder = stringResource(R.string.tech_history_search_placeholder),
                 leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.tech_history_search_clear_desc),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
-        Spacer(modifier = Modifier.height(HcSpacing.sm))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = HcSpacing.md, vertical = HcSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HistoryStatusFilter.entries.forEach { filter ->
+                FilterChip(
+                    selected = selectedFilter == filter,
+                    onClick = { selectedFilter = filter },
+                    label = {
+                        Text(
+                            text = stringResource(filter.labelRes),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                )
+            }
+        }
 
-        if (uiState.isLoading) {
-            HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = HcSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-            ) {
-                if (filteredList.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = HcSpacing.xxl),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Default.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(48.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = HcSpacing.md, vertical = HcSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+        ) {
+            Text(
+                text = stringResource(R.string.tech_history_completed_label),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (uiState.hasLoadedJobs) {
+                val countText = if (isFiltering) {
+                    "${filteredList.size} / ${uiState.completedJobs.size}"
+                } else {
+                    uiState.completedJobs.size.toString()
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(HcRadius.full))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = HcSpacing.sm, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = countText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        when {
+            !uiState.hasLoadedJobs && jobsLoadError != null -> {
+                HcErrorView(
+                    message = jobsLoadError,
+                    onRetry = { viewModel.loadJobs() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            !uiState.hasLoadedJobs -> {
+                HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
+            }
+            else -> {
+                PullToRefreshBox(
+                    isRefreshing = uiState.isLoading && uiState.hasLoadedJobs,
+                    onRefresh = { viewModel.loadJobs() },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = HcSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        if (jobsLoadError != null) {
+                            item(key = "history-refresh-error", contentType = "error-banner") {
+                                Card(
+                                    shape = RoundedCornerShape(HcRadius.md),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ErrorOutline,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.tech_jobs_refresh_error_prefix, jobsLoadError),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = { viewModel.loadJobs() }) {
+                                            Text(text = stringResource(R.string.common_retry))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (filteredList.isEmpty()) {
+                            item(key = "history-empty", contentType = "empty") {
+                                HcEmptyView(
+                                    title = stringResource(
+                                        if (isFiltering) R.string.tech_history_empty_filtered_title
+                                        else R.string.tech_history_empty_title
+                                    ),
+                                    message = stringResource(
+                                        if (isFiltering) R.string.tech_history_empty_filtered_desc
+                                        else R.string.tech_history_empty_desc
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = HcSpacing.xl)
                                 )
-                                Spacer(modifier = Modifier.height(HcSpacing.sm))
-                                Text(
-                                    text = "Chưa có đơn hàng hoàn thành nào khớp tìm kiếm.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        } else {
+                            items(filteredList, key = { it.id }, contentType = { "completed-job" }) { job ->
+                                CompletedJobCard(
+                                    job = job,
+                                    onClick = { onNavigateToTimeline(job.id) }
                                 )
                             }
                         }
-                    }
-                } else {
-                    items(filteredList, key = { it.id }) { job ->
-                        CompletedJobCard(
-                            job = job,
-                            onClick = { onNavigateToJobDetail(job.id) },
-                            onTimeline = { onNavigateToTimeline(job.id) }
-                        )
+
+                        item(key = "history-bottom-spacer", contentType = "spacer") {
+                            Spacer(modifier = Modifier.height(HcSpacing.xxl))
+                        }
                     }
                 }
-
-                item { Spacer(modifier = Modifier.height(80.dp)) }
             }
         }
     }
@@ -223,79 +324,114 @@ fun TechServiceHistoryScreen(
 @Composable
 private fun CompletedJobCard(
     job: BookingDto,
-    onClick: () -> Unit,
-    onTimeline: () -> Unit
+    onClick: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val statusColors = HcStatusBadgeColors.resolveColors(job.status, StatusDomain.BOOKING)
+    val statusLabel = if (job.purpose == "DIAGNOSTIC" && job.status == "COMPLETED") {
+        "Đã hoàn tất khảo sát"
+    } else {
+        statusColors.labelVi
+    }
+    val shortCode = "#${job.id.takeLast(6).uppercase()}"
+    val timeLabel = remember(job.preferredStart, job.createdAt) {
+        formatLocalBookingTime(job.preferredStart ?: job.createdAt)
+    }
+    val metaLine = if (timeLabel != null) "$shortCode · $timeLabel" else shortCode
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(HcRadius.lg),
+        colors = CardDefaults.cardColors(containerColor = scheme.surface),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.none)
     ) {
-        Column(modifier = Modifier.padding(HcSpacing.md)) {
+        Column(modifier = Modifier.padding(HcSpacing.base)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.hcSemanticColors.success,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(HcRadius.full))
+                        .background(statusColors.containerColor)
+                        .padding(horizontal = HcSpacing.sm, vertical = HcSpacing.xs)
+                ) {
                     Text(
-                        text = if (job.purpose == "DIAGNOSTIC" && job.status == "COMPLETED") "Đã hoàn tất khảo sát"
-                        else HcStatusBadgeColors.forStatus(job.status, StatusDomain.BOOKING).labelVi,
-                        color = MaterialTheme.hcSemanticColors.success,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp
+                        text = statusLabel,
+                        color = statusColors.contentColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
+                Spacer(modifier = Modifier.width(HcSpacing.sm))
                 Text(
                     text = if (job.purpose == "DIAGNOSTIC") "Phí khảo sát · ${job.formattedPrice}" else job.formattedPrice,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(HcSpacing.xs))
-
-            Text(
-                text = job.serviceName?.takeUnless { it.matches(Regex("""[A-Z0-9_]+(?: \([A-Z_]+\))?""")) }
-                    ?: "Dịch vụ đã hoàn tất",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.LocationOn,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = job.displayAddress,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Spacer(modifier = Modifier.height(HcSpacing.sm))
 
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                HcOutlinedButton(
-                    text = stringResource(R.string.tech_work_report),
-                    onClick = onTimeline
+            Text(
+                text = formatBookingServiceName(job.serviceName, job.purpose),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(HcSpacing.xs))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(HcSpacing.xs))
+                Text(
+                    text = job.displayAddress,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.height(HcSpacing.md))
+            HorizontalDivider(color = scheme.outlineVariant)
+            Spacer(modifier = Modifier.height(HcSpacing.sm))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(HcSpacing.sm))
+                Text(
+                    text = stringResource(R.string.tech_history_open_report),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.primary
                 )
             }
         }
