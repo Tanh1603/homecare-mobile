@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -362,7 +363,12 @@ fun OrderReturnRequestScreen(
                         reason = reason
                     ).getOrElse { err ->
                         scope.launch {
-                            snackbarHostState.showSnackbar(err.message ?: "Dữ liệu hoàn trả không hợp lệ")
+                            snackbarHostState.showSnackbar(
+                            com.tanh.homecare_mobile.core.network.ErrorCodeMapper.toUserMessage(
+                                err,
+                                "Dữ liệu hoàn trả không hợp lệ."
+                            )
+                        )
                         }
                         return@Button
                     }
@@ -384,14 +390,19 @@ fun OrderReturnRequestScreen(
                                 onReturnSubmitted()
                             },
                             onFailure = { err ->
-                                snackbarHostState.showSnackbar("Gửi yêu cầu thất bại: ${err.message}")
+                                snackbarHostState.showSnackbar(
+                                    com.tanh.homecare_mobile.core.network.ErrorCodeMapper.toUserMessage(
+                                        err,
+                                        "Gửi yêu cầu hoàn trả thất bại. Vui lòng thử lại."
+                                    )
+                                )
                             }
                         )
                     }
                 },
                 enabled = !isSubmitting && targetLine != null && canSubmitLine && (!requiresUnitSelection || selectedUnitKeys.isNotEmpty()),
                 shape = RoundedCornerShape(HcRadius.md),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = com.tanh.homecare_mobile.ui.theme.HcTouchTarget.buttonHeight)
             ) {
                 if (isSubmitting) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))

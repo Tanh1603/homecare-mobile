@@ -160,7 +160,12 @@ fun AiAssistantScreen(
             loaded.onSuccess { att ->
                 viewModel.attachImage(att.base64, att.mimeType, att.displayName, att.sizeBytes)
             }.onFailure { err ->
-                viewModel.onImageAttachError(err.message ?: "Không thể đính kèm ảnh.")
+                viewModel.onImageAttachError(
+                    com.tanh.homecare_mobile.core.network.ErrorCodeMapper.toUserMessage(
+                        err,
+                        "Không thể đính kèm ảnh. Vui lòng thử lại."
+                    )
+                )
             }
         }
     }
@@ -306,7 +311,8 @@ fun AiAssistantScreen(
                             }
                             items(
                                 items = uiState.messages,
-                                key = { it.id }
+                                key = { it.id },
+                                contentType = { "ai-turn" }
                             ) { turn ->
                                 val isActive = turn.runId != null && turn.runId == uiState.activeRunId ||
                                     (uiState.activeRunId == null && uiState.runPhase == AiRunPhase.SUBMITTING &&

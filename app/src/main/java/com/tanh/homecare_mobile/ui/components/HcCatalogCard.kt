@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -122,22 +123,47 @@ fun HcCatalogPriceText(
 ) {
     val baseStyle = MaterialTheme.typography.titleMedium
     val baseSp = if (baseStyle.fontSize.isSp) baseStyle.fontSize.value else 16f
-    var currentSp by remember(text, baseSp) { mutableFloatStateOf(baseSp) }
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    var availableWidthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val resolvedSp = remember(text, baseSp, minFontSizeSp, availableWidthPx) {
+        if (availableWidthPx <= 0) {
+            baseSp
+        } else {
+            var candidate = baseSp
+            while (candidate > minFontSizeSp) {
+                val measured = textMeasurer.measure(
+                    text = text,
+                    style = baseStyle.copy(
+                        fontSize = candidate.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (measured.size.width <= availableWidthPx) break
+                candidate = (candidate - 1f).coerceAtLeast(minFontSizeSp)
+            }
+            candidate
+        }
+    }
 
     Text(
         text = text,
-        style = baseStyle.copy(fontSize = currentSp.sp),
+        style = baseStyle.copy(
+            fontSize = resolvedSp.sp,
+            fontFeatureSettings = "tnum"
+        ),
         fontWeight = FontWeight.Bold,
         color = color,
-        maxLines = 1,
-        softWrap = false,
+        maxLines = 2,
+        softWrap = true,
         overflow = TextOverflow.Ellipsis,
-        onTextLayout = { result ->
-            if (result.hasVisualOverflow && currentSp > minFontSizeSp) {
-                currentSp = (currentSp - 1f).coerceAtLeast(minFontSizeSp)
+        modifier = modifier.onSizeChanged { size ->
+            if (size.width != availableWidthPx) {
+                availableWidthPx = size.width
             }
-        },
-        modifier = modifier
+        }
     )
 }
 

@@ -24,7 +24,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +60,53 @@ import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
+internal enum class VnpayPaymentResultState {
+    PAID,
+    FAILED,
+    PENDING,
+    UNKNOWN
+}
+
+internal fun resolveOrderPaymentVerificationStatus(order: OrderResponse): String {
+    if (order.paymentStatus.equals("PAID", ignoreCase = true) || order.isPaid) {
+        return "PAID"
+    }
+    val latestAttemptStatus = order.paymentAttempts
+        .maxByOrNull { it.createdAt.orEmpty() }
+        ?.status
+    if (latestAttemptStatus.equals("SUCCEEDED", ignoreCase = true)) {
+        return "PAID"
+    }
+    val normalizedOrderStatus = order.status.trim().uppercase()
+    val isRetryableOrderStatus = normalizedOrderStatus in setOf("AWAITING_PAYMENT", "PENDING_PAYMENT", "PAYMENT_FAILED")
+    if (isRetryableOrderStatus && (
+            order.paymentStatus.equals("FAILED", ignoreCase = true) ||
+                latestAttemptStatus.equals("FAILED", ignoreCase = true) ||
+                normalizedOrderStatus == "PAYMENT_FAILED"
+            )
+    ) {
+        return "FAILED"
+    }
+    return "PENDING"
+}
+
+internal fun resolveVnpayPaymentResultState(
+    serverPaymentStatus: String?,
+    canVerifyWithServer: Boolean,
+    clientReportedSuccess: Boolean
+): VnpayPaymentResultState {
+    if (!canVerifyWithServer) {
+        return if (clientReportedSuccess) VnpayPaymentResultState.PAID else VnpayPaymentResultState.FAILED
+    }
+    return when (serverPaymentStatus?.trim()?.uppercase()) {
+        null -> VnpayPaymentResultState.UNKNOWN
+        "PAID" -> VnpayPaymentResultState.PAID
+        "FAILED" -> VnpayPaymentResultState.FAILED
+        "PENDING", "UNPAID", "AWAITING_PAYMENT", "PENDING_PAYMENT" -> VnpayPaymentResultState.PENDING
+        else -> VnpayPaymentResultState.UNKNOWN
+    }
+}
+
 @Composable
 fun Modifier.VnpayPaymentResultScreen(
     orderId: String,
@@ -68,17 +118,20 @@ fun Modifier.VnpayPaymentResultScreen(
     verifyKey: Int = 0,
     onRetryPayment: () -> Unit
 ) {
-    var isVerifying by remember(orderId, verifyKey) {
-        mutableStateOf(onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current")
+    val canVerifyWithServer = onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current"
+    var manualVerifyTick by remember(orderId, verifyKey) { mutableStateOf(0) }
+    var isVerifying by remember(orderId, verifyKey, manualVerifyTick) {
+        mutableStateOf(canVerifyWithServer)
     }
-    var serverPaymentStatus by remember(orderId, verifyKey) { mutableStateOf<String?>(null) }
+    var serverPaymentStatus by remember(orderId, verifyKey, manualVerifyTick) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(orderId, onFetchPaymentStatus, verifyKey) {
-        if (onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current") {
+    LaunchedEffect(orderId, onFetchPaymentStatus, verifyKey, manualVerifyTick) {
+        if (canVerifyWithServer) {
             isVerifying = true
+            serverPaymentStatus = null
             val maxAttempts = if (isSuccess) 3 else 1
             repeat(maxAttempts) { attempt ->
-                val status = runCatching { onFetchPaymentStatus(orderId) }.getOrNull()
+                val status = runCatching { onFetchPaymentStatus.invoke(orderId) }.getOrNull()
                 if (status != null) {
                     serverPaymentStatus = status
                     if (status.equals("PAID", ignoreCase = true) || status.equals("FAILED", ignoreCase = true)) {
@@ -92,11 +145,11 @@ fun Modifier.VnpayPaymentResultScreen(
         }
     }
 
-    val effectiveSuccess = when {
-        serverPaymentStatus != null -> serverPaymentStatus.equals("PAID", ignoreCase = true)
-        onFetchPaymentStatus != null && orderId.isNotBlank() && orderId != "ord-current" -> false
-        else -> isSuccess
-    }
+    val resultState = resolveVnpayPaymentResultState(
+        serverPaymentStatus = serverPaymentStatus,
+        canVerifyWithServer = canVerifyWithServer,
+        clientReportedSuccess = isSuccess
+    )
 
     Scaffold(modifier = this) { paddingValues ->
         Box(
@@ -123,7 +176,8 @@ fun Modifier.VnpayPaymentResultScreen(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (effectiveSuccess) {
+                    when (resultState) {
+                        VnpayPaymentResultState.PAID -> {
                         Box(
                             modifier = Modifier
                                 .size(80.dp)
@@ -249,7 +303,8 @@ fun Modifier.VnpayPaymentResultScreen(
                                 modifier = Modifier.basicMarquee()
                             )
                         }
-                    } else {
+                        }
+                        VnpayPaymentResultState.FAILED -> {
                         Box(
                             modifier = Modifier
                                 .size(80.dp)
@@ -335,6 +390,109 @@ fun Modifier.VnpayPaymentResultScreen(
                                 softWrap = false,
                                 modifier = Modifier.basicMarquee()
                             )
+                        }
+                        }
+                        VnpayPaymentResultState.PENDING,
+                        VnpayPaymentResultState.UNKNOWN -> {
+                            val isPending = resultState == VnpayPaymentResultState.PENDING
+                            val containerColor = MaterialTheme.hcSemanticColors.warningContainer
+                            val contentColor = MaterialTheme.hcSemanticColors.warning
+
+                            Box(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(CircleShape)
+                                    .background(containerColor),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isPending) Icons.Default.Schedule else Icons.Outlined.ErrorOutline,
+                                    contentDescription = stringResource(
+                                        if (isPending) R.string.vnpay_status_pending_desc else R.string.vnpay_status_unknown_desc
+                                    ),
+                                    tint = contentColor,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+
+                            Spacer(Modifier.height(HcSpacing.xl))
+
+                            Text(
+                                text = stringResource(
+                                    if (isPending) R.string.vnpay_payment_pending_title else R.string.vnpay_payment_unknown_title
+                                ),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = contentColor,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(Modifier.height(HcSpacing.sm))
+
+                            Text(
+                                text = stringResource(
+                                    if (isPending) R.string.vnpay_payment_pending_desc else R.string.vnpay_payment_unknown_desc,
+                                    orderId
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Spacer(Modifier.height(HcSpacing.xxl))
+
+                            Button(
+                                onClick = { manualVerifyTick++ },
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = HcTouchTarget.buttonHeight)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                Spacer(Modifier.width(HcSpacing.sm))
+                                Text(
+                                    text = stringResource(R.string.vnpay_action_recheck_status),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
+
+                            Spacer(Modifier.height(HcSpacing.md))
+
+                            OutlinedButton(
+                                onClick = onNavigateToOrders,
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = HcTouchTarget.buttonHeight)
+                            ) {
+                                Icon(Icons.Default.ReceiptLong, contentDescription = null)
+                                Spacer(Modifier.width(HcSpacing.sm))
+                                Text(
+                                    text = stringResource(R.string.vnpay_action_view_orders),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
+
+                            Spacer(Modifier.height(HcSpacing.md))
+
+                            TextButton(
+                                onClick = onNavigateToHome,
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = HcTouchTarget.minSize)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.vnpay_action_go_home),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         }
                     }
                 }

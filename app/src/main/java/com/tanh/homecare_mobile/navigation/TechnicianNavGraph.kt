@@ -192,6 +192,15 @@ internal fun NavGraphBuilder.technicianNavGraph(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val techUiState by techJobViewModel.uiState.collectAsState()
 
+        var previewIssueImageUrl by remember { mutableStateOf<String?>(null) }
+        previewIssueImageUrl?.let { url ->
+            com.tanh.homecare_mobile.ui.components.HcImagePreviewDialog(
+                model = url,
+                contentDescription = "Ảnh sự cố",
+                onDismiss = { previewIssueImageUrl = null }
+            )
+        }
+
         TechJobDetailScreen(
             bookingId = bookingId,
             viewModel = techJobViewModel,
@@ -207,15 +216,15 @@ internal fun NavGraphBuilder.technicianNavGraph(
                     TechnicianDependencies.technicianRepository
                         .getBookingIssueMediaUrl(bookingId, mediaId)
                         .onSuccess { url ->
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-                                .onFailure {
-                                    Toast.makeText(context, "Không thể mở ảnh sự cố.", Toast.LENGTH_LONG).show()
-                                }
+                            previewIssueImageUrl = url
                         }
                         .onFailure { error ->
                             Toast.makeText(
                                 context,
-                                error.message ?: "Không thể tải ảnh sự cố.",
+                                com.tanh.homecare_mobile.core.network.ErrorCodeMapper.toUserMessage(
+                                    error,
+                                    "Không thể tải ảnh sự cố."
+                                ),
                                 Toast.LENGTH_LONG
                             ).show()
                         }

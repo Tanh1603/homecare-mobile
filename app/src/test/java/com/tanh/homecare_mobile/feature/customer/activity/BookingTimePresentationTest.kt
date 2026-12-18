@@ -8,8 +8,8 @@ import org.junit.Test
 class BookingTimePresentationTest {
     @Test
     fun displaysVietnamTimeAcrossMidnight() {
-        assertEquals("01:30 · 01/12/2026", formatLocalBookingTime("2026-11-30T18:30:00.123456Z"))
-        assertEquals("01:30 · 01/12/2026", formatLocalBookingTime("2026-12-01T01:30:00+07:00"))
+        assertEquals("01/12/2026 • 01:30", formatLocalBookingTime("2026-11-30T18:30:00.123456Z"))
+        assertEquals("01/12/2026 • 01:30", formatLocalBookingTime("2026-12-01T01:30:00+07:00"))
     }
 
     @Test

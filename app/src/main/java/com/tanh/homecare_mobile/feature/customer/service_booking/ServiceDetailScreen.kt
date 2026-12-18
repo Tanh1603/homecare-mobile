@@ -94,7 +94,12 @@ fun ServiceDetailScreen(
         errorMessage = null
         repository.getService(serviceId).fold(
             onSuccess = { dto -> service = dto },
-            onFailure = { err -> errorMessage = err.message ?: "Không tải được chi tiết dịch vụ" }
+            onFailure = { err ->
+                errorMessage = com.tanh.homecare_mobile.core.network.ErrorCodeMapper.toUserMessage(
+                    err,
+                    "Không tải được chi tiết dịch vụ. Vui lòng thử lại."
+                )
+            }
         )
         isLoading = false
     }

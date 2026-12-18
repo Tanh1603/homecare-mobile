@@ -354,7 +354,7 @@ fun CustomerActivityListScreen(
                                 }
                             }
                             if (showServices) {
-                                items(visibleRequests, key = { "request-${it.id}" }) { request ->
+                                items(visibleRequests, key = { "request-${it.id}" }, contentType = { "service-request" }) { request ->
                                     ServiceRequestCard(
                                         request = request,
                                         bookings = listOfNotNull(request.diagnosticBookingId, request.repairBookingId)
@@ -364,7 +364,7 @@ fun CustomerActivityListScreen(
                                         onCancelRequest = { viewModel.cancelServiceRequest(request.id) }
                                     )
                                 }
-                                items(visibleBookings, key = { "booking-${it.id}" }) { bk ->
+                                items(visibleBookings, key = { "booking-${it.id}" }, contentType = { "booking" }) { bk ->
                                     val summary = resolveServiceTrackingSummary(
                                         priceType = "FIXED",
                                         requiresOnsiteSurvey = false,
@@ -440,7 +440,7 @@ fun CustomerActivityListScreen(
                                 }
                             }
                             if (showOrders && visibleOrders.isNotEmpty()) {
-                                items(visibleOrders, key = { "order-${it.id}" }) { ord ->
+                                items(visibleOrders, key = { "order-${it.id}" }, contentType = { "order" }) { ord ->
                                     OrderSummaryCard(
                                         order = ord,
                                         isPaymentLaunching = isPaymentLaunching,

@@ -137,6 +137,10 @@ class TechnicianJobViewModelMediaTest {
         var noShowCalls = 0
         var workUpdateCalls = 0
         val offerDecisions = mutableListOf<Pair<String?, Long?>>()
+        var failListJobs = false
+        val failBookingIds = mutableSetOf<String>()
+        val jobsById = mutableMapOf<String, BookingDto>()
+        val bookingDelaysMs = mutableMapOf<String, Long>()
         var job = BookingDto(
             id = "bk-1",
             serviceId = "svc-1",
@@ -152,10 +156,20 @@ class TechnicianJobViewModelMediaTest {
             RetrofitResponse.success(ApiEnvelope<List<ServiceCategoryDto>>(data = emptyList()))
 
         override suspend fun listAssignedBookings(status: String?, scope: String, page: Int, size: Int) =
-            RetrofitResponse.success(ApiEnvelope(data = PageResponse(items = listOf(job))))
+            if (failListJobs) {
+                RetrofitResponse.error(500, "".toResponseBody(null))
+            } else {
+                RetrofitResponse.success(ApiEnvelope(data = PageResponse(items = listOf(job))))
+            }
 
-        override suspend fun getBooking(bookingId: String) =
-            RetrofitResponse.success(ApiEnvelope(data = job))
+        override suspend fun getBooking(bookingId: String): RetrofitResponse<ApiEnvelope<BookingDto>> {
+            bookingDelaysMs[bookingId]?.let { delay(it) }
+            if (bookingId in failBookingIds) {
+                return RetrofitResponse.error(500, "".toResponseBody(null))
+            }
+            val found = jobsById[bookingId] ?: job.copy(id = bookingId)
+            return RetrofitResponse.success(ApiEnvelope(data = found))
+        }
 
         override suspend fun createWorkUpdate(bookingId: String, idempotencyKey: String, request: TechWorkUpdateRequest, ifMatch: String?): RetrofitResponse<ApiEnvelope<BookingDto>> {
             workUpdateCalls++
@@ -461,5 +475,62 @@ class TechnicianJobViewModelMediaTest {
         assertFalse(vm.uiState.value.isSubmittingAction)
         assertTrue(vm.uiState.value.evidenceUploads.isEmpty())
         assertTrue(mediaApi.cancelledIds.isEmpty())
+    }
+
+    @Test
+    fun `initial loadJobs failure keeps hasLoadedJobs false and records jobsLoadError without clearing later success`() = runTest {
+        val techApi = FakeTechApi().apply { failListJobs = true }
+        val vm = TechnicianJobViewModel(TechnicianRepository(techApi))
+
+        vm.loadJobs()
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.hasLoadedJobs)
+        assertTrue(vm.uiState.value.jobsLoadError != null)
+        assertTrue(vm.uiState.value.inProgressJobs.isEmpty())
+        assertTrue(vm.uiState.value.assignedJobs.isEmpty())
+
+        // Retry succeeds -> hasLoadedJobs true and error cleared
+        techApi.failListJobs = false
+        vm.loadJobs()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedJobs)
+        assertEquals(null, vm.uiState.value.jobsLoadError)
+        assertEquals(1, vm.uiState.value.inProgressJobs.size)
+
+        // Subsequent refresh fails -> keeps existing jobs and surfaces jobsLoadError
+        techApi.failListJobs = true
+        vm.loadJobs()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasLoadedJobs)
+        assertTrue(vm.uiState.value.jobsLoadError != null)
+        assertEquals(1, vm.uiState.value.inProgressJobs.size)
+    }
+
+    @Test
+    fun `loadJobDetail failure persists detailLoadError after clearMessages and isolates stale job when switching`() = runTest {
+        val techApi = FakeTechApi().apply {
+            jobsById["bk-a"] = job.copy(id = "bk-a", address = "District 1")
+            jobsById["bk-b"] = job.copy(id = "bk-b", address = "District 7")
+            bookingDelaysMs["bk-a"] = 500L
+            failBookingIds += "bk-err"
+        }
+        val vm = TechnicianJobViewModel(TechnicianRepository(techApi))
+
+        vm.loadJobDetail("bk-err")
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.activeJob)
+        assertEquals("bk-err", vm.uiState.value.detailErrorBookingId)
+        assertTrue(vm.uiState.value.detailLoadError != null)
+
+        // Snackbar dismissal must not erase persistent detail load error
+        vm.clearMessages()
+        assertTrue(vm.uiState.value.detailLoadError != null)
+
+        // Switch quickly from slow bk-a to fast bk-b -> bk-a must not overwrite bk-b
+        vm.loadJobDetail("bk-a")
+        vm.loadJobDetail("bk-b")
+        advanceUntilIdle()
+        assertEquals("bk-b", vm.uiState.value.activeJob?.id)
+        assertEquals(null, vm.uiState.value.detailLoadError)
     }
 }

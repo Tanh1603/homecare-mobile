@@ -14,14 +14,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,27 +37,48 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanh.homecare_mobile.R
+import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
+import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TechJobDashboardScreen(
     viewModel: TechnicianJobViewModel,
     onNavigateToJobDetail: (bookingId: String) -> Unit,
     onStartJobDirectly: (bookingId: String) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
     LifecycleResumeEffect(viewModel) {
         viewModel.loadJobs()
         onPauseOrDispose {}
     }
 
-    if (uiState.isLoading) {
-        HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
-    } else {
+    val jobsLoadError = uiState.jobsLoadError
+    when {
+        !uiState.hasLoadedJobs && jobsLoadError != null -> {
+            HcErrorView(
+                message = jobsLoadError,
+                onRetry = { viewModel.loadJobs() },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        !uiState.hasLoadedJobs -> {
+            HcListSkeleton(itemCount = 4, modifier = Modifier.fillMaxSize())
+        }
+        else -> {
+        PullToRefreshBox(
+            isRefreshing = uiState.isLoading && uiState.hasLoadedJobs,
+            onRefresh = { viewModel.loadJobs() },
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
@@ -58,6 +86,40 @@ fun TechJobDashboardScreen(
             verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
         ) {
             item { Spacer(modifier = Modifier.height(HcSpacing.xs)) }
+
+            if (jobsLoadError != null) {
+                item(key = "jobs-refresh-error") {
+                    Card(
+                        shape = RoundedCornerShape(HcRadius.md),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.tech_jobs_refresh_error_prefix, jobsLoadError),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { viewModel.loadJobs() }) {
+                                Text(text = stringResource(R.string.common_retry))
+                            }
+                        }
+                    }
+                }
+            }
 
             val promotedNextJob = if (uiState.inProgressJobs.isEmpty()) uiState.assignedJobs.firstOrNull() else null
             val remainingAssignedJobs = if (promotedNextJob != null) {
@@ -165,7 +227,7 @@ fun TechJobDashboardScreen(
                 }
             }
 
-            if (uiState.assignedJobs.isEmpty() && uiState.inProgressJobs.isEmpty()) {
+            if (uiState.hasLoadedJobs && jobsLoadError == null && uiState.assignedJobs.isEmpty() && uiState.inProgressJobs.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
@@ -203,6 +265,8 @@ fun TechJobDashboardScreen(
             }
 
             item { Spacer(modifier = Modifier.height(HcSpacing.xxl)) }
+        }
+        }
         }
     }
 }

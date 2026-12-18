@@ -3,7 +3,9 @@ package com.tanh.homecare_mobile.feature.customer.commerce
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.ViewGroup
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -22,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import com.tanh.homecare_mobile.ui.components.HcErrorView
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -81,6 +84,7 @@ fun VnpayPaymentWebViewScreen(
     val context = LocalContext.current
     var isLoading by remember { mutableStateOf(true) }
     var handled by remember { mutableStateOf(false) }
+    var mainFrameError by remember { mutableStateOf<String?>(null) }
 
     BackHandler(onBack = onCancel)
 
@@ -113,10 +117,33 @@ fun VnpayPaymentWebViewScreen(
                         return
                     }
                     isLoading = true
+                    mainFrameError = null
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     isLoading = false
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true && !handled) {
+                        isLoading = false
+                        mainFrameError = "Không thể tải trang thanh toán ngân hàng. Vui lòng kiểm tra trạng thái đơn hàng trước khi thử lại."
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    if (request?.isForMainFrame == true && !handled && (errorResponse?.statusCode ?: 200) >= 400) {
+                        isLoading = false
+                        mainFrameError = "Cổng thanh toán tạm thời gián đoạn (HTTP ${errorResponse?.statusCode}). Vui lòng kiểm tra trạng thái đơn hàng."
+                    }
                 }
             }
             loadUrl(paymentUrl)
@@ -157,6 +184,18 @@ fun VnpayPaymentWebViewScreen(
                     factory = { webView },
                     modifier = Modifier.fillMaxSize()
                 )
+                mainFrameError?.let { errMsg ->
+                    androidx.compose.material3.Surface(
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        HcErrorView(
+                            message = errMsg,
+                            onRetry = onCancel,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
             }
         }
     }
