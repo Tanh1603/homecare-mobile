@@ -105,13 +105,23 @@ class VnpayPaymentResultStateTest {
         )
         assertEquals("PENDING", resolveOrderPaymentVerificationStatus(staleFailedWithPendingAttempt))
 
-        val expiredOrder = sampleOrder(
-            status = "EXPIRED",
+        val cancelledWithPendingAttempt = sampleOrder(
+            status = "CANCELLED",
+            paymentStatus = "UNPAID",
             attempts = listOf(
-                PaymentAttemptResponse("a1", "ord-1", amount = 250_000L, status = "FAILED", createdAt = "2026-12-18T10:00:00Z")
+                PaymentAttemptResponse("a1", "ord-1", amount = 250_000L, status = "PENDING", createdAt = "2026-12-18T10:00:00Z")
             )
         )
-        assertEquals("EXPIRED", resolveOrderPaymentVerificationStatus(expiredOrder))
+        assertEquals("CANCELLED", resolveOrderPaymentVerificationStatus(cancelledWithPendingAttempt))
+
+        val expiredWithPendingAttempt = sampleOrder(
+            status = "EXPIRED",
+            paymentStatus = "UNPAID",
+            attempts = listOf(
+                PaymentAttemptResponse("a1", "ord-1", amount = 250_000L, status = "PENDING", createdAt = "2026-12-18T10:00:00Z")
+            )
+        )
+        assertEquals("EXPIRED", resolveOrderPaymentVerificationStatus(expiredWithPendingAttempt))
 
         val paidByOrder = sampleOrder(status = "CONFIRMED", paymentStatus = "PAID")
         assertEquals("PAID", resolveOrderPaymentVerificationStatus(paidByOrder))
