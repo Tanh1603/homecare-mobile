@@ -999,8 +999,10 @@ private fun AiUiBlockCard(
                                         Text(if (state.status == AiActionStatus.EDITING) "Xong" else "Sửa")
                                     }
                                 }
-                                OutlinedButton(onClick = { onCancelAction(actionKey) }) {
-                                    Text("Hủy")
+                                if (state.status != AiActionStatus.RESULT_UNKNOWN) {
+                                    OutlinedButton(onClick = { onCancelAction(actionKey) }) {
+                                        Text("Hủy")
+                                    }
                                 }
                             }
                         }
@@ -1025,6 +1027,7 @@ private fun AiUiBlockCard(
                 "HIGH" -> "Ưu tiên cao"
                 "MEDIUM" -> "Trung bình"
                 "LOW" -> "Thấp"
+                "UNVERIFIED" -> "Chưa xác minh"
                 else -> null
             }
             val priorityColor = when (priority) {

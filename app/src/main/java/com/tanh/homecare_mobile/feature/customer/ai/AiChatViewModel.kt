@@ -127,6 +127,15 @@ class AiChatViewModel(
             if (current.status == AiActionStatus.EXECUTING || current.status == AiActionStatus.SUCCEEDED) {
                 return@update state
             }
+            if (current.status == AiActionStatus.RESULT_UNKNOWN) {
+                return@update state.copy(
+                    actionStates = state.actionStates + (
+                        actionKey to current.copy(
+                            message = "Chưa thể hủy vì kết quả thao tác trước chưa xác định. Hãy bấm Thử lại để đối chiếu an toàn với cùng dữ liệu, hoặc kiểm tra trong mục Thiết bị."
+                        )
+                    )
+                )
+            }
             state.copy(
                 actionStates = state.actionStates + (
                     actionKey to current.copy(

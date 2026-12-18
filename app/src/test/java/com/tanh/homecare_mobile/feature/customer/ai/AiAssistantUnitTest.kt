@@ -556,6 +556,10 @@ class AiAssistantUnitTest {
             }
             advanceUntilIdle()
             assertEquals(AiActionStatus.RESULT_UNKNOWN, vm.uiState.value.actionStates[key]?.status)
+            // Must fix 03: cancelling RESULT_UNKNOWN must NOT claim no changes were made
+            vm.cancelMaintenanceAction(key)
+            assertEquals(AiActionStatus.RESULT_UNKNOWN, vm.uiState.value.actionStates[key]?.status)
+            assertFalse(vm.uiState.value.actionStates[key]?.message?.contains("Không có thay đổi") == true)
 
             // 2. Retry reuses exact same idempotencyKey -> SUCCEEDED
             vm.confirmMaintenanceAction(key, "create_maintenance_schedule") { idemKey ->
