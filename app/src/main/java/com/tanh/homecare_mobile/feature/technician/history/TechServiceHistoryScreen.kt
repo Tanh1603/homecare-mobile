@@ -72,7 +72,7 @@ import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.HcStatusBadgeColors
 import com.tanh.homecare_mobile.ui.theme.StatusDomain
 
-private enum class HistoryStatusFilter(@StringRes val labelRes: Int) {
+private enum class HistoryStatusFilter(@param:StringRes val labelRes: Int) {
     ALL(R.string.tech_history_filter_all),
     COMPLETED(R.string.tech_history_filter_completed),
     NO_SHOW(R.string.tech_history_filter_no_show),

@@ -85,8 +85,8 @@ fun VnpayPaymentWebViewScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val loadErrorText = context.getString(R.string.vnpay_webview_load_error)
-    val httpErrorText = context.getString(R.string.vnpay_webview_http_error)
+    val loadErrorText = stringResource(R.string.vnpay_webview_load_error)
+    val httpErrorText = stringResource(R.string.vnpay_webview_http_error)
     var isLoading by remember { mutableStateOf(true) }
     var handled by remember { mutableStateOf(false) }
     var mainFrameError by remember { mutableStateOf<String?>(null) }
