@@ -99,7 +99,7 @@ internal fun ShiftCommandHeroCard(
     onRefresh: () -> Unit
 ) {
     val semantic = MaterialTheme.hcSemanticColors
-    val shiftStatusTint = if (isOnline) HcStatusSuccessDark else HcStatusWarningDark
+    val shiftStatusTint = if (isOnline) semantic.heroSuccess else semantic.heroWarning
 
     Card(
         modifier = Modifier.fillMaxWidth(),

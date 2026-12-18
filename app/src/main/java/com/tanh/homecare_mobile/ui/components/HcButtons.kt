@@ -3,6 +3,7 @@ package com.tanh.homecare_mobile.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
@@ -147,7 +148,7 @@ fun HcPrimaryButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .heightIn(min = com.tanh.homecare_mobile.ui.theme.HcTouchTarget.buttonHeight),
         enabled = enabled && !isLoading,
         shape = RoundedCornerShape(HcRadius.md),
         colors = ButtonDefaults.buttonColors(
@@ -164,8 +165,9 @@ fun HcPrimaryButton(
         } else {
             Text(
                 text = text,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
+                softWrap = true,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -183,7 +185,7 @@ fun HcOutlinedButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .heightIn(min = com.tanh.homecare_mobile.ui.theme.HcTouchTarget.buttonHeight),
         enabled = enabled,
         shape = RoundedCornerShape(HcRadius.md),
         border = BorderStroke(
@@ -204,8 +206,9 @@ fun HcOutlinedButton(
         Text(
             text = text,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = 2,
+            softWrap = true,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -232,8 +235,9 @@ fun HcGhostButton(
         Text(
             text = text,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = 2,
+            softWrap = true,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }

@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -257,12 +258,41 @@ fun Modifier.BookingCreateAutoDispatchScreen(
         )
     }
 
+    val isBusy = createState is BookingCreateUiState.Submitting || isUploadingIssueMedia
+    val hasUnsavedChanges = successBookingId == null && (
+        notes.isNotBlank() ||
+            selectedTimeSlot != null ||
+            useCustomSchedule ||
+            issueMediaIds != initialIssueMediaIds ||
+            address.trim() != (initialAddress ?: "").trim()
+        )
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val attemptBack: () -> Unit = {
+        when {
+            isBusy -> Unit
+            hasUnsavedChanges -> showDiscardDialog = true
+            else -> onBackClick()
+        }
+    }
+    BackHandler(enabled = isBusy || hasUnsavedChanges) {
+        attemptBack()
+    }
+    if (showDiscardDialog) {
+        com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog(
+            onKeepEditing = { showDiscardDialog = false },
+            onDiscard = {
+                showDiscardDialog = false
+                onBackClick()
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (needsQuote) "Yêu cầu báo giá" else "Đặt lịch dịch vụ") },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
+                    IconButton(onClick = attemptBack, enabled = !isBusy) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 },

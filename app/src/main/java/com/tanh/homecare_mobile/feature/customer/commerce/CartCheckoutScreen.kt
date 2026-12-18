@@ -245,9 +245,12 @@ fun CartCheckoutScreen(
                                 }
                             }
                             Text(
-                                text = String.format(java.util.Locale.GERMANY, "%,d ₫", grandTotal),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = com.tanh.homecare_mobile.ui.components.formatVnd(grandTotal),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -257,7 +260,7 @@ fun CartCheckoutScreen(
                         Button(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = com.tanh.homecare_mobile.ui.theme.HcTouchTarget.buttonHeight),
                             shape = RoundedCornerShape(12.dp),
                             enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable &&
                                     !hasIncompatiblePart &&

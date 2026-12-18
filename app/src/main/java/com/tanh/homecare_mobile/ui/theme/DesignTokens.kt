@@ -46,7 +46,7 @@ data class StatusColor(
     val labelVi: String
 )
 
-enum class StatusDomain { GENERAL, BOOKING, RETURN, ORDER }
+enum class StatusDomain { GENERAL, BOOKING, RETURN, ORDER, SCHEDULE, QUOTATION }
 
 private enum class StatusTone { SUCCESS, WARNING, INFO, DANGER, NEUTRAL }
 
@@ -67,9 +67,17 @@ object HcStatusBadgeColors {
         "REQUESTED" -> when (domain) {
             StatusDomain.BOOKING -> StatusTone.WARNING to "Đang tìm thợ"
             StatusDomain.RETURN -> StatusTone.WARNING to "Chờ duyệt hoàn tiền"
+            StatusDomain.SCHEDULE -> StatusTone.WARNING to "Chờ duyệt"
             else -> StatusTone.WARNING to "Đang chờ xử lý"
         }
-        "PENDING" -> StatusTone.WARNING to "Đang tìm thợ"
+        "PENDING" -> when (domain) {
+            StatusDomain.SCHEDULE, StatusDomain.QUOTATION -> StatusTone.WARNING to "Chờ duyệt"
+            StatusDomain.RETURN -> StatusTone.WARNING to "Chờ duyệt hoàn tiền"
+            StatusDomain.ORDER -> StatusTone.WARNING to "Chờ xử lý"
+            else -> StatusTone.WARNING to "Đang tìm thợ"
+        }
+        "APPROVED" -> StatusTone.SUCCESS to "Đã duyệt"
+        "QUOTED" -> StatusTone.INFO to "Đã báo giá"
         "APPROVED_PENDING_MANUAL_REFUND" -> StatusTone.WARNING to "Chờ hoàn tiền thủ công"
         "MANUAL_REVIEW" -> StatusTone.WARNING to "Cần kiểm tra thủ công"
         "REFUND_SUBMITTED" -> StatusTone.INFO to "Đang xử lý hoàn tiền"
@@ -77,7 +85,11 @@ object HcStatusBadgeColors {
         "ALLOCATION_PENDING", "ASSIGNMENT_PENDING" -> StatusTone.WARNING to "Đang điều phối"
         "LOW_STOCK" -> StatusTone.WARNING to "Sắp hết hàng"
 
-        "REJECTED", "ALLOCATION_FAILED" -> StatusTone.DANGER to "Chưa có thợ"
+        "REJECTED" -> when (domain) {
+            StatusDomain.SCHEDULE, StatusDomain.QUOTATION, StatusDomain.RETURN -> StatusTone.DANGER to "Đã từ chối"
+            else -> StatusTone.DANGER to "Chưa có thợ"
+        }
+        "ALLOCATION_FAILED" -> StatusTone.DANGER to "Chưa có thợ"
         "PAYMENT_FAILED" -> StatusTone.DANGER to "Thanh toán lỗi"
         "REFUND_FAILED" -> StatusTone.DANGER to "Hoàn tiền thất bại"
         "CANCELLED", "VOID" -> StatusTone.DANGER to "Đã hủy"

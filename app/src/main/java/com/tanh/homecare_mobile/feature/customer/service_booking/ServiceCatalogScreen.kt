@@ -667,7 +667,7 @@ fun ServiceCatalogScreen(
                             )
                         }
                     }
-                    items(catalogState.services, key = { it.id }) { srv ->
+                    items(catalogState.services, key = { it.id }, contentType = { "service" }) { srv ->
                         val thumbUrl = srv.thumbnailUrl?.takeIf { it.isNotBlank() }
                             ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
                         HcServiceCard(

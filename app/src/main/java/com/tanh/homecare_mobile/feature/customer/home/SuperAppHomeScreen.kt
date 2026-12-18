@@ -243,8 +243,9 @@ fun SuperAppHomeScreen(
                                     .padding(HcSpacing.md),
                                 verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
                             ) {
+                                val hasServiceError = uiState.servicesError != null || uiState.errorMessage != null
                                 Text(
-                                    text = if (uiState.errorMessage != null) {
+                                    text = if (hasServiceError) {
                                         "Chưa tải được danh sách dịch vụ nổi bật."
                                     } else {
                                         "Khám phá toàn bộ dịch vụ sửa chữa và bảo dưỡng tại nhà."
@@ -252,12 +253,23 @@ fun SuperAppHomeScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                OutlinedButton(
-                                    onClick = { onNavigateToServices(null) },
-                                    shape = RoundedCornerShape(HcRadius.md),
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text("Mở danh mục dịch vụ", style = MaterialTheme.typography.labelLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)) {
+                                    if (hasServiceError) {
+                                        OutlinedButton(
+                                            onClick = { viewModel.retryServices() },
+                                            shape = RoundedCornerShape(HcRadius.md),
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text("Thử lại", style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onNavigateToServices(null) },
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Mở danh mục dịch vụ", style = MaterialTheme.typography.labelLarge)
+                                    }
                                 }
                             }
                         }
@@ -292,22 +304,54 @@ fun SuperAppHomeScreen(
                 }
 
                 if (uiState.products.isEmpty()) {
+                    val hasProductError = uiState.productsError != null || uiState.errorMessage != null
                     item(key = "products-empty-link") {
-                        OutlinedButton(
-                            onClick = onNavigateToProductSearch,
-                            shape = RoundedCornerShape(HcRadius.md),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = homeSidePadding)
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Text(
-                                text = "Tìm kiếm sản phẩm & linh kiện",
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.basicMarquee()
-                            )
+                        if (hasProductError) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = homeSidePadding),
+                                shape = RoundedCornerShape(HcRadius.md),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(HcSpacing.md),
+                                    verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                                ) {
+                                    Text(
+                                        text = "Chưa tải được danh sách sản phẩm & linh kiện.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    OutlinedButton(
+                                        onClick = { viewModel.retryProducts() },
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Text("Thử lại", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onNavigateToProductSearch,
+                                shape = RoundedCornerShape(HcRadius.md),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = homeSidePadding)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = "Tìm kiếm sản phẩm & linh kiện",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         }
                     }
                 } else {

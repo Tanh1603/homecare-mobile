@@ -40,6 +40,11 @@ data class EvidenceUploadItem(
 
 data class TechJobUiState(
     val isLoading: Boolean = false,
+    val isLoadingDetail: Boolean = false,
+    val hasLoadedJobs: Boolean = false,
+    val jobsLoadError: String? = null,
+    val detailLoadError: String? = null,
+    val detailErrorBookingId: String? = null,
     val isSubmittingAction: Boolean = false,
     val isShiftOnline: Boolean = true,
     val technicianDisplayTitle: String = "Kỹ thuật viên HomeCare",
@@ -65,6 +70,8 @@ class TechnicianJobViewModel(
 
     private var dashboardLoaded = false
     private var jobsRefresh: Job? = null
+    private var detailLoadJob: Job? = null
+    private var requestedDetailBookingId: String? = null
     private val uploadJobs = mutableMapOf<String, Job>()
     private val uploadSources = mutableMapOf<String, Pair<MediaPurpose, MediaContentSource>>()
 
@@ -124,7 +131,13 @@ class TechnicianJobViewModel(
     fun loadJobs(clearError: Boolean = true) {
         if (jobsRefresh?.isActive == true) return
         jobsRefresh = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = if (clearError) null else it.errorMessage) }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    jobsLoadError = if (clearError) null else it.jobsLoadError,
+                    errorMessage = if (clearError) null else it.errorMessage
+                )
+            }
             val result = repository.listJobs()
             ensureActive()
             result.onSuccess { allJobs ->
@@ -132,17 +145,24 @@ class TechnicianJobViewModel(
                 val inProgress = allJobs.filter {
                     it.status in setOf("IN_PROGRESS", "WAITING_FOR_PARTS", "REVISION_REQUESTED")
                 }
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    assignedJobs = assigned,
-                    inProgressJobs = inProgress,
-                    completedJobs = allJobs.filter { it.status in completedStatuses }
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        hasLoadedJobs = true,
+                        jobsLoadError = null,
+                        assignedJobs = assigned,
+                        inProgressJobs = inProgress,
+                        completedJobs = allJobs.filter { job -> job.status in completedStatuses }
+                    )
+                }
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    errorMessage = err.localizedMessage ?: "Không thể tải danh sách công việc."
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        jobsLoadError = err.localizedMessage?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "Không thể tải danh sách công việc."
+                    )
+                }
             }
         }
     }
@@ -152,21 +172,48 @@ class TechnicianJobViewModel(
     )
 
     fun loadJobDetail(bookingId: String) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-            val result = repository.getJobDetail(bookingId)
-            result.onSuccess { job ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    activeJob = job
+        detailLoadJob?.cancel()
+        requestedDetailBookingId = bookingId
+        detailLoadJob = viewModelScope.launch {
+            _uiState.update { state ->
+                val isSwitchingJob = state.activeJob != null && state.activeJob.id != bookingId
+                state.copy(
+                    isLoading = true,
+                    isLoadingDetail = true,
+                    detailLoadError = null,
+                    detailErrorBookingId = null,
+                    errorMessage = null,
+                    activeJob = if (isSwitchingJob) null else state.activeJob,
+                    timeline = if (isSwitchingJob) emptyList() else state.timeline,
+                    partsRequests = if (isSwitchingJob) emptyList() else state.partsRequests,
+                    partsUsage = if (isSwitchingJob) emptyList() else state.partsUsage
                 )
+            }
+            val result = repository.getJobDetail(bookingId)
+            ensureActive()
+            if (requestedDetailBookingId != bookingId) return@launch
+            result.onSuccess { job ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isLoadingDetail = false,
+                        detailLoadError = null,
+                        detailErrorBookingId = null,
+                        activeJob = job
+                    )
+                }
                 loadTimeline(bookingId)
                 loadPartsForJob(bookingId)
             }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    errorMessage = err.localizedMessage ?: "Lỗi tải chi tiết công việc."
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isLoadingDetail = false,
+                        detailLoadError = err.localizedMessage?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "Lỗi tải chi tiết công việc.",
+                        detailErrorBookingId = bookingId
+                    )
+                }
             }
         }
     }
@@ -174,8 +221,9 @@ class TechnicianJobViewModel(
     fun loadTimeline(bookingId: String) {
         viewModelScope.launch {
             val result = repository.getJobTimeline(bookingId)
+            if (requestedDetailBookingId != null && requestedDetailBookingId != bookingId) return@launch
             result.onSuccess { list ->
-                _uiState.value = _uiState.value.copy(timeline = list)
+                _uiState.update { it.copy(timeline = list) }
             }
         }
     }
@@ -184,6 +232,7 @@ class TechnicianJobViewModel(
         viewModelScope.launch {
             val reqs = repository.listPartsRequests(bookingId).getOrNull()
             val usage = repository.listPartsUsage(bookingId).getOrNull()
+            if (requestedDetailBookingId != null && requestedDetailBookingId != bookingId) return@launch
             _uiState.update { state ->
                 state.copy(
                     partsRequests = reqs ?: state.partsRequests,
@@ -200,7 +249,7 @@ class TechnicianJobViewModel(
                 _uiState.update {
                     it.copy(
                         isSubmittingAction = false,
-                        activeJob = updated,
+                        activeJob = if (it.activeJob == null || it.activeJob.id == bookingId) updated else it.activeJob,
                         actionSuccessMessage = "Đã mở lại trạng thái Đang sửa chữa"
                     )
                 }
@@ -487,7 +536,7 @@ class TechnicianJobViewModel(
                     it.copy(
                         isLoading = false,
                         isSubmittingAction = false,
-                        activeJob = updatedJob,
+                        activeJob = if (it.activeJob == null || it.activeJob.id == bookingId) updatedJob else it.activeJob,
                         actionSuccessMessage = when (kind.uppercase()) {
                             "ARRIVED" -> "Đã xác nhận đến nơi"
                             "DIAGNOSED" -> "Đã lưu kết quả khảo sát / chẩn đoán"

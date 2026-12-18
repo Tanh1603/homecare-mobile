@@ -478,7 +478,7 @@ private fun ScheduleRequestStatusCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = typeLabel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                HcStatusBadge(status = request.status)
+                HcStatusBadge(status = request.status, domain = com.tanh.homecare_mobile.ui.theme.StatusDomain.SCHEDULE)
             }
             Text(
                 text = if (request.fromDate == request.toDate) request.fromDate else "${request.fromDate} → ${request.toDate}",

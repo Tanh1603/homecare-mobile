@@ -46,6 +46,7 @@ import com.tanh.homecare_mobile.feature.customer.commerce.CheckoutUiState
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDetailScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductSearchCatalogScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentResultScreen
+import com.tanh.homecare_mobile.feature.customer.commerce.resolveOrderPaymentVerificationStatus
 import com.tanh.homecare_mobile.feature.customer.commerce.VnpayPaymentWebViewScreen
 import com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeScreen
 import com.tanh.homecare_mobile.feature.customer.household.AddApplianceScreen
@@ -493,7 +494,9 @@ internal fun NavGraphBuilder.customerNavGraph(
             orderId = orderId,
             isSuccess = isSuccess,
             onFetchPaymentStatus = { id ->
-                CustomerDependencies.commerceRepository.getOrder(id).getOrNull()?.paymentStatus
+                CustomerDependencies.commerceRepository.getOrder(id)
+                    .getOrNull()
+                    ?.let(::resolveOrderPaymentVerificationStatus)
             },
             onNavigateToHome = { navigateHomeWithTab("HOME", null) },
             onNavigateToAppliances = { navigateHomeWithTab("DEVICES", null) },
