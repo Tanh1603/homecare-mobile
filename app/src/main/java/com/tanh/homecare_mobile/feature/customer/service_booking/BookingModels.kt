@@ -12,6 +12,7 @@ data class ServiceCategoryDto(
     val thumbnailMediaId: String? = null,
     val thumbnailUrl: String? = null,
     val iconName: String? = null,
+    val iconKey: String? = null,
     val displayOrder: Int = 0,
     val active: Boolean = true,
     val requiresQualification: Boolean = false,

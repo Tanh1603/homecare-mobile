@@ -70,11 +70,16 @@ fun HcNetworkImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    compactFallback: Boolean = false
+    compactFallback: Boolean = false,
+    fallback: (@Composable () -> Unit)? = null
 ) {
     var loadFailed by remember(model) { mutableStateOf(false) }
     if (model.isNullOrBlank() || loadFailed) {
-        HcNoImagePlaceholder(modifier = modifier, compact = compactFallback)
+        if (fallback != null) {
+            fallback()
+        } else {
+            HcNoImagePlaceholder(modifier = modifier, compact = compactFallback)
+        }
     } else {
         AsyncImage(
             model = model,

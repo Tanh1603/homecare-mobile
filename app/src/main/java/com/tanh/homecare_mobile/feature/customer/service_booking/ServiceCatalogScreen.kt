@@ -72,6 +72,8 @@ import com.tanh.homecare_mobile.ui.components.HcCatalogPriceText
 import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
 import com.tanh.homecare_mobile.ui.components.HcSemanticPill
+import com.tanh.homecare_mobile.ui.components.HcServiceCard
+import com.tanh.homecare_mobile.ui.components.ServiceCardMode
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
@@ -104,6 +106,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
 import com.tanh.homecare_mobile.core.format.formatBookingServiceName
+import com.tanh.homecare_mobile.core.format.resolveServiceCategoryIconKey
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
@@ -665,10 +668,21 @@ fun ServiceCatalogScreen(
                         }
                     }
                     items(catalogState.services, key = { it.id }) { srv ->
-                        val isQuoteRequired = srv.priceType == "QUOTE_REQUIRED"
                         val thumbUrl = srv.thumbnailUrl?.takeIf { it.isNotBlank() }
                             ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
-                        HcCatalogCardSurface(
+                        HcServiceCard(
+                            name = srv.name,
+                            categoryLabel = formatBookingServiceName(srv.category),
+                            categoryIconKey = resolveServiceCategoryIconKey(srv.category),
+                            thumbnailUrl = thumbUrl,
+                            providerName = srv.providerName,
+                            ratingAvg = srv.providerRatingAvg,
+                            reviewCount = srv.providerReviewCount,
+                            formattedPrice = srv.formattedPrice,
+                            isQuoteRequired = srv.priceType == "QUOTE_REQUIRED",
+                            mode = ServiceCardMode.Detailed,
+                            durationMinutes = srv.estimatedDurationMinutes,
+                            description = srv.shortDescription ?: srv.description,
                             onClick = {
                                 recordCurrentSearchQuery()
                                 if (onServiceDetailClick != null) {
@@ -677,157 +691,13 @@ fun ServiceCatalogScreen(
                                     onServiceSelected(srv.id, srv.providerId)
                                 }
                             },
+                            onProviderClick = { onProviderClick(srv.providerId) },
+                            onActionClick = {
+                                recordCurrentSearchQuery()
+                                onServiceSelected(srv.id, srv.providerId)
+                            },
                             modifier = Modifier.padding(horizontal = HcSpacing.base)
-                        ) {
-                            Column(modifier = Modifier.padding(HcSpacing.md)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.md),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    HcNetworkImage(
-                                        model = thumbUrl,
-                                        contentDescription = srv.name,
-                                        compactFallback = true,
-                                        modifier = Modifier
-                                            .size(72.dp)
-                                            .clip(RoundedCornerShape(HcRadius.md))
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = formatBookingServiceName(srv.category),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.secondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f).padding(end = HcSpacing.xs)
-                                            )
-                                            HcSemanticPill(
-                                                text = if (isQuoteRequired) "Khảo sát báo giá" else "Đặt trực tiếp",
-                                                containerColor = if (isQuoteRequired) {
-                                                    MaterialTheme.hcSemanticColors.infoContainer
-                                                } else {
-                                                    MaterialTheme.hcSemanticColors.successContainer
-                                                },
-                                                contentColor = if (isQuoteRequired) {
-                                                    MaterialTheme.hcSemanticColors.info
-                                                } else {
-                                                    MaterialTheme.hcSemanticColors.success
-                                                }
-                                            )
-                                        }
-                                        Text(
-                                            text = srv.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .clickable {
-                                                    onProviderClick(srv.providerId)
-                                                }
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Storefront,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.secondary
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = srv.providerName ?: "Đơn vị cung cấp HomeCare",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.secondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        HcInlineRatingBadge(
-                                            ratingAvg = srv.providerRatingAvg,
-                                            reviewCount = srv.providerReviewCount,
-                                            scopeLabel = "Đánh giá đơn vị cung cấp"
-                                        )
-                                    }
-                                }
-
-                                val summary = srv.shortDescription ?: srv.description
-                                if (!summary.isNullOrBlank()) {
-                                    Spacer(Modifier.height(HcSpacing.sm))
-                                    Text(
-                                        text = summary,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Spacer(Modifier.height(HcSpacing.md))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f).padding(end = HcSpacing.sm),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        HcCatalogPriceText(text = srv.formattedPrice)
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Default.Schedule,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = "~${srv.estimatedDurationMinutes} phút",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-
-                                    Button(
-                                        onClick = {
-                                            recordCurrentSearchQuery()
-                                            onServiceSelected(srv.id, srv.providerId)
-                                        },
-                                        shape = RoundedCornerShape(HcRadius.md),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                        modifier = Modifier
-                                            .widthIn(min = 112.dp)
-                                            .heightIn(min = 48.dp)
-                                    ) {
-                                        Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = "Đặt lịch",
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        )
                     }
 
                         if (catalogState.loadMoreError != null) {
