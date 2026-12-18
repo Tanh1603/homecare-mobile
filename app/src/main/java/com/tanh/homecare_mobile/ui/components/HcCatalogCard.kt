@@ -324,17 +324,19 @@ fun HcServiceCard(
             HorizontalDivider(thickness = 1.dp, color = scheme.outlineVariant)
             Spacer(Modifier.height(HcSpacing.sm))
 
-            // Tier 3 — Footer: price + duration | CTA button (>= 48dp touch target)
+            // Tier 3 — Footer: price · duration on one row when space allows | CTA button (>= 48dp)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                FlowRow(
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = HcSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     HcCatalogPriceText(
                         text = formattedPrice,
@@ -345,6 +347,11 @@ fun HcServiceCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant
+                            )
                             Icon(
                                 imageVector = Icons.Default.Schedule,
                                 contentDescription = null,
@@ -354,7 +361,9 @@ fun HcServiceCard(
                             Text(
                                 text = "~$durationMinutes phút",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = scheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
