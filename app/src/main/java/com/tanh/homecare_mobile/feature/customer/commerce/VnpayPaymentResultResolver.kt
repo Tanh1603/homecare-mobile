@@ -26,13 +26,13 @@ internal fun resolveOrderPaymentVerificationStatus(order: OrderResponse): String
     if (latestAttemptStatus == "SUCCEEDED") {
         return "PAID"
     }
-    // P0.2: Never let a stale FAILED order flag override an active PENDING payment attempt.
-    if (latestAttemptStatus == "PENDING") {
-        return "PENDING"
-    }
     val normalizedOrderStatus = order.status.trim().uppercase()
     if (normalizedOrderStatus in TERMINAL_UNPAID_ORDER_STATUSES) {
         return normalizedOrderStatus
+    }
+    // P0.2: Never let a stale FAILED order flag override an active PENDING payment attempt.
+    if (latestAttemptStatus == "PENDING") {
+        return "PENDING"
     }
     val isRetryableOrder = normalizedOrderStatus in RETRYABLE_ORDER_STATUSES
     val hasConfirmedFailure = latestAttemptStatus == "FAILED" || (

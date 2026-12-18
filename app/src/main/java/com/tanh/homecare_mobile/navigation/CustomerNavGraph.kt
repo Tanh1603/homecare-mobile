@@ -167,8 +167,16 @@ internal fun NavGraphBuilder.customerNavGraph(
                     checkoutViewModel.handlePaymentResult(isSuccess, launchingPayment.orderId, responseCode)
                 },
                 onCancel = {
+                    val cancelledOrderId = launchingPayment.orderId
                     checkoutViewModel.resetState()
                     activityViewModel.loadAll()
+                    if (cancelledOrderId.isNotBlank()) {
+                        navController.navigate(
+                            "${AppRoutes.CUSTOMER_VNPAY_RESULT}?orderId=$cancelledOrderId&status=99"
+                        ) {
+                            launchSingleTop = true
+                        }
+                    }
                 }
             )
             return@roleDestination
