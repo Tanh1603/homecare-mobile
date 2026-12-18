@@ -67,10 +67,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.tanh.homecare_mobile.ui.components.HcCatalogCardSurface
+import com.tanh.homecare_mobile.ui.components.HcCatalogPriceText
 import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
+import com.tanh.homecare_mobile.ui.components.HcNetworkImage
+import com.tanh.homecare_mobile.ui.components.HcSemanticPill
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
+import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.core.format.formatBookingServiceName
 import com.tanh.homecare_mobile.core.media.resolveMediaUrl
 import com.tanh.homecare_mobile.ui.components.HcAdaptiveButtonRow
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
@@ -659,9 +665,10 @@ fun ServiceCatalogScreen(
                         }
                     }
                     items(catalogState.services, key = { it.id }) { srv ->
+                        val isQuoteRequired = srv.priceType == "QUOTE_REQUIRED"
                         val thumbUrl = srv.thumbnailUrl?.takeIf { it.isNotBlank() }
                             ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
-                        Card(
+                        HcCatalogCardSurface(
                             onClick = {
                                 recordCurrentSearchQuery()
                                 if (onServiceDetailClick != null) {
@@ -670,139 +677,158 @@ fun ServiceCatalogScreen(
                                     onServiceSelected(srv.id, srv.providerId)
                                 }
                             },
-                            shape = RoundedCornerShape(HcRadius.lg),
-                            colors = CardDefaults.cardColors(containerColor = scheme.surface),
-                            border = BorderStroke(1.dp, scheme.outlineVariant),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = HcSpacing.base)
+                            modifier = Modifier.padding(horizontal = HcSpacing.base)
                         ) {
-                                Column(modifier = Modifier.padding(HcSpacing.base)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.Top
+                            Column(modifier = Modifier.padding(HcSpacing.md)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.md),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    HcNetworkImage(
+                                        model = thumbUrl,
+                                        contentDescription = srv.name,
+                                        compactFallback = true,
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(RoundedCornerShape(HcRadius.md))
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        com.tanh.homecare_mobile.ui.components.HcNetworkImage(
-                                            model = thumbUrl,
-                                            contentDescription = srv.name,
-                                            compactFallback = true,
-                                            modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Text(
-                                                text = srv.name,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
+                                                text = formatBookingServiceName(srv.category),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.secondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f).padding(end = HcSpacing.xs)
                                             )
-                                            Spacer(Modifier.height(4.dp))
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .clickable {
-                                                        onProviderClick(srv.providerId)
-                                                    }
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Storefront,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp),
-                                                    tint = MaterialTheme.colorScheme.secondary
-                                                )
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(
-                                                    text = srv.providerName ?: "Đơn vị cung cấp HomeCare",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = MaterialTheme.colorScheme.secondary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            HcInlineRatingBadge(
-                                                ratingAvg = srv.providerRatingAvg,
-                                                reviewCount = srv.providerReviewCount,
-                                                scopeLabel = "Đánh giá đơn vị cung cấp"
+                                            HcSemanticPill(
+                                                text = if (isQuoteRequired) "Khảo sát báo giá" else "Đặt trực tiếp",
+                                                containerColor = if (isQuoteRequired) {
+                                                    MaterialTheme.hcSemanticColors.infoContainer
+                                                } else {
+                                                    MaterialTheme.hcSemanticColors.successContainer
+                                                },
+                                                contentColor = if (isQuoteRequired) {
+                                                    MaterialTheme.hcSemanticColors.info
+                                                } else {
+                                                    MaterialTheme.hcSemanticColors.success
+                                                }
                                             )
                                         }
-                                    }
-
-                                    val summary = srv.shortDescription ?: srv.description
-                                    if (!summary.isNullOrBlank()) {
-                                        Spacer(Modifier.height(8.dp))
                                         Text(
-                                            text = summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            text = srv.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                    }
-
-                                    Spacer(Modifier.height(12.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = srv.formattedPrice,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.secondary
-                                            )
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    Icons.Default.Schedule,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(14.dp),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Spacer(Modifier.width(4.dp))
-                                                Text(
-                                                    text = "~${srv.estimatedDurationMinutes} phút",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-
-                                        Button(
-                                            onClick = {
-                                                recordCurrentSearchQuery()
-                                                onServiceSelected(srv.id, srv.providerId)
-                                            },
-                                            shape = RoundedCornerShape(HcRadius.md),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
-                                                .widthIn(min = 112.dp)
                                                 .heightIn(min = 48.dp)
+                                                .clickable {
+                                                    onProviderClick(srv.providerId)
+                                                }
                                         ) {
-                                            Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(
+                                                Icons.Default.Storefront,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MaterialTheme.colorScheme.secondary
+                                            )
                                             Spacer(Modifier.width(6.dp))
                                             Text(
-                                                text = "Đặt lịch",
-                                                fontSize = 13.sp,
+                                                text = srv.providerName ?: "Đơn vị cung cấp HomeCare",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.secondary,
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        HcInlineRatingBadge(
+                                            ratingAvg = srv.providerRatingAvg,
+                                            reviewCount = srv.providerReviewCount,
+                                            scopeLabel = "Đánh giá đơn vị cung cấp"
+                                        )
+                                    }
+                                }
+
+                                val summary = srv.shortDescription ?: srv.description
+                                if (!summary.isNullOrBlank()) {
+                                    Spacer(Modifier.height(HcSpacing.sm))
+                                    Text(
+                                        text = summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(Modifier.height(HcSpacing.md))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(end = HcSpacing.sm),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        HcCatalogPriceText(text = srv.formattedPrice)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Default.Schedule,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "~${srv.estimatedDurationMinutes} phút",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            recordCurrentSearchQuery()
+                                            onServiceSelected(srv.id, srv.providerId)
+                                        },
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .widthIn(min = 112.dp)
+                                            .heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "Đặt lịch",
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
                         }
+                    }
 
                         if (catalogState.loadMoreError != null) {
                             item(key = "catalog-load-more-error") {
