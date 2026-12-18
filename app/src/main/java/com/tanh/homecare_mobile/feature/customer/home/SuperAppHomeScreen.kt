@@ -85,9 +85,12 @@ import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.commerce.ServiceOfferingItemDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ServiceCategoryDto
 import com.tanh.homecare_mobile.ui.components.HcBadgedIconButton
+import com.tanh.homecare_mobile.ui.components.HcCatalogCardSurface
+import com.tanh.homecare_mobile.ui.components.HcCatalogPriceText
 import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.components.HcListSkeleton
 import com.tanh.homecare_mobile.ui.components.HcNetworkImage
+import com.tanh.homecare_mobile.ui.components.HcSemanticPill
 import com.tanh.homecare_mobile.ui.theme.HcElevation
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -750,14 +753,9 @@ private fun FeaturedServiceHomeCard(
         ?.takeIf { it.isNotBlank() }
         ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
 
-    Card(
+    HcCatalogCardSurface(
+        onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.lg),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.none)
     ) {
         Row(
             modifier = Modifier.padding(HcSpacing.md),
@@ -791,21 +789,19 @@ private fun FeaturedServiceHomeCard(
                         modifier = Modifier.weight(1f).padding(end = HcSpacing.xs)
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                color = if (isQuoteRequired) MaterialTheme.hcSemanticColors.infoContainer else MaterialTheme.hcSemanticColors.successContainer,
-                                shape = RoundedCornerShape(HcRadius.sm)
-                            )
-                            .padding(horizontal = HcSpacing.sm, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = if (isQuoteRequired) "Khảo sát báo giá" else "Đặt trực tiếp",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isQuoteRequired) MaterialTheme.hcSemanticColors.info else MaterialTheme.hcSemanticColors.success
-                        )
-                    }
+                    HcSemanticPill(
+                        text = if (isQuoteRequired) "Khảo sát báo giá" else "Đặt trực tiếp",
+                        containerColor = if (isQuoteRequired) {
+                            MaterialTheme.hcSemanticColors.infoContainer
+                        } else {
+                            MaterialTheme.hcSemanticColors.successContainer
+                        },
+                        contentColor = if (isQuoteRequired) {
+                            MaterialTheme.hcSemanticColors.info
+                        } else {
+                            MaterialTheme.hcSemanticColors.success
+                        }
+                    )
                 }
 
                 Text(
@@ -846,11 +842,9 @@ private fun FeaturedServiceHomeCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    HcCatalogPriceText(
                         text = service.formattedPrice,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
+                        modifier = Modifier.weight(1f).padding(end = HcSpacing.xs)
                     )
 
                     val duration = service.estimatedDurationMinutes
@@ -890,14 +884,9 @@ fun ProductGridCard(
         ?.let { resolveMediaUrl(it, BuildConfig.API_BASE_URL) }
     val hasStock = product.inStock && product.availableQty > 0
 
-    Card(
+    HcCatalogCardSurface(
+        onClick = onClick,
         modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(HcRadius.md),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = HcElevation.card)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -909,95 +898,68 @@ fun ProductGridCard(
                     model = resolvedImageUrl,
                     contentDescription = product.name,
                     contentScale = ContentScale.Crop,
+                    compactFallback = true,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (!hasStock) {
-                    Box(
+                    HcSemanticPill(
+                        text = "Hết hàng",
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                shape = RoundedCornerShape(HcRadius.xs)
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "Hết hàng",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
+                            .padding(HcSpacing.xs)
+                    )
                 } else if (product.hasWarranty) {
-                    Box(
+                    HcSemanticPill(
+                        text = "BH ${product.warrantyMonths} tháng",
+                        containerColor = MaterialTheme.hcSemanticColors.successContainer,
+                        contentColor = MaterialTheme.hcSemanticColors.success,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .background(
-                                color = MaterialTheme.hcSemanticColors.successContainer,
-                                shape = RoundedCornerShape(HcRadius.xs)
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "BH ${product.warrantyMonths} tháng",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.hcSemanticColors.success
-                        )
-                    }
+                            .padding(HcSpacing.xs)
+                    )
                 }
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(HcSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = product.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        minLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                Text(
+                    text = product.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    minLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
-                    Text(
-                        text = if (hasStock) "SL: ${product.availableQty}" else "Hết hàng",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (hasStock) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.error
-                    )
+                Text(
+                    text = if (hasStock) "SL: ${product.availableQty}" else "Hết hàng",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (hasStock) MaterialTheme.hcSemanticColors.success else MaterialTheme.colorScheme.error
+                )
 
-                    HcInlineRatingBadge(
-                        ratingAvg = product.ratingAvg,
-                        reviewCount = product.reviewCount,
-                        scopeLabel = "Đánh giá sản phẩm"
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
+                HcInlineRatingBadge(
+                    ratingAvg = product.ratingAvg,
+                    reviewCount = product.reviewCount,
+                    scopeLabel = "Đánh giá sản phẩm"
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    HcCatalogPriceText(
                         text = product.formattedPrice,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).basicMarquee()
+                        modifier = Modifier.weight(1f)
                     )
                     Surface(
                         shape = CircleShape,
