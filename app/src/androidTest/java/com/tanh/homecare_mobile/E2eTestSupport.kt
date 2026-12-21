@@ -64,6 +64,25 @@ object E2eTestSupport {
         }
     }
 
+    fun captureMilestone(composeRule: ComposeTestRule, name: String) {
+        val runId = InstrumentationRegistry.getArguments().getString("runId") ?: return
+        require(listOf(runId, name).all { it.matches(Regex("[A-Za-z0-9_-]+")) })
+        composeRule.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val root = checkNotNull(instrumentation.targetContext.getExternalFilesDir(null))
+        val directory = File(root, "e2e-evidence/$runId")
+        check(directory.mkdirs() || directory.isDirectory)
+        val target = File(directory, "$name.png")
+        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            check(bitmap.width > 0 && bitmap.height > 0 && target.createNewFile())
+            target.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            check(target.length() > 0)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     fun captureFailureArtifacts(composeRule: ComposeTestRule, testName: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

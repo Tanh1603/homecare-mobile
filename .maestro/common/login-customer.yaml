@@ -1,0 +1,25 @@
+appId: com.tanh.homecare_mobile.customer
+---
+- launchApp:
+    clearState: false
+- runFlow:
+    when:
+      visible: "Đăng nhập"
+    commands:
+      - tapOn:
+          text: "Email"
+      - inputText: ${CUSTOMER_EMAIL}
+      - tapOn:
+          text: "Mật khẩu"
+      - inputText: ${CUSTOMER_PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          text: "Đăng nhập"
+- extendedWaitUntil:
+    visible: "Trang chủ"
+    timeout: 25000
+- extendedWaitUntil:
+    notVisible: "Đang tải.*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000

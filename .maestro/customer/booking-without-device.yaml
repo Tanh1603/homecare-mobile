@@ -1,0 +1,29 @@
+appId: com.tanh.homecare_mobile.customer
+---
+- runFlow: ../common/login-customer.yaml
+- tapOn: "Thiết bị"
+- extendedWaitUntil:
+    notVisible: "Đang tải.*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${EVIDENCE_DIR}/QA45_01_NoDevices
+- tapOn: "Dịch vụ"
+- extendedWaitUntil:
+    visible: "Đặt lịch"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: "Đang tải.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${EVIDENCE_DIR}/QA45_02_ServiceCatalog
+- tapOn:
+    text: "Đặt lịch"
+    index: 0
+- extendedWaitUntil:
+    visible: "Đặt lịch dịch vụ"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${EVIDENCE_DIR}/QA45_03_BookingForm
