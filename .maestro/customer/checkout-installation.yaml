@@ -1,0 +1,8 @@
+appId: com.tanh.homecare_mobile.customer
+---
+- runFlow: ../common/login-customer.yaml
+- tapOn: "Khám phá"
+- extendedWaitUntil:
+    visible: "Tìm kiếm"
+    timeout: 15000
+- takeScreenshot: ${EVIDENCE_DIR}/QA50_01_InstallableProduct

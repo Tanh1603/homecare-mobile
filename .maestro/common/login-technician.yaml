@@ -1,0 +1,25 @@
+appId: com.tanh.homecare_mobile.technician
+---
+- launchApp:
+    clearState: false
+- runFlow:
+    when:
+      visible: "Vào ca làm việc"
+    commands:
+      - tapOn:
+          text: "Email kỹ thuật viên"
+      - inputText: ${TECH_EMAIL}
+      - tapOn:
+          text: "Mật khẩu"
+      - inputText: ${TECH_PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          text: "Vào ca làm việc"
+- extendedWaitUntil:
+    visible: "HomeCare Pro"
+    timeout: 25000
+- extendedWaitUntil:
+    notVisible: "Đang tải.*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
