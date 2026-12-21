@@ -144,9 +144,9 @@ class TechnicianDeepFlowsTest {
                         "Real file evidence upload failed: ${uploadResult.exceptionOrNull()?.message}",
                         uploadResult.isSuccess && uploadResult.getOrThrow().id.isNotBlank()
                     )
-                    Log.i("HomeCareE2E", "Uploaded real evidence file ${evidenceFile.name} -> id=${uploadResult.getOrThrow().id} for booking=$targetBookingId")
+                    E2eTestSupport.captureMilestone(composeRule, "QA09_mobile_technician_after_B01")
                 } else {
-                    Log.w("HomeCareE2E", "No assigned/in-progress booking found for technician@homecare.com; skipping evidence upload check")
+                    org.junit.Assume.assumeTrue("BLOCKED QA09: no assigned/in-progress booking", false)
                 }
             }
         }

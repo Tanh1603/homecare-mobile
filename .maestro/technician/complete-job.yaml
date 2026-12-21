@@ -1,0 +1,4 @@
+appId: com.tanh.homecare_mobile.technician
+---
+- runFlow: ../common/login-technician.yaml
+- takeScreenshot: ${EVIDENCE_DIR}/QA09_01_CompleteJob

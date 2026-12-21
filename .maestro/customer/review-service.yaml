@@ -1,0 +1,8 @@
+appId: com.tanh.homecare_mobile.customer
+---
+- runFlow: ../common/login-customer.yaml
+- tapOn: "Hoạt động"
+- extendedWaitUntil:
+    visible: "Hoạt động"
+    timeout: 15000
+- takeScreenshot: ${EVIDENCE_DIR}/QA12_01_ReviewEntry
