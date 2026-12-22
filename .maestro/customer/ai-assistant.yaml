@@ -10,12 +10,14 @@ appId: com.tanh.homecare_mobile.customer
 - takeScreenshot: ${EVIDENCE_DIR}/QA03_01_AiWelcome
 - tapOn: "Nhập câu hỏi..."
 - inputText: ${AI_PROMPT}
-- tapOn:
-    id: "send_button"
-    optional: true
+- tapOn: "Gửi câu hỏi"
+- hideKeyboard
 - extendedWaitUntil:
-    notVisible: "Đang xử lý.*"
-    timeout: 45000
+    notVisible: "Dừng phản hồi|Đang xử lý.*|Đang phân tích.*"
+    timeout: 120000
+- extendedWaitUntil:
+    visible: ".*Đặt lịch ngay.*|.*250\\.000.*|.*Dịch vụ.*"
+    timeout: 30000
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: ${EVIDENCE_DIR}/QA03_02_AiResult
