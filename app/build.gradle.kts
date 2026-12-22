@@ -44,12 +44,14 @@ android {
         val webBaseUrl = resolveConfig("WEB_BASE_URL", "http://localhost:3000")
         val supabaseUrl = resolveConfig("SUPABASE_URL", "https://placeholder.supabase.co")
         val supabasePublishableKey = resolveConfig("SUPABASE_PUBLISHABLE_KEY", resolveConfig("SUPABASE_ANON_KEY", "placeholder-publishable-key"))
+        val googleWebClientId = resolveConfig("GOOGLE_WEB_CLIENT_ID", "")
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "WEB_BASE_URL", "\"$webBaseUrl\"")
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabasePublishableKey\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         manifestPlaceholders["appName"] = "HomeCare"
     }
 
@@ -121,6 +123,9 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.google.identity.googleid)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
+import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.HcTouchTarget
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +197,6 @@ fun AiAssistantScreen(
 
     Scaffold(
         containerColor = scheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -230,12 +230,7 @@ fun AiAssistantScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = scheme.surface,
-                    titleContentColor = scheme.onSurface,
-                    navigationIconContentColor = scheme.onSurface,
-                    actionIconContentColor = scheme.onSurface
-                )
+                colors = hcPrimaryTopAppBarColors()
             )
         }
     ) { innerPadding ->

@@ -53,6 +53,29 @@ class AuthViewModel(
         }
     }
 
+    fun loginWithGoogleIdToken(idToken: String) {
+        if (idToken.isBlank()) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Không nhận được mã xác thực Google.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            when (val result = authRepository.loginWithGoogleIdToken(idToken)) {
+                is AuthResult.Success -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                    _navEvents.emit(AuthNavEvent.NavigateToHome(result.data))
+                }
+                is AuthResult.Error -> {
+                    _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = result.message)
+                }
+            }
+        }
+    }
+
+    fun showError(message: String) {
+        _uiState.value = _uiState.value.copy(errorMessage = message)
+    }
+
     fun register(email: String, password: String, confirmPass: String, fullName: String, phoneNumber: String?) {
         if (email.isBlank() || password.isBlank() || fullName.isBlank()) {
             _uiState.value = _uiState.value.copy(errorMessage = "Vui lòng điền đầy đủ các thông tin bắt buộc.")

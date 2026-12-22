@@ -1,6 +1,8 @@
 package com.tanh.homecare_mobile.core.auth
 
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -12,8 +14,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,11 +47,29 @@ class TokenSessionManager(private val context: Context) {
     @Volatile
     private var cachedRefreshToken: String? = null
 
+    @Volatile
+    private var hydrated: Boolean = false
+
     init {
         CoroutineScope(Dispatchers.IO).launch {
             context.dataStore.data.collectLatest { prefs ->
                 cachedAccessToken = prefs[KEY_ACCESS_TOKEN]
                 cachedRefreshToken = prefs[KEY_REFRESH_TOKEN]
+                hydrated = true
+            }
+        }
+    }
+
+    /** Ensures cached tokens are loaded from DataStore before cold-start reads. */
+    fun ensureHydrated() {
+        if (hydrated) return
+        synchronized(this) {
+            if (hydrated) return
+            runBlocking(Dispatchers.IO) {
+                val prefs = context.dataStore.data.first()
+                cachedAccessToken = prefs[KEY_ACCESS_TOKEN]
+                cachedRefreshToken = prefs[KEY_REFRESH_TOKEN]
+                hydrated = true
             }
         }
     }
@@ -55,9 +77,15 @@ class TokenSessionManager(private val context: Context) {
     val accessTokenFlow: Flow<String?> = context.dataStore.data.map { it[KEY_ACCESS_TOKEN] }
     val userRolesFlow: Flow<String?> = context.dataStore.data.map { it[KEY_USER_ROLES] }
 
-    fun getAccessToken(): String? = cachedAccessToken
+    fun getAccessToken(): String? {
+        ensureHydrated()
+        return cachedAccessToken
+    }
 
-    fun getRefreshToken(): String? = cachedRefreshToken
+    fun getRefreshToken(): String? {
+        ensureHydrated()
+        return cachedRefreshToken
+    }
 
     suspend fun saveTokens(accessToken: String, refreshToken: String, roles: List<String> = emptyList()) {
         cachedAccessToken = accessToken
@@ -85,6 +113,11 @@ class TokenSessionManager(private val context: Context) {
             }
         }
         StudySessionRegistry.clear()
+        try {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: Exception) {
+            // Best-effort Google credential picker state reset on logout
+        }
         cachedAccessToken = null
         cachedRefreshToken = null
         try {
