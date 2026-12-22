@@ -67,3 +67,7 @@ val HcDarkTextPrimary = Color(0xFFF1F5F3)
 val HcDarkTextSecondary = Color(0xFF94A39B)
 val HcDarkBorder = Color(0xFF232D28)
 val HcDarkOutlineStrong = Color(0xFF566B60)
+
+// Third-party brand tokens (Google Sign-In button)
+val HcGoogleBlue = Color(0xFF4285F4)
+val HcGoogleOnBlue = Color(0xFFFFFFFF)

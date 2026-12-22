@@ -8,7 +8,9 @@ import com.tanh.homecare_mobile.core.auth.TokenSessionManager
 import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -82,6 +84,39 @@ class AuthRepository internal constructor(
                 fallback = "Đăng nhập không thành công, vui lòng kiểm tra email và mật khẩu."
             )
             AuthResult.Error(errorMessage)
+        }
+    }
+
+    suspend fun loginWithGoogleIdToken(idToken: String): AuthResult<RoleDestination> {
+        return try {
+            if (hasCurrentSession()) {
+                runCatching { signOutAuth() }
+            }
+            HomeCareSupabaseClient.auth.signInWith(IDToken) {
+                this.idToken = idToken
+                provider = Google
+            }
+            val session = HomeCareSupabaseClient.auth.currentSessionOrNull()
+            val accessToken = session?.accessToken
+            if (!accessToken.isNullOrBlank()) {
+                val destination = JwtRoleParser.resolveDestination(accessToken)
+                if (destination == RoleDestination.UNAUTHENTICATED) {
+                    runCatching { signOutAuth() }
+                    clearSessionFn()
+                    return AuthResult.Error("Tài khoản chưa được cấp quyền truy cập ứng dụng.")
+                }
+                val roles = JwtRoleParser.extractRoles(accessToken)
+                saveTokensFn(accessToken, session.refreshToken, roles)
+                AuthResult.Success(destination)
+            } else {
+                AuthResult.Error("Không thể lấy phiên đăng nhập từ Google.")
+            }
+        } catch (e: Exception) {
+            val msg = ErrorCodeMapper.mapCodeToMessage(
+                code = e.message,
+                fallback = "Đăng nhập Google không thành công, vui lòng thử lại."
+            )
+            AuthResult.Error(msg)
         }
     }
 

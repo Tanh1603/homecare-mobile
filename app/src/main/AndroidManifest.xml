@@ -20,12 +20,25 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="${appName}"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Homecaremobile"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Supabase Google OAuth Deep Link Callback -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="homecare"
+                    android:host="auth-callback" />
             </intent-filter>
 
             <!-- VNPAY Deep Link Redirection for Mobile App -->

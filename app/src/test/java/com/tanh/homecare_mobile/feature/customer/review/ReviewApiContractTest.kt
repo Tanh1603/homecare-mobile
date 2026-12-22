@@ -5,6 +5,7 @@ import com.tanh.homecare_mobile.core.network.Pagination
 import com.tanh.homecare_mobile.feature.customer.commerce.ProductDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.ProviderDto
 import com.tanh.homecare_mobile.ui.components.HcReviewSectionState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -54,6 +55,7 @@ class ReviewApiContractTest {
         assertTrue(product.ratingAvg == null || product.ratingAvg == 0.0)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun reviewSectionStateRetriesFailedLoadMoreWithoutSkippingPageAndSeparatesSummaryError() = runTest {
         var summaryAttempts = 0
