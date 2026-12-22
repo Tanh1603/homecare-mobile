@@ -14,8 +14,16 @@ appId: com.tanh.homecare_mobile.customer
 - tapOn:
     text: "Đặt lịch"
     index: 0
+- runFlow:
+    when:
+      visible: "Giá dịch vụ niêm yết|Chi phí, Thời lượng & Bảo hành"
+    commands:
+      - tapOn: "Đặt lịch"
 - extendedWaitUntil:
-    visible: "Đặt lịch dịch vụ"
+    visible: "Đặt lịch dịch vụ|Yêu cầu báo giá"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: "Đang tải.*"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 5000

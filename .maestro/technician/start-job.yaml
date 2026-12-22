@@ -1,4 +1,10 @@
 appId: com.tanh.homecare_mobile.technician
 ---
 - runFlow: ../common/login-technician.yaml
+- tapOn: "Ca trực"
+- extendedWaitUntil:
+    notVisible: "Đang tải.*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: ${EVIDENCE_DIR}/QA08_01_StartJob
