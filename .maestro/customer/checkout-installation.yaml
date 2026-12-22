@@ -1,8 +1,13 @@
 appId: com.tanh.homecare_mobile.customer
 ---
 - runFlow: ../common/login-customer.yaml
-- tapOn: "Khám phá"
+- scrollUntilVisible:
+    element: "Sản phẩm & linh kiện"
+    direction: DOWN
+    timeout: 20000
 - extendedWaitUntil:
-    visible: "Tìm kiếm"
+    notVisible: "Đang tải.*"
     timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: ${EVIDENCE_DIR}/QA50_01_InstallableProduct
