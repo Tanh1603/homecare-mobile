@@ -67,6 +67,7 @@ class TokenAuthenticator internal constructor(
                     }
                 }
             } catch (_: Exception) {
+                runCatching { runBlocking { clearSession() } }
                 null
             }
         }
