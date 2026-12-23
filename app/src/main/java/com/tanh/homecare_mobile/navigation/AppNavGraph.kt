@@ -153,6 +153,25 @@ fun Modifier.AppNavGraph(
 
     val coroutineScope = rememberCoroutineScope()
 
+    LaunchedEffect(subject) {
+        if (subject == null) {
+            val currentRoute = navController.currentBackStackEntry?.destination?.route
+            val isPublicRoute = currentRoute == null ||
+                currentRoute.startsWith(AppRoutes.LOGIN) ||
+                currentRoute.startsWith(AppRoutes.REGISTER) ||
+                currentRoute.startsWith(AppRoutes.VERIFY_EMAIL) ||
+                currentRoute.startsWith(AppRoutes.FORGOT_PASSWORD) ||
+                currentRoute.startsWith(AppRoutes.WEB_ONLY_GATE) ||
+                currentRoute.startsWith(AppRoutes.CUSTOMER_ROLE_GATE)
+            if (!isPublicRoute) {
+                navController.navigate(AppRoutes.LOGIN) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         authViewModel.navEvents.collectLatest { event ->
             when (event) {
