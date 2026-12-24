@@ -2,7 +2,17 @@ name: Android CI
 
 on:
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - '.gitignore'
   push:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - '.gitignore'
   workflow_dispatch:
 
 permissions:
@@ -28,8 +38,6 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools platforms;android-36
-      - name: Install Android platform
-        run: sdkmanager 'platforms;android-36'
       - uses: gradle/actions/setup-gradle@v6
       - name: Unit tests for Customer and Technician
         run: bash ./gradlew :app:testCustomerDebugUnitTest :app:testTechnicianDebugUnitTest --no-daemon --max-workers=2 --no-parallel
@@ -38,6 +46,7 @@ jobs:
       - name: Configure online demo builds
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           WEB_BASE_URL: ${{ vars.WEB_BASE_URL }}
@@ -51,12 +60,17 @@ jobs:
             echo "::notice::Demo not configured. Building standard debug APKs."
             exit 0
           fi
+          api_url="${API_BASE_URL:-https://homecare-api-uit.eastasia.cloudapp.azure.com/api/v1/}"
+          [[ "$api_url" == https://*/ ]] || {
+            echo "::error::API_BASE_URL must start with https:// and end with /"
+            exit 1
+          }
           [[ "$SUPABASE_URL" == https://* && "$SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] || {
             echo "::error::Use an HTTPS Supabase URL and a public sb_publishable_ key."
             exit 1
           }
           {
-            echo "API_BASE_URL=https://homecare-api-uit.eastasia.cloudapp.azure.com/api/v1/"
+            echo "API_BASE_URL=$api_url"
             echo "SUPABASE_URL=$SUPABASE_URL"
             echo "SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
             if [[ -n "$WEB_BASE_URL" ]]; then echo "WEB_BASE_URL=$WEB_BASE_URL"; fi
@@ -101,6 +115,7 @@ jobs:
           TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
         run: |
           set -eu
+          shopt -s nullglob
           : "${CUSTOMER:?Missing customer public key}" "${TECHNICIAN:?Missing technician public key}" "${TOKEN:?Missing Appetize API token}"
           [[ "$CUSTOMER" != "$TECHNICIAN" ]] || { echo "::error::App keys must differ"; exit 1; }
           for role in customer technician; do
