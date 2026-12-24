@@ -15,18 +15,17 @@ on:
       - '.gitignore'
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
   group: android-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: Test, lint and build both Android roles
+    name: Unit Test and Lint
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,49 +42,9 @@ jobs:
         run: bash ./gradlew :app:testCustomerDebugUnitTest :app:testTechnicianDebugUnitTest --no-daemon --max-workers=2 --no-parallel
       - name: Android lint
         run: bash ./gradlew :app:lintCustomerDebug :app:lintTechnicianDebug --no-daemon --max-workers=2 --no-parallel
-      - name: Configure online demo builds
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          WEB_BASE_URL: ${{ vars.WEB_BASE_URL }}
-          ENABLED: ${{ vars.APPETIZE_ENABLED }}
-        run: |
-          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_PUBLISHABLE_KEY" ]]; then
-            if [[ "${ENABLED,,}" == true ]]; then
-              echo "::error::Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Actions variables."
-              exit 1
-            fi
-            echo "::notice::Demo not configured. Building standard debug APKs."
-            exit 0
-          fi
-          api_url="${API_BASE_URL:-https://homecare-api-uit.eastasia.cloudapp.azure.com/api/v1/}"
-          [[ "$api_url" == https://*/ ]] || {
-            echo "::error::API_BASE_URL must start with https:// and end with /"
-            exit 1
-          }
-          [[ "$SUPABASE_URL" == https://* && "$SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]] || {
-            echo "::error::Use an HTTPS Supabase URL and a public sb_publishable_ key."
-            exit 1
-          }
-          {
-            echo "API_BASE_URL=$api_url"
-            echo "SUPABASE_URL=$SUPABASE_URL"
-            echo "SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
-            if [[ -n "$WEB_BASE_URL" ]]; then echo "WEB_BASE_URL=$WEB_BASE_URL"; fi
-          } >> "$GITHUB_ENV"
-      - name: Build debug APKs
+      - name: Build standard debug APKs (PR / non-main)
+        if: (github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'pull_request'
         run: bash ./gradlew :app:assembleCustomerDebug :app:assembleTechnicianDebug --no-daemon --max-workers=2 --no-parallel
-      - name: Upload both debug APKs
-        uses: actions/upload-artifact@v7
-        with:
-          name: android-debug-apks-${{ github.sha }}
-          path: |
-            app/build/outputs/apk/customer/debug/*.apk
-            app/build/outputs/apk/technician/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
       - name: Upload test and lint reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -97,45 +56,161 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  appetize:
-    name: Update Appetize demos
+  release:
+    name: Build 2 APKs, Publish GitHub Release & Optional Appetize
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.APPETIZE_ENABLED == 'true'
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    environment: azure-dev
+    timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@v7
         with:
-          name: android-debug-apks-${{ github.sha }}
-          path: apk
-      - name: Check both update targets before publishing
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Load MOBILE_ENV_FILE from azure-dev
+        env:
+          MOBILE_ENV_FILE: ${{ secrets.MOBILE_ENV_FILE }}
+          APPETIZE_ENABLED: ${{ vars.APPETIZE_ENABLED }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${MOBILE_ENV_FILE}" ]]; then
+            if [[ "${APPETIZE_ENABLED,,}" == "true" ]]; then
+              echo "::error::Missing secret MOBILE_ENV_FILE in environment azure-dev. Run deploy/appetize/sync-env.ps1 first."
+              exit 1
+            fi
+            echo "::notice::MOBILE_ENV_FILE not configured. Building standard debug APKs."
+            exit 0
+          fi
+
+          python3 - <<'PYEOF'
+          import os, sys
+
+          raw = os.environ.get("MOBILE_ENV_FILE", "")
+          allowed = {"API_BASE_URL", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "WEB_BASE_URL"}
+          parsed = {}
+          for line in raw.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+              s = line.strip()
+              if not s or s.startswith("#") or "=" not in line:
+                  continue
+              k, v = line.split("=", 1)
+              k = k.strip()
+              v = v.strip().strip('"').strip("'")
+              if k in allowed and v:
+                  parsed[k] = v
+
+          api_url = parsed.get("API_BASE_URL", "")
+          supa_url = parsed.get("SUPABASE_URL", "")
+          supa_key = parsed.get("SUPABASE_PUBLISHABLE_KEY", "")
+          web_url = parsed.get("WEB_BASE_URL", "")
+
+          if not (api_url.startswith("https://") and api_url.endswith("/")):
+              print("::error::API_BASE_URL in MOBILE_ENV_FILE must start with https:// and end with /", file=sys.stderr)
+              sys.exit(1)
+          if not supa_url.startswith("https://") or "<project-ref>" in supa_url:
+              print("::error::SUPABASE_URL in MOBILE_ENV_FILE must be a valid HTTPS Supabase URL", file=sys.stderr)
+              sys.exit(1)
+          if not supa_key.startswith("sb_publishable_") or "replace_me" in supa_key:
+              print("::error::SUPABASE_PUBLISHABLE_KEY in MOBILE_ENV_FILE must be a public sb_publishable_* key", file=sys.stderr)
+              sys.exit(1)
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"API_BASE_URL={api_url}\n")
+              f.write(f"SUPABASE_URL={supa_url}\n")
+              f.write(f"SUPABASE_PUBLISHABLE_KEY={supa_key}\n")
+              if web_url:
+                  f.write(f"WEB_BASE_URL={web_url}\n")
+          print(f"[OK] Loaded MOBILE_ENV_FILE ({len(parsed)} keys; WEB_BASE_URL={'set' if web_url else 'omitted'}).")
+          PYEOF
+
+      - name: Build 2 debug APKs
+        run: bash ./gradlew :app:assembleCustomerDebug :app:assembleTechnicianDebug --no-daemon --max-workers=2 --no-parallel
+
+      - name: Stage named release APKs
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mkdir -p dist
+          customer_files=(app/build/outputs/apk/customer/debug/*.apk)
+          technician_files=(app/build/outputs/apk/technician/debug/*.apk)
+          [[ ${#customer_files[@]} == 1 && -s "${customer_files[0]}" ]] || { echo "::error::Expected one customer APK"; exit 1; }
+          [[ ${#technician_files[@]} == 1 && -s "${technician_files[0]}" ]] || { echo "::error::Expected one technician APK"; exit 1; }
+          cp "${customer_files[0]}" dist/HomeCare-Customer.apk
+          cp "${technician_files[0]}" dist/HomeCare-Technician.apk
+          ls -lh dist/
+
+      - name: Publish APKs to GitHub Release (dev-latest or v* tag)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          short_sha="${GITHUB_SHA:0:12}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            release_tag="${GITHUB_REF_NAME}"
+            if [[ "${release_tag}" == *-* ]]; then
+              pre_flag="--prerelease"
+            else
+              pre_flag=""
+            fi
+          else
+            release_tag="dev-latest"
+            pre_flag="--prerelease"
+          fi
+
+          notes="Automated Android build from commit \`${short_sha}\`."
+          if gh release view "${release_tag}" >/dev/null 2>&1; then
+            gh release upload "${release_tag}" dist/HomeCare-Customer.apk dist/HomeCare-Technician.apk --clobber
+            gh release edit "${release_tag}" --target "${GITHUB_SHA}" --notes "${notes}"
+          else
+            # shellcheck disable=SC2086
+            gh release create "${release_tag}" dist/HomeCare-Customer.apk dist/HomeCare-Technician.apk \
+              --target "${GITHUB_SHA}" \
+              --title "HomeCare Mobile (${release_tag})" \
+              --notes "${notes}" \
+              ${pre_flag}
+          fi
+          echo "[OK] Published HomeCare-Customer.apk and HomeCare-Technician.apk to release '${release_tag}'."
+
+      - name: Verify Appetize targets
+        if: vars.APPETIZE_ENABLED == 'true'
         env:
           CUSTOMER: ${{ secrets.APPETIZE_CUSTOMER_PUBLIC_KEY }}
           TECHNICIAN: ${{ secrets.APPETIZE_TECHNICIAN_PUBLIC_KEY }}
           TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
         run: |
-          set -eu
-          shopt -s nullglob
-          : "${CUSTOMER:?Missing customer public key}" "${TECHNICIAN:?Missing technician public key}" "${TOKEN:?Missing Appetize API token}"
+          set -euo pipefail
+          : "${CUSTOMER:?Missing APPETIZE_CUSTOMER_PUBLIC_KEY}" "${TECHNICIAN:?Missing APPETIZE_TECHNICIAN_PUBLIC_KEY}" "${TOKEN:?Missing APPETIZE_API_TOKEN}"
           [[ "$CUSTOMER" != "$TECHNICIAN" ]] || { echo "::error::App keys must differ"; exit 1; }
-          for role in customer technician; do
-            files=(apk/"$role"/debug/*.apk)
-            [[ ${#files[@]} == 1 && -s "${files[0]}" ]] || { echo "::error::Expected one APK for $role"; exit 1; }
-            echo "${role}_apk=${files[0]}" >> "$GITHUB_ENV"
-          done
-      - name: Update customer
+
+      - name: Upload Customer APK to Appetize
+        if: vars.APPETIZE_ENABLED == 'true'
         uses: appetizeio/github-action-appetize@2a2c772c74955925c1a7575fea8e4d58056f547d # v1.1.0
         with:
           apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
           publicKey: ${{ secrets.APPETIZE_CUSTOMER_PUBLIC_KEY }}
           platform: android
-          appFile: ${{ env.customer_apk }}
+          appFile: dist/HomeCare-Customer.apk
           note: "HomeCare customer ${{ github.sha }}"
-      - name: Update technician
+
+      - name: Upload Technician APK to Appetize
+        if: vars.APPETIZE_ENABLED == 'true'
         uses: appetizeio/github-action-appetize@2a2c772c74955925c1a7575fea8e4d58056f547d # v1.1.0
         with:
           apiToken: ${{ secrets.APPETIZE_API_TOKEN }}
           publicKey: ${{ secrets.APPETIZE_TECHNICIAN_PUBLIC_KEY }}
           platform: android
-          appFile: ${{ env.technician_apk }}
+          appFile: dist/HomeCare-Technician.apk
           note: "HomeCare technician ${{ github.sha }}"
