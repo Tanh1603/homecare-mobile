@@ -49,7 +49,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,12 +84,14 @@ fun CartCheckoutScreen(
     val uiState by viewModel.uiState.collectAsState()
     val codEnabled by viewModel.codEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val cartScope = rememberCoroutineScope()
     val networkAvailable = LocalNetworkAvailable.current
     var selectedPaymentMethod by remember { mutableStateOf("VNPAY") }
     var confirmedCodOrder by remember { mutableStateOf<OrderResponse?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadCapabilities()
+        viewModel.cartManager.syncFromServer()
     }
 
     var selectedAddressId by remember(savedAddresses) {
@@ -404,7 +408,16 @@ fun CartCheckoutScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
-                                        onClick = { viewModel.cartManager.updateQuantity(item.selectionKey, item.quantity - 1) },
+                                        onClick = {
+                                            cartScope.launch {
+                                                val res = viewModel.cartManager.updateQuantitySynced(item.serverItemId ?: item.selectionKey, item.quantity - 1)
+                                                if (res is CartSyncResult.VersionConflict) {
+                                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                } else if (res is CartSyncResult.Failure) {
+                                                    snackbarHostState.showSnackbar(res.message)
+                                                }
+                                            }
+                                        },
                                         modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
@@ -421,7 +434,16 @@ fun CartCheckoutScreen(
                                     )
 
                                     IconButton(
-                                        onClick = { viewModel.cartManager.updateQuantity(item.selectionKey, item.quantity + 1) },
+                                        onClick = {
+                                            cartScope.launch {
+                                                val res = viewModel.cartManager.updateQuantitySynced(item.serverItemId ?: item.selectionKey, item.quantity + 1)
+                                                if (res is CartSyncResult.VersionConflict) {
+                                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                } else if (res is CartSyncResult.Failure) {
+                                                    snackbarHostState.showSnackbar(res.message)
+                                                }
+                                            }
+                                        },
                                         enabled = item.quantity < item.product.availableQty,
                                         modifier = Modifier.size(48.dp)
                                     ) {

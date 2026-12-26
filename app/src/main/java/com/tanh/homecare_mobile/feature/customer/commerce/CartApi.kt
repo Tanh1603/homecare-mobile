@@ -9,6 +9,7 @@ import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.PUT
 import retrofit2.http.Query
 
 @Serializable
@@ -23,6 +24,13 @@ data class AddCartItemRequestDto(
 @Serializable
 data class UpdateCartItemRequestDto(
     val quantity: Int,
+    val expectedVersion: Long? = null
+)
+
+@Serializable
+data class SetCartInstallationRequestDto(
+    val offeringId: String,
+    val productId: String,
     val expectedVersion: Long? = null
 )
 
@@ -80,7 +88,14 @@ interface CartApiService {
     ): Response<ApiEnvelope<CartResponseDto>>
 
     @DELETE("cart")
-    suspend fun clearCart(): Response<ApiEnvelope<CartResponseDto>>
+    suspend fun clearCart(
+        @Query("expectedVersion") expectedVersion: Long? = null
+    ): Response<ApiEnvelope<CartResponseDto>>
+
+    @PUT("cart/installation")
+    suspend fun setInstallation(
+        @Body request: SetCartInstallationRequestDto
+    ): Response<ApiEnvelope<CartResponseDto>>
 
     @DELETE("cart/installation")
     suspend fun clearInstallation(

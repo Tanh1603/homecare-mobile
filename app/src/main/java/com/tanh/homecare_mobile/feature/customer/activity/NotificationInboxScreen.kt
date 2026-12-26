@@ -39,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -171,27 +172,29 @@ fun NotificationInboxScreen(
         },
         modifier = modifier
     ) { paddingValues ->
+        PullToRefreshBox(
+            isRefreshing = isLoading && displayList.isNotEmpty(),
+            onRefresh = { coroutineScope.launch { repository?.fetchNotifications() } },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
         when {
             isLoading && displayList.isEmpty() -> {
                 HcListSkeleton(
                     itemCount = 5,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
             errorMessage != null && displayList.isEmpty() -> {
                 HcErrorView(
                     message = errorMessage.orEmpty(),
-                    onRetry = { coroutineScope.launch { repository?.fetchNotifications() } },
-                    modifier = Modifier.padding(paddingValues)
+                    onRetry = { coroutineScope.launch { repository?.fetchNotifications() } }
                 )
             }
             displayList.isEmpty() -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     HcEmptyState(
@@ -205,7 +208,6 @@ fun NotificationInboxScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(paddingValues)
                         .padding(HcSpacing.base),
                     verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
                 ) {
@@ -303,6 +305,7 @@ fun NotificationInboxScreen(
                     }
                 }
             }
+        }
         }
     }
 }

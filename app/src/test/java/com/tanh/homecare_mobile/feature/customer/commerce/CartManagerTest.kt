@@ -146,10 +146,12 @@ class CartManagerTest {
                 Result.failure<CartResponseDto>(CartApiException(409, "CART_VERSION_CONFLICT", "Phiên bản cũ"))
 
             override suspend fun removeItem(itemId: String, expectedVersion: Long?) = Result.success(snapshot)
-            override suspend fun clearCart(): Result<CartResponseDto> {
+            override suspend fun clearCart(expectedVersion: Long?): Result<CartResponseDto> {
                 deleteCalled = true
                 return Result.success(CartResponseDto())
             }
+            override suspend fun setInstallation(offeringId: String, productId: String, expectedVersion: Long?) =
+                Result.success(snapshot.copy(installationOfferingId = offeringId, installationProductId = productId))
             override suspend fun clearInstallation(expectedVersion: Long?) = Result.success(snapshot)
         }
 
