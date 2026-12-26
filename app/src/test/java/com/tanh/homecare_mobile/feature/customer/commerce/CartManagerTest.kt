@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -73,7 +74,6 @@ class CartManagerTest {
         val conflict = res as AddCartResult.DifferentMerchantConflict
         assertEquals("mch-01", conflict.currentMerchantId)
         assertEquals("mch-02", conflict.newProduct.merchantId)
-        // Giỏ cũ chưa bị xóa
         assertEquals(1, cartManager.items.value.size)
     }
 
@@ -91,7 +91,7 @@ class CartManagerTest {
     @Test
     fun quantityCannotExceedAvailableStock() {
         cartManager.addProduct(productMerchantA1, 8)
-        cartManager.updateQuantity("prd-01", 15) // availableQty is 10
+        cartManager.updateQuantity("prd-01", 15)
 
         assertEquals(10, cartManager.items.value[0].quantity)
     }
@@ -103,10 +103,71 @@ class CartManagerTest {
 
         assertEquals(2, cartManager.items.value.size)
         assertEquals(370000L + 185000L, cartManager.totalAmount)
-        val itemA = cartManager.items.value.first { it.targetDeviceId == "dev-A" }
         val itemB = cartManager.items.value.first { it.targetDeviceId == "dev-B" }
         cartManager.updateQuantity(itemB.selectionKey, 3)
         assertEquals(1, cartManager.items.value.first { it.targetDeviceId == "dev-A" }.quantity)
         assertEquals(3, cartManager.items.value.first { it.targetDeviceId == "dev-B" }.quantity)
+    }
+
+    @Test
+    fun syncFromServerAppliesItemsAndVersionAndLogoutClearsLocalOnly() = runBlocking {
+        var deleteCalled = false
+        val fakeRepo = object : CartRepository {
+            private val snapshot = CartResponseDto(
+                cartId = "cart-1",
+                version = 3L,
+                merchantId = "mch-01",
+                merchantName = "Bách Khoa",
+                items = listOf(
+                    CartItemResponseDto(
+                        id = "ci-1",
+                        productId = "prd-01",
+                        name = "Tụ Daikin",
+                        unitPrice = 185000L,
+                        quantity = 2,
+                        availableQty = 10,
+                        active = true
+                    )
+                ),
+                subtotal = 370000L,
+                totalQuantity = 2
+            )
+
+            override suspend fun getCart() = Result.success(snapshot)
+            override suspend fun addItem(
+                productId: String,
+                quantity: Int,
+                targetDeviceId: String?,
+                expectedVersion: Long?,
+                replaceMerchant: Boolean?
+            ) = Result.failure<CartResponseDto>(CartApiException(409, "MIXED_MERCHANT_CART", "Khác cửa hàng"))
+
+            override suspend fun updateItem(itemId: String, quantity: Int, expectedVersion: Long?) =
+                Result.failure<CartResponseDto>(CartApiException(409, "CART_VERSION_CONFLICT", "Phiên bản cũ"))
+
+            override suspend fun removeItem(itemId: String, expectedVersion: Long?) = Result.success(snapshot)
+            override suspend fun clearCart(): Result<CartResponseDto> {
+                deleteCalled = true
+                return Result.success(CartResponseDto())
+            }
+            override suspend fun clearInstallation(expectedVersion: Long?) = Result.success(snapshot)
+        }
+
+        val synced = CartManager(fakeRepo)
+        val loadRes = synced.syncFromServer()
+        assertTrue(loadRes is CartSyncResult.Success)
+        assertEquals(3L, synced.cartVersion.value)
+        assertEquals("ci-1", synced.items.value.single().serverItemId)
+
+        val mixRes = synced.addProductSynced("prd-03", 1)
+        assertTrue(mixRes is CartSyncResult.MixedMerchantConflict)
+
+        val conflictRes = synced.updateQuantitySynced("ci-1", 4)
+        assertTrue(conflictRes is CartSyncResult.VersionConflict)
+
+        synced.clearLocalState()
+        assertTrue(synced.items.value.isEmpty())
+        assertEquals(0L, synced.cartVersion.value)
+        assertTrue(!deleteCalled)
     }
 }

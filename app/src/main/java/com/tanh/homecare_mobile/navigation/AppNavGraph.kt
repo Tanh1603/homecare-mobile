@@ -155,6 +155,7 @@ fun Modifier.AppNavGraph(
 
     LaunchedEffect(subject) {
         if (subject == null) {
+            cartManager.clearLocalState()
             val currentRoute = navController.currentBackStackEntry?.destination?.route
             val isPublicRoute = currentRoute == null ||
                 currentRoute.startsWith(AppRoutes.LOGIN) ||
@@ -169,6 +170,9 @@ fun Modifier.AppNavGraph(
                     launchSingleTop = true
                 }
             }
+        } else if (isCustomerFlavor()) {
+            cartManager.clearLocalState()
+            cartManager.syncFromServer()
         }
     }
 
