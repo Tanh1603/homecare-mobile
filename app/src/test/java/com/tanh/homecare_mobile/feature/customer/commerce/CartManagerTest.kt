@@ -169,7 +169,36 @@ class CartManagerTest {
 
         synced.clearLocalState()
         assertTrue(synced.items.value.isEmpty())
-        assertEquals(0L, synced.cartVersion.value)
+        assertEquals(null, synced.cartVersion.value)
         assertTrue(!deleteCalled)
+
+        // Verify version 0L is preserved as expectedVersion = 0L (never dropped to null)
+        var capturedExpectedVersion: Long? = -1L
+        val zeroVerRepo = object : CartRepository {
+            override suspend fun getCart() = Result.success(CartResponseDto(cartId = "c0", version = 0L))
+            override suspend fun addItem(
+                productId: String,
+                quantity: Int,
+                targetDeviceId: String?,
+                expectedVersion: Long?,
+                replaceMerchant: Boolean?
+            ): Result<CartResponseDto> {
+                capturedExpectedVersion = expectedVersion
+                return Result.success(CartResponseDto(cartId = "c0", version = 1L, installationOfferingId = "off-1"))
+            }
+            override suspend fun updateItem(itemId: String, quantity: Int, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun removeItem(itemId: String, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun clearCart(expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun setInstallation(offeringId: String, productId: String, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun clearInstallation(expectedVersion: Long?) = Result.success(CartResponseDto())
+        }
+        val zeroManager = CartManager(zeroVerRepo)
+        zeroManager.syncFromServer()
+        assertEquals(0L, zeroManager.cartVersion.value)
+        zeroManager.addProductSynced("prd-01", 1)
+        assertEquals(0L, capturedExpectedVersion)
+        // Does not fabricate ServiceOfferingItemDto metadata on server sync
+        assertEquals("off-1", zeroManager.installationOfferingId.value)
+        assertEquals(null, zeroManager.selectedInstallation.value)
     }
 }
