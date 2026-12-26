@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
+import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.tanh.homecare_mobile.BuildConfig.APP_FLAVOR
@@ -72,9 +74,92 @@ internal fun NavGraphBuilder.customerNavGraph(
     tokenSessionManager: TokenSessionManager,
     session: State<RoleViewModels?>,
     cartManager: CartManager,
-    notificationSession: State<NotificationRepository?>
+    notificationSession: State<NotificationRepository?>,
+    onRequireLogin: (String?) -> Unit = {}
 ) {
-    roleDestination(navController, session, AppRoutes.CUSTOMER_HOME) { backStackEntry ->
+    composable(AppRoutes.CUSTOMER_HOME) { backStackEntry ->
+        val activeSession = session.value
+        if (activeSession == null) {
+            var guestTab by rememberSaveable { mutableStateOf(CustomerTab.HOME) }
+            val guestHomeListState = rememberLazyListState()
+            val guestServicesListState = rememberLazyListState()
+            val guestHomeVm = remember {
+                com.tanh.homecare_mobile.feature.customer.home.SuperAppHomeViewModel(
+                    CustomerDependencies.commerceRepository,
+                    CustomerDependencies.bookingRepository
+                )
+            }
+            val guestBookingVm = remember {
+                BookingViewModel(
+                    CustomerDependencies.bookingRepository,
+                    householdRepository = null
+                )
+            }
+            CustomerMainScaffold(
+                currentTab = guestTab,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        CustomerTab.HOME, CustomerTab.SERVICES -> guestTab = tab
+                        else -> onRequireLogin(AppRoutes.CUSTOMER_HOME)
+                    }
+                },
+                cartBadgeCount = 0,
+                notificationBadgeCount = 0
+            ) { tab ->
+                when (tab) {
+                    CustomerTab.SERVICES -> ServiceCatalogScreen(
+                        viewModel = guestBookingVm,
+                        presentation = CatalogPresentation.Tab,
+                        listState = guestServicesListState,
+                        onBackClick = { guestTab = CustomerTab.HOME },
+                        onServiceSelected = { serviceId, providerId ->
+                            onRequireLogin("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
+                        },
+                        onServiceDetailClick = { serviceId ->
+                            navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")
+                        },
+                        onProviderClick = { providerId ->
+                            navController.navigate("${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/$providerId")
+                        }
+                    )
+                    else -> SuperAppHomeScreen(
+                        viewModel = guestHomeVm,
+                        cartItemCount = 0,
+                        notificationCount = 0,
+                        listState = guestHomeListState,
+                        onNavigateToServiceSearch = {
+                            navController.navigate(AppRoutes.customerServiceCatalog(search = true))
+                        },
+                        onNavigateToAiAssistant = { onRequireLogin(AppRoutes.CUSTOMER_AI_ASSISTANT) },
+                        onNavigateToProductSearch = { navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH) },
+                        onNavigateToCart = { onRequireLogin(AppRoutes.CUSTOMER_CART_CHECKOUT) },
+                        onNavigateToNotifications = { onRequireLogin(AppRoutes.CUSTOMER_NOTIFICATIONS) },
+                        onNavigateToProductDetail = { productId ->
+                            navController.navigate("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId")
+                        },
+                        onNavigateToServiceDetail = { serviceId ->
+                            navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")
+                        },
+                        onNavigateToServices = { guestTab = CustomerTab.SERVICES },
+                        onNavigateToBookingDetail = { onRequireLogin(AppRoutes.CUSTOMER_HOME) },
+                        onNavigateToActivity = { onRequireLogin(AppRoutes.CUSTOMER_HOME) },
+                        onQuickActionClick = { action ->
+                            when (action) {
+                                "BOOK_REPAIR", "services" -> guestTab = CustomerTab.SERVICES
+                                "BUY_PARTS", "marketplace" -> navController.navigate(AppRoutes.CUSTOMER_PRODUCT_SEARCH)
+                                else -> onRequireLogin(AppRoutes.CUSTOMER_HOME)
+                            }
+                        },
+                        onAddToCartClick = { product ->
+                            onRequireLogin("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/${product.id}")
+                        }
+                    )
+                }
+            }
+            return@composable
+        }
+
+        key(activeSession) { with(activeSession) {
         val unreadNotificationCount = notificationSession.value?.unreadCount?.collectAsState()?.value ?: 0
         val cartItems by cartManager.items.collectAsState()
         val cartItemCount = cartItems.sumOf { it.quantity }
@@ -179,7 +264,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                     }
                 }
             )
-            return@roleDestination
+            return@composable
         }
         val navScope = rememberCoroutineScope()
         LifecycleResumeEffect(notificationSession.value) {
@@ -243,7 +328,9 @@ internal fun NavGraphBuilder.customerNavGraph(
                             }
                         },
                         onAddToCartClick = { product ->
-                            cartManager.addProduct(product, 1)
+                            navScope.launch {
+                                cartManager.addProductSynced(product.id, 1)
+                            }
                         }
                     )
                 }
@@ -322,7 +409,7 @@ internal fun NavGraphBuilder.customerNavGraph(
                     Modifier.CustomerProfileScreen(
                         tokenSessionManager = tokenSessionManager,
                         onNavigateToLogin = {
-                            navController.navigate(AppRoutes.LOGIN) {
+                            navController.navigate(AppRoutes.CUSTOMER_HOME) {
                                 popUpTo(0) { inclusive = true }
                             }
                         },
@@ -334,37 +421,51 @@ internal fun NavGraphBuilder.customerNavGraph(
                 }
             }
         }
+        } }
     }
 
-    roleDestination(
-        navController,
-        session,
+    composable(
         route = "${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/{productId}",
         arguments = listOf(navArgument("productId") { type = NavType.StringType })
     ) { backStackEntry ->
         val productId = backStackEntry.arguments?.getString("productId") ?: ""
+        val isAuthenticated = session.value != null
         ProductDetailScreen(
             productId = productId,
             repository = CustomerDependencies.commerceRepository,
             cartManager = cartManager,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
-            onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) }
+            onNavigateToCart = {
+                if (isAuthenticated) navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
+                else onRequireLogin("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId")
+            }
         )
     }
 
-    roleDestination(navController, session, AppRoutes.CUSTOMER_PRODUCT_SEARCH) {
+    composable(AppRoutes.CUSTOMER_PRODUCT_SEARCH) {
+        val isAuthenticated = session.value != null
         val cartItems by cartManager.items.collectAsState()
-        val cartItemCount = cartItems.sumOf { it.quantity }
+        val cartItemCount = if (isAuthenticated) cartItems.sumOf { it.quantity } else 0
+        val searchScope = rememberCoroutineScope()
         ProductSearchCatalogScreen(
             repository = CustomerDependencies.commerceRepository,
             cartItemCount = cartItemCount,
             onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
-            onNavigateToCart = { navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT) },
+            onNavigateToCart = {
+                if (isAuthenticated) navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
+                else onRequireLogin(AppRoutes.CUSTOMER_CART_CHECKOUT)
+            },
             onNavigateToProductDetail = { productId ->
                 navController.navigate("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId")
             },
             onAddToCart = { product ->
-                cartManager.addProduct(product, 1)
+                if (isAuthenticated) {
+                    searchScope.launch {
+                        cartManager.addProductSynced(product.id, 1)
+                    }
+                } else {
+                    onRequireLogin("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/${product.id}")
+                }
             }
         )
     }
@@ -569,9 +670,7 @@ internal fun NavGraphBuilder.customerNavGraph(
         }
     }
 
-    roleDestination(
-        navController,
-        session,
+    composable(
         route = "${AppRoutes.CUSTOMER_SERVICE_CATALOG}?search={search}",
         arguments = listOf(
             navArgument("search") {
@@ -581,7 +680,8 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     ) { backStackEntry ->
         val isSearchMode = backStackEntry.arguments?.getBoolean("search") == true
-        val catalogViewModel: BookingViewModel = if (isSearchMode) {
+        val activeSession = session.value
+        val catalogViewModel: BookingViewModel = if (isSearchMode || activeSession == null) {
             viewModel(
                 viewModelStoreOwner = backStackEntry,
                 factory = object : ViewModelProvider.Factory {
@@ -589,13 +689,13 @@ internal fun NavGraphBuilder.customerNavGraph(
                     override fun <T : ViewModel> create(modelClass: Class<T>): T =
                         BookingViewModel(
                             CustomerDependencies.bookingRepository,
-                            loadInitialServices = false,
-                            householdRepository = CustomerDependencies.householdRepository
+                            loadInitialServices = !isSearchMode,
+                            householdRepository = if (activeSession != null) CustomerDependencies.householdRepository else null
                         ) as T
                 }
             )
         } else {
-            model(CustomerDependencies::provideBookingViewModel)
+            with(activeSession) { model(CustomerDependencies::provideBookingViewModel) }
         }
         val searchContext = LocalContext.current
         val accessToken by tokenSessionManager.accessTokenFlow.collectAsState(
@@ -616,7 +716,8 @@ internal fun NavGraphBuilder.customerNavGraph(
             recentSearchSubject = searchSubject,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onServiceSelected = { serviceId, providerId ->
-                navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}")
+                val target = "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=${providerId ?: ""}"
+                if (activeSession != null) navController.navigate(target) else onRequireLogin(target)
             },
             onServiceDetailClick = { serviceId ->
                 navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")
@@ -627,13 +728,12 @@ internal fun NavGraphBuilder.customerNavGraph(
         )
     }
 
-    roleDestination(
-        navController,
-        session,
+    composable(
         route = "${AppRoutes.CUSTOMER_SERVICE_DETAIL}/{serviceId}",
         arguments = listOf(navArgument("serviceId") { type = NavType.StringType })
     ) { backStackEntry ->
         val serviceId = backStackEntry.arguments?.getString("serviceId") ?: ""
+        val isAuthenticated = session.value != null
         ServiceDetailScreen(
             serviceId = serviceId,
             repository = CustomerDependencies.bookingRepository,
@@ -642,24 +742,25 @@ internal fun NavGraphBuilder.customerNavGraph(
                 navController.navigate("${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/$providerId")
             },
             onBookService = { srvId, prvId ->
-                navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$srvId&preferredProviderId=$prvId")
+                val target = "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$srvId&preferredProviderId=$prvId"
+                if (isAuthenticated) navController.navigate(target) else onRequireLogin(target)
             }
         )
     }
 
-    roleDestination(
-        navController,
-        session,
+    composable(
         route = "${AppRoutes.CUSTOMER_PROVIDER_DETAIL}/{providerId}",
         arguments = listOf(navArgument("providerId") { type = NavType.StringType })
     ) { backStackEntry ->
         val providerId = backStackEntry.arguments?.getString("providerId") ?: ""
+        val isAuthenticated = session.value != null
         ProviderDetailScreen(
             providerId = providerId,
             repository = CustomerDependencies.bookingRepository,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onServiceSelected = { serviceId, prvId ->
-                navController.navigate("${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=$prvId")
+                val target = "${AppRoutes.CUSTOMER_BOOKING_CREATE}?serviceId=$serviceId&preferredProviderId=$prvId"
+                if (isAuthenticated) navController.navigate(target) else onRequireLogin(target)
             },
             onServiceDetailClick = { serviceId ->
                 navController.navigate("${AppRoutes.CUSTOMER_SERVICE_DETAIL}/$serviceId")

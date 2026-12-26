@@ -76,7 +76,8 @@ class MainActivity : ComponentActivity() {
         val isLoggedIn = !existingToken.isNullOrBlank() && JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)
 
         val startDestination = if (existingToken.isNullOrBlank()) {
-            AppRoutes.LOGIN
+            @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
+            if (BuildConfig.APP_FLAVOR == "CUSTOMER") AppRoutes.CUSTOMER_HOME else AppRoutes.LOGIN
         } else if (!JwtRoleParser.isAllowedForFlavor(BuildConfig.APP_FLAVOR, existingToken)) {
             @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
             if (BuildConfig.APP_FLAVOR == "TECHNICIAN") AppRoutes.WEB_ONLY_GATE else AppRoutes.CUSTOMER_ROLE_GATE

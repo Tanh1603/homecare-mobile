@@ -31,7 +31,12 @@ interface CartRepository {
         expectedVersion: Long? = null
     ): Result<CartResponseDto>
 
-    suspend fun clearCart(): Result<CartResponseDto>
+    suspend fun clearCart(expectedVersion: Long? = null): Result<CartResponseDto>
+    suspend fun setInstallation(
+        offeringId: String,
+        productId: String,
+        expectedVersion: Long? = null
+    ): Result<CartResponseDto>
     suspend fun clearInstallation(expectedVersion: Long? = null): Result<CartResponseDto>
 }
 
@@ -78,8 +83,22 @@ class DefaultCartRepository(
         apiService.removeItem(itemId = itemId, expectedVersion = expectedVersion)
     }
 
-    override suspend fun clearCart(): Result<CartResponseDto> =
-        execute { apiService.clearCart() }
+    override suspend fun clearCart(expectedVersion: Long?): Result<CartResponseDto> =
+        execute { apiService.clearCart(expectedVersion = expectedVersion) }
+
+    override suspend fun setInstallation(
+        offeringId: String,
+        productId: String,
+        expectedVersion: Long?
+    ): Result<CartResponseDto> = execute {
+        apiService.setInstallation(
+            SetCartInstallationRequestDto(
+                offeringId = offeringId,
+                productId = productId,
+                expectedVersion = expectedVersion
+            )
+        )
+    }
 
     override suspend fun clearInstallation(expectedVersion: Long?): Result<CartResponseDto> =
         execute { apiService.clearInstallation(expectedVersion = expectedVersion) }

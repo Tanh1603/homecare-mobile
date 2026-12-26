@@ -46,6 +46,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -369,7 +370,12 @@ fun ProductSearchCatalogScreen(
             }
 
             // Products Grid
-            if (isLoading) {
+            PullToRefreshBox(
+                isRefreshing = isLoading && products.isNotEmpty(),
+                onRefresh = { if (!isLoading) retryCount++ },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) {
+            if (isLoading && products.isEmpty()) {
                 HcProductGridShimmer(
                     rows = 3,
                     modifier = Modifier
@@ -444,6 +450,7 @@ fun ProductSearchCatalogScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

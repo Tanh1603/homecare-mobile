@@ -11,9 +11,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
@@ -88,6 +91,39 @@ object AppRoutes {
         "$CUSTOMER_BOOKING_DETAIL/$bookingId"
 }
 
+internal object GuestNavigationPolicy {
+    private val PUBLIC_CUSTOMER_PREFIXES = listOf(
+        AppRoutes.CUSTOMER_HOME,
+        AppRoutes.CUSTOMER_SERVICE_CATALOG,
+        AppRoutes.CUSTOMER_SERVICE_DETAIL,
+        AppRoutes.CUSTOMER_PROVIDER_DETAIL,
+        AppRoutes.CUSTOMER_PRODUCT_SEARCH,
+        AppRoutes.CUSTOMER_PRODUCT_DETAIL
+    )
+
+    private val AUTH_ONLY_PREFIXES = listOf(
+        AppRoutes.LOGIN,
+        AppRoutes.REGISTER,
+        AppRoutes.VERIFY_EMAIL,
+        AppRoutes.FORGOT_PASSWORD,
+        AppRoutes.WEB_ONLY_GATE,
+        AppRoutes.CUSTOMER_ROLE_GATE
+    )
+
+    fun isGuestPublicCustomerRoute(route: String?): Boolean {
+        if (route.isNullOrBlank()) return true
+        return PUBLIC_CUSTOMER_PREFIXES.any { route == it || route.startsWith("$it/") || route.startsWith("$it?") }
+    }
+
+    fun resolvePostLoginDestination(pendingRoute: String?, isTechnicianFlavor: Boolean): String {
+        if (isTechnicianFlavor) return AppRoutes.TECHNICIAN_HOME
+        val candidate = pendingRoute?.trim()
+        if (candidate.isNullOrBlank()) return AppRoutes.CUSTOMER_HOME
+        if (AUTH_ONLY_PREFIXES.any { candidate.startsWith(it) }) return AppRoutes.CUSTOMER_HOME
+        return candidate
+    }
+}
+
 @Suppress("KotlinConstantConditions", "SimplifyBooleanWithConstants")
 private fun isTechnicianFlavor(): Boolean = APP_FLAVOR == "TECHNICIAN"
 
@@ -152,20 +188,22 @@ fun Modifier.AppNavGraph(
     }
 
     val coroutineScope = rememberCoroutineScope()
+    var pendingPostLoginRoute by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(subject) {
         if (subject == null) {
             cartManager.clearLocalState()
             val currentRoute = navController.currentBackStackEntry?.destination?.route
-            val isPublicRoute = currentRoute == null ||
+            val isAuthRoute = currentRoute == null ||
                 currentRoute.startsWith(AppRoutes.LOGIN) ||
                 currentRoute.startsWith(AppRoutes.REGISTER) ||
                 currentRoute.startsWith(AppRoutes.VERIFY_EMAIL) ||
                 currentRoute.startsWith(AppRoutes.FORGOT_PASSWORD) ||
                 currentRoute.startsWith(AppRoutes.WEB_ONLY_GATE) ||
                 currentRoute.startsWith(AppRoutes.CUSTOMER_ROLE_GATE)
-            if (!isPublicRoute) {
-                navController.navigate(AppRoutes.LOGIN) {
+            val isGuestAllowed = isCustomerFlavor() && GuestNavigationPolicy.isGuestPublicCustomerRoute(currentRoute)
+            if (!isAuthRoute && !isGuestAllowed) {
+                navController.navigate(if (isCustomerFlavor()) AppRoutes.CUSTOMER_HOME else AppRoutes.LOGIN) {
                     popUpTo(navController.graph.id) { inclusive = true }
                     launchSingleTop = true
                 }
@@ -182,8 +220,14 @@ fun Modifier.AppNavGraph(
                 is AuthNavEvent.NavigateToHome -> {
                     val token = tokenSessionManager.getAccessToken()
                     val destination = when {
-                        JwtRoleParser.sessionSubject(APP_FLAVOR, token) != null ->
-                            if (isTechnicianFlavor()) AppRoutes.TECHNICIAN_HOME else AppRoutes.CUSTOMER_HOME
+                        JwtRoleParser.sessionSubject(APP_FLAVOR, token) != null -> {
+                            val target = GuestNavigationPolicy.resolvePostLoginDestination(
+                                pendingPostLoginRoute,
+                                isTechnicianFlavor()
+                            )
+                            pendingPostLoginRoute = null
+                            target
+                        }
                         event.destination == RoleDestination.UNAUTHENTICATED -> AppRoutes.LOGIN
                         isTechnicianFlavor() -> AppRoutes.WEB_ONLY_GATE
                         else -> AppRoutes.CUSTOMER_ROLE_GATE
@@ -340,7 +384,13 @@ fun Modifier.AppNavGraph(
             tokenSessionManager = tokenSessionManager,
             session = roleSession,
             cartManager = cartManager,
-            notificationSession = notificationSession
+            notificationSession = notificationSession,
+            onRequireLogin = { targetRoute ->
+                pendingPostLoginRoute = targetRoute
+                navController.navigate(AppRoutes.LOGIN) {
+                    launchSingleTop = true
+                }
+            }
         )
 
         if (isTechnicianFlavor()) technicianNavGraph(
