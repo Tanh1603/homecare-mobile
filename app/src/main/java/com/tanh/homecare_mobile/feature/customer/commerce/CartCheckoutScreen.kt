@@ -42,14 +42,18 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,12 +86,55 @@ fun CartCheckoutScreen(
     val uiState by viewModel.uiState.collectAsState()
     val codEnabled by viewModel.codEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val cartScope = rememberCoroutineScope()
     val networkAvailable = LocalNetworkAvailable.current
     var selectedPaymentMethod by remember { mutableStateOf("VNPAY") }
     var confirmedCodOrder by remember { mutableStateOf<OrderResponse?>(null) }
+    var isRefreshingCart by remember { mutableStateOf(false) }
+    var resolvedInstallationOffering by remember(installationOffering, installationOfferingId) {
+        mutableStateOf(installationOffering)
+    }
+    var installOfferingLoading by remember { mutableStateOf(false) }
+    var installOfferingError by remember { mutableStateOf<String?>(null) }
+    var installOfferingRetryKey by remember { mutableStateOf(0) }
+    var syncingInstallation by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.loadCapabilities()
+        viewModel.cartManager.syncFromServer()
+    }
+
+    LaunchedEffect(installationOfferingId, cartItems, installOfferingRetryKey) {
+        val targetId = installationOfferingId
+        val merchantId = viewModel.cartManager.currentMerchantId
+        if (targetId == null) {
+            installOfferingLoading = false
+            installOfferingError = null
+            return@LaunchedEffect
+        }
+        if (resolvedInstallationOffering?.id == targetId) {
+            installOfferingLoading = false
+            installOfferingError = null
+            return@LaunchedEffect
+        }
+        if (merchantId.isNullOrBlank()) {
+            installOfferingLoading = false
+            installOfferingError = "Không xác định được nhà cung cấp dịch vụ lắp đặt."
+            return@LaunchedEffect
+        }
+        installOfferingLoading = true
+        installOfferingError = null
+        val result = com.tanh.homecare_mobile.feature.customer.CustomerDependencies.commerceRepository
+            .getAffiliatedServices(merchantId)
+        val found = result.getOrNull()?.firstOrNull { it.id == targetId }
+        if (found != null) {
+            resolvedInstallationOffering = found
+            viewModel.cartManager.setInstallationOffering(found)
+            installOfferingError = null
+        } else {
+            installOfferingError = "Không thể tải đơn giá dịch vụ lắp đặt. Vui lòng thử lại hoặc bỏ lắp đặt."
+        }
+        installOfferingLoading = false
     }
 
     var selectedAddressId by remember(savedAddresses) {
@@ -97,7 +144,12 @@ fun CartCheckoutScreen(
     var shippingAddress by remember { mutableStateOf("") }
     var orderNotes by remember { mutableStateOf("") }
     var installationSelected by remember(installationOfferingId) { mutableStateOf(installationOfferingId != null) }
-    var installConsentAccepted by remember(installationOfferingId) { mutableStateOf(false) }
+    // Reset consent whenever the offering, provider, or installation price changes.
+    var installConsentAccepted by remember(
+        installationOfferingId,
+        resolvedInstallationOffering?.providerId,
+        resolvedInstallationOffering?.effectivePrice
+    ) { mutableStateOf(false) }
     var unknownCompatAckByKey by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var serviceAddressId by remember(selectedAddressId) { mutableStateOf(selectedAddressId) }
     var showInstallationFallback by remember { mutableStateOf(false) }
@@ -110,14 +162,17 @@ fun CartCheckoutScreen(
     val requiresUnknownCompatAck = unknownCompatItems.isNotEmpty()
     val allUnknownCompatAcknowledged = unknownCompatItems.all { unknownCompatAckByKey[it.selectionKey] == true }
     val attachInstallNow = installationSelected && canAttachInstall
+    val installPricingResolved = !attachInstallNow || (!installOfferingLoading && installOfferingError == null && resolvedInstallationOffering != null)
     val codAvailableNow = codEnabled && !attachInstallNow
     LaunchedEffect(codAvailableNow) {
         if (!codAvailableNow && selectedPaymentMethod == "COD") {
             selectedPaymentMethod = "VNPAY"
         }
     }
-    val installFee = if (attachInstallNow) (installationOffering?.effectivePrice ?: 0L) else 0L
-    val grandTotal = viewModel.cartManager.totalAmount + installFee
+    val installFee: Long? = if (attachInstallNow) {
+        if (installPricingResolved) resolvedInstallationOffering!!.effectivePrice else null
+    } else 0L
+    val grandTotal: Long? = installFee?.let { viewModel.cartManager.totalAmount + it }
 
     LaunchedEffect(uiState) {
         when (val state = uiState) {
@@ -238,14 +293,18 @@ fun CartCheckoutScreen(
                                 Text("Tổng thanh toán:", fontSize = 15.sp)
                                 if (attachInstallNow) {
                                     Text(
-                                        text = "Sản phẩm: ${String.format(java.util.Locale.GERMANY, "%,d ₫", viewModel.cartManager.totalAmount)} + Lắp đặt: ${String.format(java.util.Locale.GERMANY, "%,d ₫", installFee)}",
+                                        text = if (installFee != null) {
+                                            "Sản phẩm: ${String.format(java.util.Locale.GERMANY, "%,d ₫", viewModel.cartManager.totalAmount)} + Lắp đặt: ${String.format(java.util.Locale.GERMANY, "%,d ₫", installFee)}"
+                                        } else {
+                                            "Sản phẩm: ${String.format(java.util.Locale.GERMANY, "%,d ₫", viewModel.cartManager.totalAmount)} + Lắp đặt: Chưa xác định"
+                                        },
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                             Text(
-                                text = formatVnd(grandTotal),
+                                text = grandTotal?.let { formatVnd(it) } ?: "Đang cập nhật",
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
@@ -265,7 +324,8 @@ fun CartCheckoutScreen(
                             enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable &&
                                     !hasIncompatiblePart &&
                                     (!requiresUnknownCompatAck || allUnknownCompatAcknowledged) &&
-                                    (!installationSelected || !canAttachInstall || installConsentAccepted),
+                                    (!attachInstallNow || (installPricingResolved && installConsentAccepted)) &&
+                                    !syncingInstallation,
                             onClick = {
                                 val attachInstall = installationSelected && canAttachInstall
                                 val effectivePaymentMethod = if (attachInstall || !codEnabled) "VNPAY" else selectedPaymentMethod
@@ -274,7 +334,7 @@ fun CartCheckoutScreen(
                                     shippingAddressId = selectedAddressId,
                                     installOfferingId = if (attachInstall) installationOfferingId else null,
                                     serviceAddressId = if (attachInstall) serviceAddressId else null,
-                                    installProviderId = if (attachInstall) installationOffering?.providerId else null,
+                                    installProviderId = if (attachInstall) resolvedInstallationOffering?.providerId else null,
                                     installConsentAccepted = if (attachInstall) installConsentAccepted else null,
                                     acknowledgeUnknownCompatibility = allUnknownCompatAcknowledged,
                                     acknowledgeUnknownCompatibilityMap = unknownCompatAckByKey,
@@ -307,22 +367,49 @@ fun CartCheckoutScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
+        PullToRefreshBox(
+            isRefreshing = isRefreshingCart,
+            onRefresh = {
+                if (isRefreshingCart) return@PullToRefreshBox
+                cartScope.launch {
+                    isRefreshingCart = true
+                    try {
+                        viewModel.loadCapabilities()
+                        val res = viewModel.cartManager.syncFromServer()
+                        if (res is CartSyncResult.Failure) {
+                            snackbarHostState.showSnackbar(res.message)
+                        }
+                    } finally {
+                        isRefreshingCart = false
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
         if (cartItems.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Giỏ hàng của bạn đang trống", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(16.dp))
-                    Button(
-                        onClick = onBackClick,
-                        shape = RoundedCornerShape(HcRadius.md),
-                        modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                item {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(24.dp)
                     ) {
-                        Text("Tiếp tục mua sắm")
+                        Text("Giỏ hàng của bạn đang trống", fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Kéo xuống để đồng bộ giỏ hàng mới nhất", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(16.dp))
+                        Button(
+                            onClick = onBackClick,
+                            shape = RoundedCornerShape(HcRadius.md),
+                            modifier = Modifier.heightIn(min = HcTouchTarget.minSize)
+                        ) {
+                            Text("Tiếp tục mua sắm")
+                        }
                     }
                 }
             }
@@ -330,7 +417,6 @@ fun CartCheckoutScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -404,7 +490,16 @@ fun CartCheckoutScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
-                                        onClick = { viewModel.cartManager.updateQuantity(item.selectionKey, item.quantity - 1) },
+                                        onClick = {
+                                            cartScope.launch {
+                                                val res = viewModel.cartManager.updateQuantitySynced(item.serverItemId ?: item.selectionKey, item.quantity - 1)
+                                                if (res is CartSyncResult.VersionConflict) {
+                                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                } else if (res is CartSyncResult.Failure) {
+                                                    snackbarHostState.showSnackbar(res.message)
+                                                }
+                                            }
+                                        },
                                         modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
@@ -421,7 +516,16 @@ fun CartCheckoutScreen(
                                     )
 
                                     IconButton(
-                                        onClick = { viewModel.cartManager.updateQuantity(item.selectionKey, item.quantity + 1) },
+                                        onClick = {
+                                            cartScope.launch {
+                                                val res = viewModel.cartManager.updateQuantitySynced(item.serverItemId ?: item.selectionKey, item.quantity + 1)
+                                                if (res is CartSyncResult.VersionConflict) {
+                                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                } else if (res is CartSyncResult.Failure) {
+                                                    snackbarHostState.showSnackbar(res.message)
+                                                }
+                                            }
+                                        },
                                         enabled = item.quantity < item.product.availableQty,
                                         modifier = Modifier.size(48.dp)
                                     ) {
@@ -464,25 +568,96 @@ fun CartCheckoutScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = installationSelected && canAttachInstall,
-                                enabled = canAttachInstall,
-                                onCheckedChange = {
-                                    installationSelected = it
-                                    if (!it) installConsentAccepted = false
+                                enabled = canAttachInstall && !syncingInstallation,
+                                onCheckedChange = { checked ->
+                                    cartScope.launch {
+                                        syncingInstallation = true
+                                        try {
+                                            if (!checked) {
+                                                when (val res = viewModel.cartManager.clearInstallationSynced()) {
+                                                    is CartSyncResult.Success -> {
+                                                        installationSelected = false
+                                                        installConsentAccepted = false
+                                                        resolvedInstallationOffering = null
+                                                    }
+                                                    is CartSyncResult.VersionConflict -> {
+                                                        snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                    }
+                                                    is CartSyncResult.Failure -> {
+                                                        snackbarHostState.showSnackbar(res.message)
+                                                    }
+                                                    is CartSyncResult.MixedMerchantConflict -> Unit
+                                                }
+                                            } else {
+                                                val installableProduct = cartItems.firstOrNull { it.product.installable }?.product
+                                                if (installableProduct != null) {
+                                                    when (val res = viewModel.cartManager.setInstallationSynced(installationOfferingId, installableProduct.id)) {
+                                                        is CartSyncResult.Success -> {
+                                                            installationSelected = true
+                                                        }
+                                                        is CartSyncResult.VersionConflict -> {
+                                                            snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                        }
+                                                        is CartSyncResult.Failure -> {
+                                                            snackbarHostState.showSnackbar(res.message)
+                                                        }
+                                                        is CartSyncResult.MixedMerchantConflict -> Unit
+                                                    }
+                                                }
+                                            }
+                                        } finally {
+                                            syncingInstallation = false
+                                        }
+                                    }
                                 }
                             )
                             Column {
                                 Text(
-                                    text = installationOffering?.let {
+                                    text = resolvedInstallationOffering?.let {
                                         "Thêm lắp đặt: ${it.name} (${it.formattedPrice})"
-                                    } ?: "Thêm dịch vụ lắp đặt",
+                                    } ?: if (installOfferingLoading) "Đang tải đơn giá lắp đặt..." else "Dịch vụ lắp đặt (chưa tải được giá)",
                                     fontWeight = FontWeight.Medium
                                 )
-                                installationOffering?.providerName?.let { provider ->
+                                resolvedInstallationOffering?.providerName?.let { provider ->
                                     Text(
                                         text = "Đơn vị thực hiện: $provider",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+                                if (installOfferingError != null && attachInstallNow) {
+                                    Text(
+                                        text = installOfferingError!!,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { installOfferingRetryKey++ }) {
+                                            Text("Thử lại")
+                                        }
+                                        TextButton(
+                                            enabled = !syncingInstallation,
+                                            onClick = {
+                                                cartScope.launch {
+                                                    syncingInstallation = true
+                                                    try {
+                                                        val res = viewModel.cartManager.clearInstallationSynced()
+                                                        if (res is CartSyncResult.Success) {
+                                                            installationSelected = false
+                                                            installConsentAccepted = false
+                                                            resolvedInstallationOffering = null
+                                                        } else if (res is CartSyncResult.Failure) {
+                                                            snackbarHostState.showSnackbar(res.message)
+                                                        }
+                                                    } finally {
+                                                        syncingInstallation = false
+                                                    }
+                                                }
+                                            }
+                                        ) {
+                                            Text("Bỏ lắp đặt")
+                                        }
+                                    }
                                 }
                                 if (!canAttachInstall) {
                                     Text(
@@ -697,6 +872,7 @@ fun CartCheckoutScreen(
                     Spacer(Modifier.height(30.dp))
                 }
             }
+        }
         }
     }
 }

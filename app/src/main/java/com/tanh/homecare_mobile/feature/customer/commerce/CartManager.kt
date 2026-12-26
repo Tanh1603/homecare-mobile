@@ -9,7 +9,8 @@ data class CartItem(
     val product: ProductDto,
     val quantity: Int,
     val targetDeviceId: String? = null,
-    val compatibilityStatus: String? = null
+    val compatibilityStatus: String? = null,
+    val serverItemId: String? = null
 ) {
     val selectionKey: String
         get() = "${product.id}:${targetDeviceId ?: "none"}"
@@ -26,14 +27,32 @@ sealed interface AddCartResult {
     ) : AddCartResult
 }
 
-class CartManager {
+sealed interface CartSyncResult {
+    data class Success(val cart: CartResponseDto) : CartSyncResult
+    data object MixedMerchantConflict : CartSyncResult
+    data class VersionConflict(val refreshedCart: CartResponseDto?) : CartSyncResult
+    data class Failure(val message: String, val httpStatus: Int? = null) : CartSyncResult
+}
+
+class CartManager(
+    private var cartRepository: CartRepository? = null
+) {
 
     private val _items = MutableStateFlow<List<CartItem>>(emptyList())
     val items: StateFlow<List<CartItem>> = _items.asStateFlow()
 
+    private val _cartVersion = MutableStateFlow<Long?>(null)
+    val cartVersion: StateFlow<Long?> = _cartVersion.asStateFlow()
+
     private val _selectedInstallation = MutableStateFlow<ServiceOfferingItemDto?>(null)
     val selectedInstallation: StateFlow<ServiceOfferingItemDto?> = _selectedInstallation.asStateFlow()
+    private val _installationOfferingId = MutableStateFlow<String?>(null)
+    val installationOfferingId: StateFlow<String?> = _installationOfferingId.asStateFlow()
     private var selectedInstallProductId: String? = null
+
+    fun attachRepository(repository: CartRepository?) {
+        cartRepository = repository
+    }
 
     fun setInstallationOffering(offering: ServiceOfferingItemDto?, productId: String? = null) {
         _selectedInstallation.value = offering
@@ -60,6 +79,162 @@ class CartManager {
 
     val totalAmount: Long
         get() = _items.value.sumOf { it.subtotal }
+
+    fun applyServerCart(response: CartResponseDto) {
+        val merchantId = response.merchantId.orEmpty()
+        val merchantName = response.merchantName.orEmpty()
+        val mapped = response.items.map { dto ->
+            CartItem(
+                product = ProductDto(
+                    id = dto.productId,
+                    merchantId = merchantId,
+                    merchantName = merchantName,
+                    name = dto.name ?: dto.sku ?: "Sản phẩm HomeCare",
+                    category = dto.category.orEmpty(),
+                    price = PriceDto(dto.unitPrice.toString(), "VND"),
+                    availableQty = dto.availableQty,
+                    inStock = dto.availableQty > 0 && dto.active,
+                    installable = dto.installable
+                ),
+                quantity = dto.quantity,
+                targetDeviceId = dto.targetDeviceId,
+                serverItemId = dto.id
+            )
+        }
+        _items.value = mapped
+        _cartVersion.value = response.version
+        _installationOfferingId.value = response.installationOfferingId
+        selectedInstallProductId = response.installationProductId
+        if (response.installationOfferingId == null) {
+            _selectedInstallation.value = null
+            selectedInstallProductId = null
+        } else if (_selectedInstallation.value?.id != response.installationOfferingId) {
+            // Do not fabricate provider/price metadata; let UI resolve real offering details from backend API.
+            _selectedInstallation.value = null
+        }
+    }
+
+    suspend fun syncFromServer(): CartSyncResult {
+        val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        return repo.getCart().fold(
+            onSuccess = { cart ->
+                applyServerCart(cart)
+                CartSyncResult.Success(cart)
+            },
+            onFailure = { err ->
+                val apiErr = err as? CartApiException
+                CartSyncResult.Failure(err.message ?: "Không thể tải giỏ hàng", apiErr?.httpStatus)
+            }
+        )
+    }
+
+    suspend fun addProductSynced(
+        productId: String,
+        quantity: Int = 1,
+        targetDeviceId: String? = null,
+        replaceMerchant: Boolean = false
+    ): CartSyncResult {
+        val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        val expectedVersion = _cartVersion.value
+        return repo.addItem(
+            productId = productId,
+            quantity = quantity,
+            targetDeviceId = targetDeviceId,
+            expectedVersion = expectedVersion,
+            replaceMerchant = if (replaceMerchant) true else null
+        ).fold(
+            onSuccess = { cart ->
+                applyServerCart(cart)
+                CartSyncResult.Success(cart)
+            },
+            onFailure = { err -> mapSyncError(repo, err) }
+        )
+    }
+
+    suspend fun updateQuantitySynced(itemIdOrProductId: String, newQuantity: Int): CartSyncResult {
+        val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        val item = _items.value.firstOrNull {
+            it.serverItemId == itemIdOrProductId ||
+                it.selectionKey == itemIdOrProductId ||
+                it.product.id == itemIdOrProductId
+        } ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
+        val serverId = item.serverItemId ?: return CartSyncResult.Failure("Sản phẩm chưa đồng bộ với máy chủ")
+        val expectedVersion = _cartVersion.value
+        return if (newQuantity <= 0) {
+            repo.removeItem(serverId, expectedVersion)
+        } else {
+            repo.updateItem(serverId, newQuantity, expectedVersion)
+        }.fold(
+            onSuccess = { cart ->
+                applyServerCart(cart)
+                CartSyncResult.Success(cart)
+            },
+            onFailure = { err -> mapSyncError(repo, err) }
+        )
+    }
+
+    suspend fun removeItemSynced(itemIdOrProductId: String): CartSyncResult {
+        val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        val item = _items.value.firstOrNull {
+            it.serverItemId == itemIdOrProductId ||
+                it.selectionKey == itemIdOrProductId ||
+                it.product.id == itemIdOrProductId
+        } ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
+        val serverId = item.serverItemId ?: return CartSyncResult.Failure("Sản phẩm chưa đồng bộ với máy chủ")
+        return repo.removeItem(serverId, _cartVersion.value).fold(
+            onSuccess = { cart ->
+                applyServerCart(cart)
+                CartSyncResult.Success(cart)
+            },
+            onFailure = { err -> mapSyncError(repo, err) }
+        )
+    }
+
+    suspend fun clearCartSynced(): CartSyncResult {
+        val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        return repo.clearCart(_cartVersion.value).fold(
+            onSuccess = { cart ->
+                applyServerCart(cart)
+                CartSyncResult.Success(cart)
+            },
+            onFailure = { err -> mapSyncError(repo, err) }
+        )
+    }
+
+    suspend fun setInstallationSynced(offeringId: String, productId: String): CartSyncResult {
+        val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        return repo.setInstallation(offeringId, productId, _cartVersion.value).fold(
+            onSuccess = { cart ->
+                applyServerCart(cart)
+                CartSyncResult.Success(cart)
+            },
+            onFailure = { err -> mapSyncError(repo, err) }
+        )
+    }
+
+    suspend fun clearInstallationSynced(): CartSyncResult {
+        val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        return repo.clearInstallation(_cartVersion.value).fold(
+            onSuccess = { cart ->
+                applyServerCart(cart)
+                CartSyncResult.Success(cart)
+            },
+            onFailure = { err -> mapSyncError(repo, err) }
+        )
+    }
+
+    private suspend fun mapSyncError(repo: CartRepository, err: Throwable): CartSyncResult {
+        val apiErr = err as? CartApiException
+        return when {
+            apiErr?.errorCode == "MIXED_MERCHANT_CART" -> CartSyncResult.MixedMerchantConflict
+            apiErr?.errorCode == "CART_VERSION_CONFLICT" || apiErr?.httpStatus == 409 -> {
+                val latest = repo.getCart().getOrNull()
+                if (latest != null) applyServerCart(latest)
+                CartSyncResult.VersionConflict(latest)
+            }
+            else -> CartSyncResult.Failure(err.message ?: "Không thể cập nhật giỏ hàng", apiErr?.httpStatus)
+        }
+    }
 
     fun addProduct(
         product: ProductDto,
@@ -144,9 +319,16 @@ class CartManager {
         syncSelectedInstallation()
     }
 
-    fun clearCart() {
+    /** Clears local in-memory cart state only (used on logout; preserves server cart). */
+    fun clearLocalState() {
         _items.value = emptyList()
+        _cartVersion.value = null
         _selectedInstallation.value = null
+        _installationOfferingId.value = null
         selectedInstallProductId = null
+    }
+
+    fun clearCart() {
+        clearLocalState()
     }
 }

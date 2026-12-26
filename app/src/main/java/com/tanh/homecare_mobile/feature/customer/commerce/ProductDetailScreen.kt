@@ -91,6 +91,8 @@ fun ProductDetailScreen(
     cartManager: CartManager,
     onBackClick: () -> Unit,
     onNavigateToCart: () -> Unit,
+    isAuthenticated: Boolean = true,
+    onRequireLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -151,9 +153,19 @@ fun ProductDetailScreen(
                     onClick = {
                         val prd = conflictProduct ?: return@Button
                         conflictProduct = null
-                        cartManager.clearAndAdd(prd, selectedQuantity)
                         scope.launch {
-                            snackbarHostState.showSnackbar("Đã thay thế giỏ hàng và thêm sản phẩm")
+                            when (val res = cartManager.addProductSynced(prd.id, selectedQuantity, replaceMerchant = true)) {
+                                is CartSyncResult.Success -> {
+                                    snackbarHostState.showSnackbar("Đã thay thế giỏ hàng và thêm sản phẩm")
+                                }
+                                is CartSyncResult.VersionConflict -> {
+                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                }
+                                is CartSyncResult.Failure -> {
+                                    snackbarHostState.showSnackbar(res.message)
+                                }
+                                is CartSyncResult.MixedMerchantConflict -> Unit
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -205,17 +217,41 @@ fun ProductDetailScreen(
                         OutlinedButton(
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
-                                when (val result = cartManager.addProduct(prd, selectedQuantity)) {
-                                    is AddCartResult.Success -> {
-                                        if (prd.installable && selectedQuantity == 1) {
-                                            cartManager.setInstallationOffering(selectedInstallOffering, prd.id)
+                                if (!isAuthenticated) {
+                                    onRequireLogin()
+                                    return@OutlinedButton
+                                }
+                                scope.launch {
+                                    when (val result = cartManager.addProductSynced(prd.id, selectedQuantity)) {
+                                        is CartSyncResult.Success -> {
+                                            val offering = selectedInstallOffering
+                                            if (prd.installable && selectedQuantity == 1 && offering != null) {
+                                                when (val installRes = cartManager.setInstallationSynced(offering.id, prd.id)) {
+                                                    is CartSyncResult.Success -> {
+                                                        cartManager.setInstallationOffering(offering, prd.id)
+                                                        snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm kèm lắp đặt vào giỏ")
+                                                    }
+                                                    is CartSyncResult.VersionConflict -> {
+                                                        snackbarHostState.showSnackbar("Đã thêm sản phẩm nhưng giỏ hàng vừa thay đổi khi lưu lắp đặt.")
+                                                    }
+                                                    is CartSyncResult.Failure -> {
+                                                        snackbarHostState.showSnackbar(installRes.message)
+                                                    }
+                                                    is CartSyncResult.MixedMerchantConflict -> Unit
+                                                }
+                                            } else {
+                                                snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
+                                            }
                                         }
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
+                                        is CartSyncResult.MixedMerchantConflict -> {
+                                            conflictProduct = prd
                                         }
-                                    }
-                                    is AddCartResult.DifferentMerchantConflict -> {
-                                        conflictProduct = prd
+                                        is CartSyncResult.VersionConflict -> {
+                                            snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi trên thiết bị khác. Đã tải lại giỏ mới nhất.")
+                                        }
+                                        is CartSyncResult.Failure -> {
+                                            snackbarHostState.showSnackbar(result.message)
+                                        }
                                     }
                                 }
                             }
@@ -228,15 +264,41 @@ fun ProductDetailScreen(
                         Button(
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
-                                when (val result = cartManager.addProduct(prd, selectedQuantity)) {
-                                    is AddCartResult.Success -> {
-                                        if (prd.installable && selectedQuantity == 1) {
-                                            cartManager.setInstallationOffering(selectedInstallOffering, prd.id)
+                                if (!isAuthenticated) {
+                                    onRequireLogin()
+                                    return@Button
+                                }
+                                scope.launch {
+                                    when (val result = cartManager.addProductSynced(prd.id, selectedQuantity)) {
+                                        is CartSyncResult.Success -> {
+                                            val offering = selectedInstallOffering
+                                            if (prd.installable && selectedQuantity == 1 && offering != null) {
+                                                when (val installRes = cartManager.setInstallationSynced(offering.id, prd.id)) {
+                                                    is CartSyncResult.Success -> {
+                                                        cartManager.setInstallationOffering(offering, prd.id)
+                                                        onNavigateToCart()
+                                                    }
+                                                    is CartSyncResult.VersionConflict -> {
+                                                        snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi khi chọn lắp đặt. Vui lòng kiểm tra lại.")
+                                                    }
+                                                    is CartSyncResult.Failure -> {
+                                                        snackbarHostState.showSnackbar(installRes.message)
+                                                    }
+                                                    is CartSyncResult.MixedMerchantConflict -> Unit
+                                                }
+                                            } else {
+                                                onNavigateToCart()
+                                            }
                                         }
-                                        onNavigateToCart()
-                                    }
-                                    is AddCartResult.DifferentMerchantConflict -> {
-                                        conflictProduct = prd
+                                        is CartSyncResult.MixedMerchantConflict -> {
+                                            conflictProduct = prd
+                                        }
+                                        is CartSyncResult.VersionConflict -> {
+                                            snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi trên thiết bị khác. Đã tải lại giỏ mới nhất.")
+                                        }
+                                        is CartSyncResult.Failure -> {
+                                            snackbarHostState.showSnackbar(result.message)
+                                        }
                                     }
                                 }
                             }

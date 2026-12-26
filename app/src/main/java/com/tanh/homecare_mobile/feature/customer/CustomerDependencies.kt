@@ -46,7 +46,13 @@ object CustomerDependencies {
         runCatching { store.clearAccount(accountScopeProvider()) }
     }
 
-    val cartManager: CartManager by lazy { CartManager() }
+    val cartRepository: com.tanh.homecare_mobile.feature.customer.commerce.CartRepository by lazy {
+        com.tanh.homecare_mobile.feature.customer.commerce.DefaultCartRepository(
+            HomeCareApiClient.createService<com.tanh.homecare_mobile.feature.customer.commerce.CartApiService>()
+        )
+    }
+
+    val cartManager: CartManager by lazy { CartManager(cartRepository) }
 
     val commerceRepository: CommerceRepository by lazy {
         DefaultCommerceRepository(HomeCareApiClient.createService<CommerceApiService>())

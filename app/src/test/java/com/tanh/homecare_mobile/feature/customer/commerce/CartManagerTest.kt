@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -73,7 +74,6 @@ class CartManagerTest {
         val conflict = res as AddCartResult.DifferentMerchantConflict
         assertEquals("mch-01", conflict.currentMerchantId)
         assertEquals("mch-02", conflict.newProduct.merchantId)
-        // Giỏ cũ chưa bị xóa
         assertEquals(1, cartManager.items.value.size)
     }
 
@@ -91,7 +91,7 @@ class CartManagerTest {
     @Test
     fun quantityCannotExceedAvailableStock() {
         cartManager.addProduct(productMerchantA1, 8)
-        cartManager.updateQuantity("prd-01", 15) // availableQty is 10
+        cartManager.updateQuantity("prd-01", 15)
 
         assertEquals(10, cartManager.items.value[0].quantity)
     }
@@ -103,10 +103,164 @@ class CartManagerTest {
 
         assertEquals(2, cartManager.items.value.size)
         assertEquals(370000L + 185000L, cartManager.totalAmount)
-        val itemA = cartManager.items.value.first { it.targetDeviceId == "dev-A" }
         val itemB = cartManager.items.value.first { it.targetDeviceId == "dev-B" }
         cartManager.updateQuantity(itemB.selectionKey, 3)
         assertEquals(1, cartManager.items.value.first { it.targetDeviceId == "dev-A" }.quantity)
         assertEquals(3, cartManager.items.value.first { it.targetDeviceId == "dev-B" }.quantity)
+    }
+
+    @Test
+    fun syncFromServerAppliesItemsAndVersionAndLogoutClearsLocalOnly() = runBlocking {
+        var deleteCalled = false
+        val fakeRepo = object : CartRepository {
+            private val snapshot = CartResponseDto(
+                cartId = "cart-1",
+                version = 3L,
+                merchantId = "mch-01",
+                merchantName = "Bách Khoa",
+                items = listOf(
+                    CartItemResponseDto(
+                        id = "ci-1",
+                        productId = "prd-01",
+                        name = "Tụ Daikin",
+                        unitPrice = 185000L,
+                        quantity = 2,
+                        availableQty = 10,
+                        active = true
+                    )
+                ),
+                subtotal = 370000L,
+                totalQuantity = 2
+            )
+
+            override suspend fun getCart() = Result.success(snapshot)
+            override suspend fun addItem(
+                productId: String,
+                quantity: Int,
+                targetDeviceId: String?,
+                expectedVersion: Long?,
+                replaceMerchant: Boolean?
+            ) = Result.failure<CartResponseDto>(CartApiException(409, "MIXED_MERCHANT_CART", "Khác cửa hàng"))
+
+            override suspend fun updateItem(itemId: String, quantity: Int, expectedVersion: Long?) =
+                Result.failure<CartResponseDto>(CartApiException(409, "CART_VERSION_CONFLICT", "Phiên bản cũ"))
+
+            override suspend fun removeItem(itemId: String, expectedVersion: Long?) = Result.success(snapshot)
+            override suspend fun clearCart(expectedVersion: Long?): Result<CartResponseDto> {
+                deleteCalled = true
+                return Result.success(CartResponseDto())
+            }
+            override suspend fun setInstallation(offeringId: String, productId: String, expectedVersion: Long?) =
+                Result.success(snapshot.copy(installationOfferingId = offeringId, installationProductId = productId))
+            override suspend fun clearInstallation(expectedVersion: Long?) = Result.success(snapshot)
+        }
+
+        val synced = CartManager(fakeRepo)
+        val loadRes = synced.syncFromServer()
+        assertTrue(loadRes is CartSyncResult.Success)
+        assertEquals(3L, synced.cartVersion.value)
+        assertEquals("ci-1", synced.items.value.single().serverItemId)
+
+        val mixRes = synced.addProductSynced("prd-03", 1)
+        assertTrue(mixRes is CartSyncResult.MixedMerchantConflict)
+
+        val conflictRes = synced.updateQuantitySynced("ci-1", 4)
+        assertTrue(conflictRes is CartSyncResult.VersionConflict)
+
+        synced.clearLocalState()
+        assertTrue(synced.items.value.isEmpty())
+        assertEquals(null, synced.cartVersion.value)
+        assertTrue(!deleteCalled)
+
+        // Verify version 0L is preserved as expectedVersion = 0L (never dropped to null)
+        var capturedExpectedVersion: Long? = -1L
+        val zeroVerRepo = object : CartRepository {
+            override suspend fun getCart() = Result.success(CartResponseDto(cartId = "c0", version = 0L))
+            override suspend fun addItem(
+                productId: String,
+                quantity: Int,
+                targetDeviceId: String?,
+                expectedVersion: Long?,
+                replaceMerchant: Boolean?
+            ): Result<CartResponseDto> {
+                capturedExpectedVersion = expectedVersion
+                return Result.success(CartResponseDto(cartId = "c0", version = 1L, installationOfferingId = "off-1"))
+            }
+            override suspend fun updateItem(itemId: String, quantity: Int, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun removeItem(itemId: String, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun clearCart(expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun setInstallation(offeringId: String, productId: String, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun clearInstallation(expectedVersion: Long?) = Result.success(CartResponseDto())
+        }
+        val zeroManager = CartManager(zeroVerRepo)
+        zeroManager.syncFromServer()
+        assertEquals(0L, zeroManager.cartVersion.value)
+        zeroManager.addProductSynced("prd-01", 1)
+        assertEquals(0L, capturedExpectedVersion)
+        // Does not fabricate ServiceOfferingItemDto metadata on server sync
+        assertEquals("off-1", zeroManager.installationOfferingId.value)
+        assertEquals(null, zeroManager.selectedInstallation.value)
+
+        // Verify clearInstallationSynced removes installation on server & local state
+        val clearInstallRes = zeroManager.clearInstallationSynced()
+        assertTrue(clearInstallRes is CartSyncResult.Success)
+        assertEquals(null, zeroManager.installationOfferingId.value)
+    }
+
+    @Test
+    fun emptyCartPullToRefreshPopulatesItemsAddedOnAnotherDevice() = runBlocking {
+        var calls = 0
+        val remoteAddedRepo = object : CartRepository {
+            override suspend fun getCart(): Result<CartResponseDto> {
+                calls++
+                return if (calls == 1) {
+                    Result.success(CartResponseDto(cartId = null, version = 0L, items = emptyList()))
+                } else {
+                    Result.success(
+                        CartResponseDto(
+                            cartId = "c-sync",
+                            version = 1L,
+                            merchantId = "mch-01",
+                            merchantName = "Shop A",
+                            items = listOf(
+                                CartItemResponseDto(
+                                    id = "ci-web",
+                                    productId = "prd-01",
+                                    name = "Tụ Daikin",
+                                    unitPrice = 185000L,
+                                    quantity = 1,
+                                    availableQty = 5,
+                                    active = true
+                                )
+                            ),
+                            subtotal = 185000L,
+                            totalQuantity = 1
+                        )
+                    )
+                }
+            }
+            override suspend fun addItem(productId: String, quantity: Int, targetDeviceId: String?, expectedVersion: Long?, replaceMerchant: Boolean?) = Result.success(CartResponseDto())
+            override suspend fun updateItem(itemId: String, quantity: Int, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun removeItem(itemId: String, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun clearCart(expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun setInstallation(offeringId: String, productId: String, expectedVersion: Long?) =
+                Result.failure<CartResponseDto>(CartApiException(409, "CART_VERSION_CONFLICT", "Stale"))
+            override suspend fun clearInstallation(expectedVersion: Long?) = Result.success(CartResponseDto())
+        }
+
+        val mgr = CartManager(remoteAddedRepo)
+        mgr.syncFromServer()
+        assertTrue(mgr.items.value.isEmpty())
+
+        // Simulate pull-to-refresh on empty cart after Web added a product
+        val refreshRes = mgr.syncFromServer()
+        assertTrue(refreshRes is CartSyncResult.Success)
+        assertEquals(1, mgr.items.value.size)
+        assertEquals("ci-web", mgr.items.value.single().serverItemId)
+
+        // Failed/conflicted setInstallationSynced returns VersionConflict without mutating local installation
+        val conflictInstall = mgr.setInstallationSynced("off-99", "prd-01")
+        assertTrue(conflictInstall is CartSyncResult.VersionConflict)
+        assertEquals(null, mgr.selectedInstallation.value)
     }
 }
