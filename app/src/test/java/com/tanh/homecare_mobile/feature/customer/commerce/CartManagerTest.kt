@@ -200,5 +200,67 @@ class CartManagerTest {
         // Does not fabricate ServiceOfferingItemDto metadata on server sync
         assertEquals("off-1", zeroManager.installationOfferingId.value)
         assertEquals(null, zeroManager.selectedInstallation.value)
+
+        // Verify clearInstallationSynced removes installation on server & local state
+        val clearInstallRes = zeroManager.clearInstallationSynced()
+        assertTrue(clearInstallRes is CartSyncResult.Success)
+        assertEquals(null, zeroManager.installationOfferingId.value)
+    }
+
+    @Test
+    fun emptyCartPullToRefreshPopulatesItemsAddedOnAnotherDevice() = runBlocking {
+        var calls = 0
+        val remoteAddedRepo = object : CartRepository {
+            override suspend fun getCart(): Result<CartResponseDto> {
+                calls++
+                return if (calls == 1) {
+                    Result.success(CartResponseDto(cartId = null, version = 0L, items = emptyList()))
+                } else {
+                    Result.success(
+                        CartResponseDto(
+                            cartId = "c-sync",
+                            version = 1L,
+                            merchantId = "mch-01",
+                            merchantName = "Shop A",
+                            items = listOf(
+                                CartItemResponseDto(
+                                    id = "ci-web",
+                                    productId = "prd-01",
+                                    name = "Tụ Daikin",
+                                    unitPrice = 185000L,
+                                    quantity = 1,
+                                    availableQty = 5,
+                                    active = true
+                                )
+                            ),
+                            subtotal = 185000L,
+                            totalQuantity = 1
+                        )
+                    )
+                }
+            }
+            override suspend fun addItem(productId: String, quantity: Int, targetDeviceId: String?, expectedVersion: Long?, replaceMerchant: Boolean?) = Result.success(CartResponseDto())
+            override suspend fun updateItem(itemId: String, quantity: Int, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun removeItem(itemId: String, expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun clearCart(expectedVersion: Long?) = Result.success(CartResponseDto())
+            override suspend fun setInstallation(offeringId: String, productId: String, expectedVersion: Long?) =
+                Result.failure<CartResponseDto>(CartApiException(409, "CART_VERSION_CONFLICT", "Stale"))
+            override suspend fun clearInstallation(expectedVersion: Long?) = Result.success(CartResponseDto())
+        }
+
+        val mgr = CartManager(remoteAddedRepo)
+        mgr.syncFromServer()
+        assertTrue(mgr.items.value.isEmpty())
+
+        // Simulate pull-to-refresh on empty cart after Web added a product
+        val refreshRes = mgr.syncFromServer()
+        assertTrue(refreshRes is CartSyncResult.Success)
+        assertEquals(1, mgr.items.value.size)
+        assertEquals("ci-web", mgr.items.value.single().serverItemId)
+
+        // Failed/conflicted setInstallationSynced returns VersionConflict without mutating local installation
+        val conflictInstall = mgr.setInstallationSynced("off-99", "prd-01")
+        assertTrue(conflictInstall is CartSyncResult.VersionConflict)
+        assertEquals(null, mgr.selectedInstallation.value)
     }
 }
