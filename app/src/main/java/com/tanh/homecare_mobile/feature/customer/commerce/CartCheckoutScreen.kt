@@ -43,6 +43,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -88,10 +89,29 @@ fun CartCheckoutScreen(
     val networkAvailable = LocalNetworkAvailable.current
     var selectedPaymentMethod by remember { mutableStateOf("VNPAY") }
     var confirmedCodOrder by remember { mutableStateOf<OrderResponse?>(null) }
+    var isRefreshingCart by remember { mutableStateOf(false) }
+    var resolvedInstallationOffering by remember(installationOffering, installationOfferingId) {
+        mutableStateOf(installationOffering)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.loadCapabilities()
         viewModel.cartManager.syncFromServer()
+    }
+
+    LaunchedEffect(installationOfferingId, cartItems) {
+        val targetId = installationOfferingId
+        val merchantId = viewModel.cartManager.currentMerchantId
+        if (targetId != null && resolvedInstallationOffering == null && !merchantId.isNullOrBlank()) {
+            val found = com.tanh.homecare_mobile.feature.customer.CustomerDependencies.commerceRepository
+                .getAffiliatedServices(merchantId)
+                .getOrNull()
+                ?.firstOrNull { it.id == targetId }
+            if (found != null) {
+                resolvedInstallationOffering = found
+                viewModel.cartManager.setInstallationOffering(found)
+            }
+        }
     }
 
     var selectedAddressId by remember(savedAddresses) {
@@ -120,7 +140,7 @@ fun CartCheckoutScreen(
             selectedPaymentMethod = "VNPAY"
         }
     }
-    val installFee = if (attachInstallNow) (installationOffering?.effectivePrice ?: 0L) else 0L
+    val installFee = if (attachInstallNow) (resolvedInstallationOffering?.effectivePrice ?: 0L) else 0L
     val grandTotal = viewModel.cartManager.totalAmount + installFee
 
     LaunchedEffect(uiState) {
@@ -278,7 +298,7 @@ fun CartCheckoutScreen(
                                     shippingAddressId = selectedAddressId,
                                     installOfferingId = if (attachInstall) installationOfferingId else null,
                                     serviceAddressId = if (attachInstall) serviceAddressId else null,
-                                    installProviderId = if (attachInstall) installationOffering?.providerId else null,
+                                    installProviderId = if (attachInstall) resolvedInstallationOffering?.providerId else null,
                                     installConsentAccepted = if (attachInstall) installConsentAccepted else null,
                                     acknowledgeUnknownCompatibility = allUnknownCompatAcknowledged,
                                     acknowledgeUnknownCompatibilityMap = unknownCompatAckByKey,
@@ -311,11 +331,23 @@ fun CartCheckoutScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { paddingValues ->
+        PullToRefreshBox(
+            isRefreshing = isRefreshingCart,
+            onRefresh = {
+                cartScope.launch {
+                    isRefreshingCart = true
+                    viewModel.loadCapabilities()
+                    viewModel.cartManager.syncFromServer()
+                    isRefreshingCart = false
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
         if (cartItems.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -334,7 +366,6 @@ fun CartCheckoutScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -719,6 +750,7 @@ fun CartCheckoutScreen(
                     Spacer(Modifier.height(30.dp))
                 }
             }
+        }
         }
     }
 }

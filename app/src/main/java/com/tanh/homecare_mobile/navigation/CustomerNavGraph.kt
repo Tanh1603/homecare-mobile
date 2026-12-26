@@ -438,7 +438,9 @@ internal fun NavGraphBuilder.customerNavGraph(
             onNavigateToCart = {
                 if (isAuthenticated) navController.navigate(AppRoutes.CUSTOMER_CART_CHECKOUT)
                 else onRequireLogin("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId")
-            }
+            },
+            isAuthenticated = isAuthenticated,
+            onRequireLogin = { onRequireLogin("${AppRoutes.CUSTOMER_PRODUCT_DETAIL}/$productId") }
         )
     }
 
@@ -484,12 +486,13 @@ internal fun NavGraphBuilder.customerNavGraph(
         val activityViewModel = model(CustomerDependencies::provideActivityViewModel)
         val hhState by householdViewModel.uiState.collectAsState()
         val selectedInstallation by cartManager.selectedInstallation.collectAsState()
+        val syncedInstallOfferingId by cartManager.installationOfferingId.collectAsState()
         LaunchedEffect(Unit) { householdViewModel.loadAddresses() }
         CartCheckoutScreen(
             viewModel = checkoutViewModel,
             savedAddresses = hhState.addresses,
             onManageAddressesClick = { navController.navigate(AppRoutes.CUSTOMER_ADDRESS_BOOK) },
-            installationOfferingId = selectedInstallation?.id,
+            installationOfferingId = selectedInstallation?.id ?: syncedInstallOfferingId,
             installationOffering = selectedInstallation,
             onBackClick = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onPaymentResult = { orderId, status ->
