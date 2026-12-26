@@ -91,6 +91,8 @@ fun ProductDetailScreen(
     cartManager: CartManager,
     onBackClick: () -> Unit,
     onNavigateToCart: () -> Unit,
+    isAuthenticated: Boolean = true,
+    onRequireLogin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -215,15 +217,31 @@ fun ProductDetailScreen(
                         OutlinedButton(
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
+                                if (!isAuthenticated) {
+                                    onRequireLogin()
+                                    return@OutlinedButton
+                                }
                                 scope.launch {
                                     when (val result = cartManager.addProductSynced(prd.id, selectedQuantity)) {
                                         is CartSyncResult.Success -> {
                                             val offering = selectedInstallOffering
                                             if (prd.installable && selectedQuantity == 1 && offering != null) {
-                                                cartManager.setInstallationSynced(offering.id, prd.id)
-                                                cartManager.setInstallationOffering(offering, prd.id)
+                                                when (val installRes = cartManager.setInstallationSynced(offering.id, prd.id)) {
+                                                    is CartSyncResult.Success -> {
+                                                        cartManager.setInstallationOffering(offering, prd.id)
+                                                        snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm kèm lắp đặt vào giỏ")
+                                                    }
+                                                    is CartSyncResult.VersionConflict -> {
+                                                        snackbarHostState.showSnackbar("Đã thêm sản phẩm nhưng giỏ hàng vừa thay đổi khi lưu lắp đặt.")
+                                                    }
+                                                    is CartSyncResult.Failure -> {
+                                                        snackbarHostState.showSnackbar(installRes.message)
+                                                    }
+                                                    is CartSyncResult.MixedMerchantConflict -> Unit
+                                                }
+                                            } else {
+                                                snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
                                             }
-                                            snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
                                         }
                                         is CartSyncResult.MixedMerchantConflict -> {
                                             conflictProduct = prd
@@ -246,15 +264,31 @@ fun ProductDetailScreen(
                         Button(
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
+                                if (!isAuthenticated) {
+                                    onRequireLogin()
+                                    return@Button
+                                }
                                 scope.launch {
                                     when (val result = cartManager.addProductSynced(prd.id, selectedQuantity)) {
                                         is CartSyncResult.Success -> {
                                             val offering = selectedInstallOffering
                                             if (prd.installable && selectedQuantity == 1 && offering != null) {
-                                                cartManager.setInstallationSynced(offering.id, prd.id)
-                                                cartManager.setInstallationOffering(offering, prd.id)
+                                                when (val installRes = cartManager.setInstallationSynced(offering.id, prd.id)) {
+                                                    is CartSyncResult.Success -> {
+                                                        cartManager.setInstallationOffering(offering, prd.id)
+                                                        onNavigateToCart()
+                                                    }
+                                                    is CartSyncResult.VersionConflict -> {
+                                                        snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi khi chọn lắp đặt. Vui lòng kiểm tra lại.")
+                                                    }
+                                                    is CartSyncResult.Failure -> {
+                                                        snackbarHostState.showSnackbar(installRes.message)
+                                                    }
+                                                    is CartSyncResult.MixedMerchantConflict -> Unit
+                                                }
+                                            } else {
+                                                onNavigateToCart()
                                             }
-                                            onNavigateToCart()
                                         }
                                         is CartSyncResult.MixedMerchantConflict -> {
                                             conflictProduct = prd

@@ -41,8 +41,8 @@ class CartManager(
     private val _items = MutableStateFlow<List<CartItem>>(emptyList())
     val items: StateFlow<List<CartItem>> = _items.asStateFlow()
 
-    private val _cartVersion = MutableStateFlow(0L)
-    val cartVersion: StateFlow<Long> = _cartVersion.asStateFlow()
+    private val _cartVersion = MutableStateFlow<Long?>(null)
+    val cartVersion: StateFlow<Long?> = _cartVersion.asStateFlow()
 
     private val _selectedInstallation = MutableStateFlow<ServiceOfferingItemDto?>(null)
     val selectedInstallation: StateFlow<ServiceOfferingItemDto?> = _selectedInstallation.asStateFlow()
@@ -109,13 +109,8 @@ class CartManager(
             _selectedInstallation.value = null
             selectedInstallProductId = null
         } else if (_selectedInstallation.value?.id != response.installationOfferingId) {
-            // Preserve the server-selected installation offering ID even before full offering metadata is loaded.
-            _selectedInstallation.value = ServiceOfferingItemDto(
-                id = response.installationOfferingId,
-                providerId = merchantId,
-                name = "Dịch vụ lắp đặt đã chọn",
-                category = "INSTALLATION"
-            )
+            // Do not fabricate provider/price metadata; let UI resolve real offering details from backend API.
+            _selectedInstallation.value = null
         }
     }
 
@@ -140,7 +135,7 @@ class CartManager(
         replaceMerchant: Boolean = false
     ): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        val expectedVersion = _cartVersion.value.takeIf { it > 0L }
+        val expectedVersion = _cartVersion.value
         return repo.addItem(
             productId = productId,
             quantity = quantity,
@@ -164,7 +159,7 @@ class CartManager(
                 it.product.id == itemIdOrProductId
         } ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
         val serverId = item.serverItemId ?: return CartSyncResult.Failure("Sản phẩm chưa đồng bộ với máy chủ")
-        val expectedVersion = _cartVersion.value.takeIf { it > 0L }
+        val expectedVersion = _cartVersion.value
         return if (newQuantity <= 0) {
             repo.removeItem(serverId, expectedVersion)
         } else {
@@ -186,7 +181,7 @@ class CartManager(
                 it.product.id == itemIdOrProductId
         } ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
         val serverId = item.serverItemId ?: return CartSyncResult.Failure("Sản phẩm chưa đồng bộ với máy chủ")
-        return repo.removeItem(serverId, _cartVersion.value.takeIf { it > 0L }).fold(
+        return repo.removeItem(serverId, _cartVersion.value).fold(
             onSuccess = { cart ->
                 applyServerCart(cart)
                 CartSyncResult.Success(cart)
@@ -197,7 +192,7 @@ class CartManager(
 
     suspend fun clearCartSynced(): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        return repo.clearCart(_cartVersion.value.takeIf { it > 0L }).fold(
+        return repo.clearCart(_cartVersion.value).fold(
             onSuccess = { cart ->
                 applyServerCart(cart)
                 CartSyncResult.Success(cart)
@@ -208,7 +203,7 @@ class CartManager(
 
     suspend fun setInstallationSynced(offeringId: String, productId: String): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        return repo.setInstallation(offeringId, productId, _cartVersion.value.takeIf { it > 0L }).fold(
+        return repo.setInstallation(offeringId, productId, _cartVersion.value).fold(
             onSuccess = { cart ->
                 applyServerCart(cart)
                 CartSyncResult.Success(cart)
@@ -219,7 +214,7 @@ class CartManager(
 
     suspend fun clearInstallationSynced(): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        return repo.clearInstallation(_cartVersion.value.takeIf { it > 0L }).fold(
+        return repo.clearInstallation(_cartVersion.value).fold(
             onSuccess = { cart ->
                 applyServerCart(cart)
                 CartSyncResult.Success(cart)
@@ -327,7 +322,7 @@ class CartManager(
     /** Clears local in-memory cart state only (used on logout; preserves server cart). */
     fun clearLocalState() {
         _items.value = emptyList()
-        _cartVersion.value = 0L
+        _cartVersion.value = null
         _selectedInstallation.value = null
         _installationOfferingId.value = null
         selectedInstallProductId = null
