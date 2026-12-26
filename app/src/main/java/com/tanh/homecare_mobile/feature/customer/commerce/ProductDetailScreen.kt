@@ -151,9 +151,19 @@ fun ProductDetailScreen(
                     onClick = {
                         val prd = conflictProduct ?: return@Button
                         conflictProduct = null
-                        cartManager.clearAndAdd(prd, selectedQuantity)
                         scope.launch {
-                            snackbarHostState.showSnackbar("Đã thay thế giỏ hàng và thêm sản phẩm")
+                            when (val res = cartManager.addProductSynced(prd.id, selectedQuantity, replaceMerchant = true)) {
+                                is CartSyncResult.Success -> {
+                                    snackbarHostState.showSnackbar("Đã thay thế giỏ hàng và thêm sản phẩm")
+                                }
+                                is CartSyncResult.VersionConflict -> {
+                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                }
+                                is CartSyncResult.Failure -> {
+                                    snackbarHostState.showSnackbar(res.message)
+                                }
+                                is CartSyncResult.MixedMerchantConflict -> Unit
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -205,17 +215,25 @@ fun ProductDetailScreen(
                         OutlinedButton(
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
-                                when (val result = cartManager.addProduct(prd, selectedQuantity)) {
-                                    is AddCartResult.Success -> {
-                                        if (prd.installable && selectedQuantity == 1) {
-                                            cartManager.setInstallationOffering(selectedInstallOffering, prd.id)
-                                        }
-                                        scope.launch {
+                                scope.launch {
+                                    when (val result = cartManager.addProductSynced(prd.id, selectedQuantity)) {
+                                        is CartSyncResult.Success -> {
+                                            val offering = selectedInstallOffering
+                                            if (prd.installable && selectedQuantity == 1 && offering != null) {
+                                                cartManager.setInstallationSynced(offering.id, prd.id)
+                                                cartManager.setInstallationOffering(offering, prd.id)
+                                            }
                                             snackbarHostState.showSnackbar("Đã thêm $selectedQuantity sản phẩm vào giỏ")
                                         }
-                                    }
-                                    is AddCartResult.DifferentMerchantConflict -> {
-                                        conflictProduct = prd
+                                        is CartSyncResult.MixedMerchantConflict -> {
+                                            conflictProduct = prd
+                                        }
+                                        is CartSyncResult.VersionConflict -> {
+                                            snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi trên thiết bị khác. Đã tải lại giỏ mới nhất.")
+                                        }
+                                        is CartSyncResult.Failure -> {
+                                            snackbarHostState.showSnackbar(result.message)
+                                        }
                                     }
                                 }
                             }
@@ -228,15 +246,25 @@ fun ProductDetailScreen(
                         Button(
                             shape = RoundedCornerShape(12.dp),
                             onClick = {
-                                when (val result = cartManager.addProduct(prd, selectedQuantity)) {
-                                    is AddCartResult.Success -> {
-                                        if (prd.installable && selectedQuantity == 1) {
-                                            cartManager.setInstallationOffering(selectedInstallOffering, prd.id)
+                                scope.launch {
+                                    when (val result = cartManager.addProductSynced(prd.id, selectedQuantity)) {
+                                        is CartSyncResult.Success -> {
+                                            val offering = selectedInstallOffering
+                                            if (prd.installable && selectedQuantity == 1 && offering != null) {
+                                                cartManager.setInstallationSynced(offering.id, prd.id)
+                                                cartManager.setInstallationOffering(offering, prd.id)
+                                            }
+                                            onNavigateToCart()
                                         }
-                                        onNavigateToCart()
-                                    }
-                                    is AddCartResult.DifferentMerchantConflict -> {
-                                        conflictProduct = prd
+                                        is CartSyncResult.MixedMerchantConflict -> {
+                                            conflictProduct = prd
+                                        }
+                                        is CartSyncResult.VersionConflict -> {
+                                            snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi trên thiết bị khác. Đã tải lại giỏ mới nhất.")
+                                        }
+                                        is CartSyncResult.Failure -> {
+                                            snackbarHostState.showSnackbar(result.message)
+                                        }
                                     }
                                 }
                             }
