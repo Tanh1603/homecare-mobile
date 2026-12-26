@@ -144,11 +144,12 @@ fun CartCheckoutScreen(
     var shippingAddress by remember { mutableStateOf("") }
     var orderNotes by remember { mutableStateOf("") }
     var installationSelected by remember(installationOfferingId) { mutableStateOf(installationOfferingId != null) }
-    // Reset consent whenever the offering, provider, or installation price changes.
+    // Reset consent whenever the offering, provider, or authoritative installation basePrice changes.
     var installConsentAccepted by remember(
         installationOfferingId,
         resolvedInstallationOffering?.providerId,
-        resolvedInstallationOffering?.effectivePrice
+        resolvedInstallationOffering?.basePrice,
+        resolvedInstallationOffering?.priceType
     ) { mutableStateOf(false) }
     var unknownCompatAckByKey by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var serviceAddressId by remember(selectedAddressId) { mutableStateOf(selectedAddressId) }
@@ -162,16 +163,20 @@ fun CartCheckoutScreen(
     val requiresUnknownCompatAck = unknownCompatItems.isNotEmpty()
     val allUnknownCompatAcknowledged = unknownCompatItems.all { unknownCompatAckByKey[it.selectionKey] == true }
     val attachInstallNow = installationSelected && canAttachInstall
-    val installPricingResolved = !attachInstallNow || (!installOfferingLoading && installOfferingError == null && resolvedInstallationOffering != null)
+    val installPricing = evaluateInstallationCheckoutPricing(
+        attachInstallNow = attachInstallNow,
+        loading = installOfferingLoading,
+        loadError = installOfferingError,
+        offering = resolvedInstallationOffering
+    )
+    val installPricingResolved = installPricing.resolved
     val codAvailableNow = codEnabled && !attachInstallNow
     LaunchedEffect(codAvailableNow) {
         if (!codAvailableNow && selectedPaymentMethod == "COD") {
             selectedPaymentMethod = "VNPAY"
         }
     }
-    val installFee: Long? = if (attachInstallNow) {
-        if (installPricingResolved) resolvedInstallationOffering!!.effectivePrice else null
-    } else 0L
+    val installFee: Long? = installPricing.fee
     val grandTotal: Long? = installFee?.let { viewModel.cartManager.totalAmount + it }
 
     LaunchedEffect(uiState) {
@@ -625,9 +630,9 @@ fun CartCheckoutScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (installOfferingError != null && attachInstallNow) {
+                                if (installPricing.blockingReason != null && attachInstallNow) {
                                     Text(
-                                        text = installOfferingError!!,
+                                        text = installPricing.blockingReason,
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.error
                                     )
@@ -875,4 +880,47 @@ fun CartCheckoutScreen(
         }
         }
     }
+}
+
+internal data class InstallationCheckoutPricing(
+    val resolved: Boolean,
+    val fee: Long?,
+    val blockingReason: String? = null
+)
+
+internal fun evaluateInstallationCheckoutPricing(
+    attachInstallNow: Boolean,
+    loading: Boolean,
+    loadError: String?,
+    offering: ServiceOfferingItemDto?
+): InstallationCheckoutPricing {
+    if (!attachInstallNow) {
+        return InstallationCheckoutPricing(resolved = true, fee = 0L)
+    }
+    if (loading) {
+        return InstallationCheckoutPricing(resolved = false, fee = null)
+    }
+    if (loadError != null || offering == null) {
+        return InstallationCheckoutPricing(
+            resolved = false,
+            fee = null,
+            blockingReason = loadError ?: "Không thể xác minh đơn giá dịch vụ lắp đặt."
+        )
+    }
+    if (offering.priceType.equals("QUOTE_REQUIRED", ignoreCase = true)) {
+        return InstallationCheckoutPricing(
+            resolved = false,
+            fee = null,
+            blockingReason = "Dịch vụ lắp đặt yêu cầu khảo sát báo giá nên không thể thanh toán cố định cùng đơn hàng."
+        )
+    }
+    val authoritativePrice = offering.basePrice
+    if (authoritativePrice == null || authoritativePrice < 0L) {
+        return InstallationCheckoutPricing(
+            resolved = false,
+            fee = null,
+            blockingReason = "Dịch vụ lắp đặt chưa có đơn giá cố định từ hệ thống."
+        )
+    }
+    return InstallationCheckoutPricing(resolved = true, fee = authoritativePrice)
 }
