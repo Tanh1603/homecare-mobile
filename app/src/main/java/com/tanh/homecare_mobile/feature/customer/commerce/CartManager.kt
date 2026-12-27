@@ -1,9 +1,15 @@
 package com.tanh.homecare_mobile.feature.customer.commerce
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class CartItem(
     val product: ProductDto,
@@ -35,7 +41,8 @@ sealed interface CartSyncResult {
 }
 
 class CartManager(
-    private var cartRepository: CartRepository? = null
+    private var cartRepository: CartRepository? = null,
+    private val debounceMs: Long = 300L
 ) {
 
     private val _items = MutableStateFlow<List<CartItem>>(emptyList())
@@ -49,6 +56,15 @@ class CartManager(
     private val _installationOfferingId = MutableStateFlow<String?>(null)
     val installationOfferingId: StateFlow<String?> = _installationOfferingId.asStateFlow()
     private var selectedInstallProductId: String? = null
+
+    private val _hasPendingMutations = MutableStateFlow(false)
+    val hasPendingMutations: StateFlow<Boolean> = _hasPendingMutations.asStateFlow()
+
+    private val writeMutex = Mutex()
+    private val debounceJobs = mutableMapOf<String, Job>()
+    private var pendingMutationCount = 0
+    private var sessionGeneration = 0L
+    private var editSequence = 0L
 
     fun attachRepository(repository: CartRepository?) {
         cartRepository = repository
@@ -69,6 +85,22 @@ class CartManager(
             _selectedInstallation.value = null
             selectedInstallProductId = null
         }
+    }
+
+    private fun incrementPending() {
+        pendingMutationCount += 1
+        _hasPendingMutations.value = true
+    }
+
+    private fun decrementPending() {
+        pendingMutationCount = (pendingMutationCount - 1).coerceAtLeast(0)
+        _hasPendingMutations.value = pendingMutationCount > 0 || debounceJobs.isNotEmpty()
+    }
+
+    private fun cancelDebounceJobs() {
+        debounceJobs.values.forEach { it.cancel() }
+        debounceJobs.clear()
+        _hasPendingMutations.value = pendingMutationCount > 0
     }
 
     val currentMerchantId: String?
@@ -114,11 +146,27 @@ class CartManager(
         }
     }
 
+    private fun reconcileServerCart(
+        response: CartResponseDto,
+        requestGen: Long,
+        requestSeq: Long
+    ) {
+        if (requestGen != sessionGeneration) return
+        if (requestSeq == editSequence) {
+            applyServerCart(response)
+        } else {
+            // Newer local optimistic edit exists; advance authoritative version without clobbering UI
+            _cartVersion.value = response.version
+        }
+    }
+
     suspend fun syncFromServer(): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
+        val requestGen = sessionGeneration
+        val requestSeq = editSequence
         return repo.getCart().fold(
             onSuccess = { cart ->
-                applyServerCart(cart)
+                reconcileServerCart(cart, requestGen, requestSeq)
                 CartSyncResult.Success(cart)
             },
             onFailure = { err ->
@@ -135,101 +183,302 @@ class CartManager(
         replaceMerchant: Boolean = false
     ): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        val expectedVersion = _cartVersion.value
-        return repo.addItem(
-            productId = productId,
-            quantity = quantity,
-            targetDeviceId = targetDeviceId,
-            expectedVersion = expectedVersion,
-            replaceMerchant = if (replaceMerchant) true else null
-        ).fold(
-            onSuccess = { cart ->
-                applyServerCart(cart)
-                CartSyncResult.Success(cart)
-            },
-            onFailure = { err -> mapSyncError(repo, err) }
-        )
+        val requestGen = sessionGeneration
+        incrementPending()
+        return try {
+            writeMutex.withLock {
+                if (requestGen != sessionGeneration) {
+                    return@withLock CartSyncResult.Failure("Phiên làm việc đã thay đổi")
+                }
+                val requestSeq = ++editSequence
+                val expectedVersion = _cartVersion.value
+                repo.addItem(
+                    productId = productId,
+                    quantity = quantity,
+                    targetDeviceId = targetDeviceId,
+                    expectedVersion = expectedVersion,
+                    replaceMerchant = if (replaceMerchant) true else null
+                ).fold(
+                    onSuccess = { cart ->
+                        reconcileServerCart(cart, requestGen, requestSeq)
+                        CartSyncResult.Success(cart)
+                    },
+                    onFailure = { err -> mapSyncError(repo, err, requestGen) }
+                )
+            }
+        } finally {
+            decrementPending()
+        }
+    }
+
+    /**
+     * Optimistically updates item quantity in StateFlow immediately and coalesces rapid clicks
+     * within [debounceMs] into a single serialized backend request.
+     */
+    fun updateQuantityDebounced(
+        itemIdOrProductId: String,
+        newQuantity: Int,
+        scope: CoroutineScope,
+        onResult: (CartSyncResult) -> Unit = {}
+    ) {
+        val repo = cartRepository
+        if (repo == null) {
+            onResult(CartSyncResult.Failure("Cart repository not configured"))
+            return
+        }
+        val item = findItem(itemIdOrProductId)
+        if (item == null) {
+            onResult(CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng"))
+            return
+        }
+        val serverId = item.serverItemId
+        if (serverId == null) {
+            onResult(CartSyncResult.Failure("Sản phẩm chưa đồng bộ với máy chủ"))
+            return
+        }
+
+        val requestGen = sessionGeneration
+        val requestSeq = ++editSequence
+        val clampedQty = if (newQuantity <= 0) 0 else newQuantity.coerceAtMost(item.product.availableQty.coerceAtLeast(1))
+        applyOptimisticItemQuantity(serverId, clampedQty)
+
+        debounceJobs.remove(serverId)?.cancel()
+        val job = scope.launch {
+            delay(debounceMs)
+            debounceJobs.remove(serverId)
+            incrementPending()
+            val result = try {
+                writeMutex.withLock {
+                    if (requestGen != sessionGeneration) {
+                        return@withLock CartSyncResult.Failure("Phiên làm việc đã thay đổi")
+                    }
+                    val expectedVersion = _cartVersion.value
+                    val apiResult = if (clampedQty <= 0) {
+                        repo.removeItem(serverId, expectedVersion)
+                    } else {
+                        repo.updateItem(serverId, clampedQty, expectedVersion)
+                    }
+                    apiResult.fold(
+                        onSuccess = { cart ->
+                            reconcileServerCart(cart, requestGen, requestSeq)
+                            CartSyncResult.Success(cart)
+                        },
+                        onFailure = { err ->
+                            val mapped = mapSyncError(repo, err, requestGen)
+                            if (mapped is CartSyncResult.Failure && requestGen == sessionGeneration) {
+                                repo.getCart().getOrNull()?.let { applyServerCart(it) }
+                            }
+                            mapped
+                        }
+                    )
+                }
+            } finally {
+                decrementPending()
+            }
+            if (requestGen == sessionGeneration) {
+                onResult(result)
+            }
+        }
+        debounceJobs[serverId] = job
+        _hasPendingMutations.value = true
     }
 
     suspend fun updateQuantitySynced(itemIdOrProductId: String, newQuantity: Int): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        val item = _items.value.firstOrNull {
-            it.serverItemId == itemIdOrProductId ||
-                it.selectionKey == itemIdOrProductId ||
-                it.product.id == itemIdOrProductId
-        } ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
+        val item = findItem(itemIdOrProductId)
+            ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
         val serverId = item.serverItemId ?: return CartSyncResult.Failure("Sản phẩm chưa đồng bộ với máy chủ")
-        val expectedVersion = _cartVersion.value
-        return if (newQuantity <= 0) {
-            repo.removeItem(serverId, expectedVersion)
-        } else {
-            repo.updateItem(serverId, newQuantity, expectedVersion)
-        }.fold(
-            onSuccess = { cart ->
-                applyServerCart(cart)
-                CartSyncResult.Success(cart)
-            },
-            onFailure = { err -> mapSyncError(repo, err) }
-        )
+
+        debounceJobs.remove(serverId)?.cancel()
+        val requestGen = sessionGeneration
+        val previousItems = _items.value
+        val requestSeq = ++editSequence
+        applyOptimisticItemQuantity(serverId, newQuantity)
+
+        incrementPending()
+        return try {
+            writeMutex.withLock {
+                if (requestGen != sessionGeneration) {
+                    return@withLock CartSyncResult.Failure("Phiên làm việc đã thay đổi")
+                }
+                val expectedVersion = _cartVersion.value
+                val apiResult = if (newQuantity <= 0) {
+                    repo.removeItem(serverId, expectedVersion)
+                } else {
+                    repo.updateItem(serverId, newQuantity, expectedVersion)
+                }
+                apiResult.fold(
+                    onSuccess = { cart ->
+                        reconcileServerCart(cart, requestGen, requestSeq)
+                        CartSyncResult.Success(cart)
+                    },
+                    onFailure = { err ->
+                        val mapped = mapSyncError(repo, err, requestGen)
+                        if (mapped is CartSyncResult.Failure && requestGen == sessionGeneration && requestSeq == editSequence) {
+                            _items.value = previousItems
+                            syncSelectedInstallation()
+                        }
+                        mapped
+                    }
+                )
+            }
+        } finally {
+            decrementPending()
+        }
     }
 
     suspend fun removeItemSynced(itemIdOrProductId: String): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        val item = _items.value.firstOrNull {
-            it.serverItemId == itemIdOrProductId ||
-                it.selectionKey == itemIdOrProductId ||
-                it.product.id == itemIdOrProductId
-        } ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
+        val item = findItem(itemIdOrProductId)
+            ?: return CartSyncResult.Failure("Không tìm thấy sản phẩm trong giỏ hàng")
         val serverId = item.serverItemId ?: return CartSyncResult.Failure("Sản phẩm chưa đồng bộ với máy chủ")
-        return repo.removeItem(serverId, _cartVersion.value).fold(
-            onSuccess = { cart ->
-                applyServerCart(cart)
-                CartSyncResult.Success(cart)
-            },
-            onFailure = { err -> mapSyncError(repo, err) }
-        )
+
+        debounceJobs.remove(serverId)?.cancel()
+        val requestGen = sessionGeneration
+        val previousItems = _items.value
+        val requestSeq = ++editSequence
+        applyOptimisticItemQuantity(serverId, 0)
+
+        incrementPending()
+        return try {
+            writeMutex.withLock {
+                if (requestGen != sessionGeneration) {
+                    return@withLock CartSyncResult.Failure("Phiên làm việc đã thay đổi")
+                }
+                repo.removeItem(serverId, _cartVersion.value).fold(
+                    onSuccess = { cart ->
+                        reconcileServerCart(cart, requestGen, requestSeq)
+                        CartSyncResult.Success(cart)
+                    },
+                    onFailure = { err ->
+                        val mapped = mapSyncError(repo, err, requestGen)
+                        if (mapped is CartSyncResult.Failure && requestGen == sessionGeneration && requestSeq == editSequence) {
+                            _items.value = previousItems
+                            syncSelectedInstallation()
+                        }
+                        mapped
+                    }
+                )
+            }
+        } finally {
+            decrementPending()
+        }
     }
 
     suspend fun clearCartSynced(): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        return repo.clearCart(_cartVersion.value).fold(
-            onSuccess = { cart ->
-                applyServerCart(cart)
-                CartSyncResult.Success(cart)
-            },
-            onFailure = { err -> mapSyncError(repo, err) }
-        )
+        cancelDebounceJobs()
+        val requestGen = sessionGeneration
+        val previousItems = _items.value
+        val requestSeq = ++editSequence
+        _items.value = emptyList()
+        syncSelectedInstallation()
+
+        incrementPending()
+        return try {
+            writeMutex.withLock {
+                if (requestGen != sessionGeneration) {
+                    return@withLock CartSyncResult.Failure("Phiên làm việc đã thay đổi")
+                }
+                repo.clearCart(_cartVersion.value).fold(
+                    onSuccess = { cart ->
+                        reconcileServerCart(cart, requestGen, requestSeq)
+                        CartSyncResult.Success(cart)
+                    },
+                    onFailure = { err ->
+                        val mapped = mapSyncError(repo, err, requestGen)
+                        if (mapped is CartSyncResult.Failure && requestGen == sessionGeneration && requestSeq == editSequence) {
+                            _items.value = previousItems
+                            syncSelectedInstallation()
+                        }
+                        mapped
+                    }
+                )
+            }
+        } finally {
+            decrementPending()
+        }
     }
 
     suspend fun setInstallationSynced(offeringId: String, productId: String): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        return repo.setInstallation(offeringId, productId, _cartVersion.value).fold(
-            onSuccess = { cart ->
-                applyServerCart(cart)
-                CartSyncResult.Success(cart)
-            },
-            onFailure = { err -> mapSyncError(repo, err) }
-        )
+        val requestGen = sessionGeneration
+        incrementPending()
+        return try {
+            writeMutex.withLock {
+                if (requestGen != sessionGeneration) {
+                    return@withLock CartSyncResult.Failure("Phiên làm việc đã thay đổi")
+                }
+                val requestSeq = ++editSequence
+                repo.setInstallation(offeringId, productId, _cartVersion.value).fold(
+                    onSuccess = { cart ->
+                        reconcileServerCart(cart, requestGen, requestSeq)
+                        CartSyncResult.Success(cart)
+                    },
+                    onFailure = { err -> mapSyncError(repo, err, requestGen) }
+                )
+            }
+        } finally {
+            decrementPending()
+        }
     }
 
     suspend fun clearInstallationSynced(): CartSyncResult {
         val repo = cartRepository ?: return CartSyncResult.Failure("Cart repository not configured")
-        return repo.clearInstallation(_cartVersion.value).fold(
-            onSuccess = { cart ->
-                applyServerCart(cart)
-                CartSyncResult.Success(cart)
-            },
-            onFailure = { err -> mapSyncError(repo, err) }
-        )
+        val requestGen = sessionGeneration
+        incrementPending()
+        return try {
+            writeMutex.withLock {
+                if (requestGen != sessionGeneration) {
+                    return@withLock CartSyncResult.Failure("Phiên làm việc đã thay đổi")
+                }
+                val requestSeq = ++editSequence
+                repo.clearInstallation(_cartVersion.value).fold(
+                    onSuccess = { cart ->
+                        reconcileServerCart(cart, requestGen, requestSeq)
+                        CartSyncResult.Success(cart)
+                    },
+                    onFailure = { err -> mapSyncError(repo, err, requestGen) }
+                )
+            }
+        } finally {
+            decrementPending()
+        }
     }
 
-    private suspend fun mapSyncError(repo: CartRepository, err: Throwable): CartSyncResult {
+    private fun findItem(itemIdOrProductId: String): CartItem? =
+        _items.value.firstOrNull {
+            it.serverItemId == itemIdOrProductId ||
+                it.selectionKey == itemIdOrProductId ||
+                it.product.id == itemIdOrProductId
+        }
+
+    private fun applyOptimisticItemQuantity(serverId: String, newQuantity: Int) {
+        if (newQuantity <= 0) {
+            _items.update { list -> list.filterNot { it.serverItemId == serverId } }
+        } else {
+            _items.update { list ->
+                list.map { item ->
+                    if (item.serverItemId == serverId) item.copy(quantity = newQuantity) else item
+                }
+            }
+        }
+        syncSelectedInstallation()
+    }
+
+    private suspend fun mapSyncError(
+        repo: CartRepository,
+        err: Throwable,
+        requestGen: Long
+    ): CartSyncResult {
         val apiErr = err as? CartApiException
         return when {
             apiErr?.errorCode == "MIXED_MERCHANT_CART" -> CartSyncResult.MixedMerchantConflict
             apiErr?.errorCode == "CART_VERSION_CONFLICT" || apiErr?.httpStatus == 409 -> {
                 val latest = repo.getCart().getOrNull()
-                if (latest != null) applyServerCart(latest)
+                if (latest != null && requestGen == sessionGeneration) {
+                    applyServerCart(latest)
+                }
                 CartSyncResult.VersionConflict(latest)
             }
             else -> CartSyncResult.Failure(err.message ?: "Không thể cập nhật giỏ hàng", apiErr?.httpStatus)
@@ -319,8 +568,13 @@ class CartManager(
         syncSelectedInstallation()
     }
 
-    /** Clears local in-memory cart state only (used on logout; preserves server cart). */
+    /** Clears local in-memory cart state and invalidates in-flight/debounced mutations (used on logout/account switch). */
     fun clearLocalState() {
+        sessionGeneration += 1
+        editSequence += 1
+        cancelDebounceJobs()
+        pendingMutationCount = 0
+        _hasPendingMutations.value = false
         _items.value = emptyList()
         _cartVersion.value = null
         _selectedInstallation.value = null

@@ -48,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.tanh.homecare_mobile.R
 import com.tanh.homecare_mobile.core.format.formatLocalBookingTime
 import com.tanh.homecare_mobile.core.notification.NotificationItemDto
@@ -114,15 +113,8 @@ fun TechNotificationInboxScreen(
         val repo = repository ?: return@LaunchedEffect
         repo.fetchNotifications()
         NotificationRefreshBus.events.collectLatest {
-            repo.fetchNotifications()
+            repo.fetchNotifications(force = true)
         }
-    }
-
-    LifecycleResumeEffect(repository) {
-        if (repository != null) {
-            coroutineScope.launch { repository.fetchNotifications() }
-        }
-        onPauseOrDispose {}
     }
 
     val displayList = if (repository != null) {
@@ -170,7 +162,7 @@ fun TechNotificationInboxScreen(
                     }
                     if (repository != null) {
                         IconButton(
-                            onClick = { coroutineScope.launch { repository.fetchNotifications() } }
+                            onClick = { coroutineScope.launch { repository.fetchNotifications(force = true) } }
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Refresh,

@@ -6,6 +6,8 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
+internal const val MAX_BOOKING_HORIZON_DAYS = 30
+
 internal enum class BookingTimeSlot(val label: String) {
     NEXT_TWO_HOURS("Trong 2 giờ tới"),
     TOMORROW_MORNING("Sáng mai · 08:00–12:00"),
@@ -66,18 +68,10 @@ internal data class BookingHourSlot(
     val endMinute: Int = 0
 )
 
-internal val BOOKING_HOUR_SLOTS = listOf(
-    BookingHourSlot(8, 10, "08:00–10:00"),
-    BookingHourSlot(10, 12, "10:00–12:00"),
-    BookingHourSlot(13, 15, "13:00–15:00"),
-    BookingHourSlot(15, 17, "15:00–17:00"),
-    BookingHourSlot(17, 19, "17:00–19:00"),
-    BookingHourSlot(19, 21, "19:00–21:00")
-)
-
+/** 30-minute start times from 07:00 to 21:00 (29 slots) shared across FIXED and QUOTE_REQUIRED. */
 internal val BOOKING_HALF_HOUR_SLOTS: List<BookingHourSlot> = buildList {
-    var totalMinutes = 8 * 60
-    val lastStartMinutes = 20 * 60 + 30
+    var totalMinutes = 7 * 60
+    val lastStartMinutes = 21 * 60
     while (totalMinutes <= lastStartMinutes) {
         val h = totalMinutes / 60
         val m = totalMinutes % 60
@@ -113,18 +107,28 @@ internal fun buildUpcomingBookingDays(nowMillis: Long, count: Int = 6): List<Boo
     }
 }
 
+internal fun formatCustomBookingDayLabel(nowMillis: Long, dayOffset: Int): String {
+    val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+    val dayFormat = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply { timeZone = tz }
+    val cal = Calendar.getInstance(tz).apply {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_MONTH, dayOffset)
+    }
+    return dayFormat.format(cal.time)
+}
+
 internal fun availableHourSlotsForDay(
     nowMillis: Long,
     dayOffset: Int,
-    isWindowRange: Boolean = true
+    @Suppress("UNUSED_PARAMETER") isWindowRange: Boolean = false
 ): List<BookingHourSlot> {
-    val source = if (isWindowRange) BOOKING_HOUR_SLOTS else BOOKING_HALF_HOUR_SLOTS
-    if (dayOffset > 0) return source
+    if (dayOffset < 0) return emptyList()
+    if (dayOffset > 0) return BOOKING_HALF_HOUR_SLOTS
     val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Ho_Chi_Minh")).apply {
         timeInMillis = nowMillis
     }
     val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-    return source.filter { it.startHour * 60 + it.startMinute > currentMinutes }
+    return BOOKING_HALF_HOUR_SLOTS.filter { it.startHour * 60 + it.startMinute > currentMinutes }
 }
 
 internal fun computeCustomBookingWindow(
@@ -143,13 +147,10 @@ internal fun computeCustomBookingWindow(
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
-    val endMillis = if (isWindowRange) {
-        val rangeMins = ((hourSlot.endHour * 60 + hourSlot.endMinute) - (hourSlot.startHour * 60 + hourSlot.startMinute))
-            .coerceAtLeast(30)
-        startMillis + TimeUnit.MINUTES.toMillis(rangeMins.toLong())
-    } else {
-        startMillis + TimeUnit.MINUTES.toMillis(durationMinutes.coerceAtLeast(1).toLong())
-    }
+    // QUOTE_REQUIRED uses a 2-hour survey window starting at the chosen 30-min slot;
+    // FIXED uses exact service duration.
+    val effectiveMinutes = if (isWindowRange) 120 else durationMinutes.coerceAtLeast(1)
+    val endMillis = startMillis + TimeUnit.MINUTES.toMillis(effectiveMinutes.toLong())
     val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }

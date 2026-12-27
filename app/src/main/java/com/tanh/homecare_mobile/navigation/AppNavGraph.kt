@@ -174,16 +174,17 @@ fun Modifier.AppNavGraph(
     }
     val notificationSession = rememberUpdatedState(notificationRepository)
 
+    DisposableEffect(notificationRepository) {
+        onDispose { notificationRepository?.clearLocalState() }
+    }
+
     LaunchedEffect(notificationRepository) {
         val repo = notificationRepository ?: return@LaunchedEffect
 
         NotificationRefreshBus.events
             .onStart { emit(Unit) }
             .collectLatest {
-                coroutineScope {
-                    launch { repo.fetchUnreadCount() }
-                    launch { repo.fetchNotifications() }
-                }
+                repo.fetchUnreadCount()
             }
     }
 
