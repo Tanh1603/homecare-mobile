@@ -83,6 +83,7 @@ fun CartCheckoutScreen(
     modifier: Modifier = Modifier
 ) {
     val cartItems by viewModel.cartManager.items.collectAsState()
+    val hasPendingCartMutations by viewModel.cartManager.hasPendingMutations.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val codEnabled by viewModel.codEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -327,6 +328,7 @@ fun CartCheckoutScreen(
                                 .heightIn(min = HcTouchTarget.buttonHeight),
                             shape = RoundedCornerShape(12.dp),
                             enabled = uiState !is CheckoutUiState.CreatingOrder && networkAvailable &&
+                                    !hasPendingCartMutations &&
                                     !hasIncompatiblePart &&
                                     (!requiresUnknownCompatAck || allUnknownCompatAcknowledged) &&
                                     (!attachInstallNow || (installPricingResolved && installConsentAccepted)) &&
@@ -496,12 +498,19 @@ fun CartCheckoutScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
                                         onClick = {
-                                            cartScope.launch {
-                                                val res = viewModel.cartManager.updateQuantitySynced(item.serverItemId ?: item.selectionKey, item.quantity - 1)
+                                            viewModel.cartManager.updateQuantityDebounced(
+                                                itemIdOrProductId = item.serverItemId ?: item.selectionKey,
+                                                newQuantity = item.quantity - 1,
+                                                scope = cartScope
+                                            ) { res ->
                                                 if (res is CartSyncResult.VersionConflict) {
-                                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                    cartScope.launch {
+                                                        snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                    }
                                                 } else if (res is CartSyncResult.Failure) {
-                                                    snackbarHostState.showSnackbar(res.message)
+                                                    cartScope.launch {
+                                                        snackbarHostState.showSnackbar(res.message)
+                                                    }
                                                 }
                                             }
                                         },
@@ -522,12 +531,19 @@ fun CartCheckoutScreen(
 
                                     IconButton(
                                         onClick = {
-                                            cartScope.launch {
-                                                val res = viewModel.cartManager.updateQuantitySynced(item.serverItemId ?: item.selectionKey, item.quantity + 1)
+                                            viewModel.cartManager.updateQuantityDebounced(
+                                                itemIdOrProductId = item.serverItemId ?: item.selectionKey,
+                                                newQuantity = item.quantity + 1,
+                                                scope = cartScope
+                                            ) { res ->
                                                 if (res is CartSyncResult.VersionConflict) {
-                                                    snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                    cartScope.launch {
+                                                        snackbarHostState.showSnackbar("Giỏ hàng vừa thay đổi. Đã tải lại giỏ mới nhất.")
+                                                    }
                                                 } else if (res is CartSyncResult.Failure) {
-                                                    snackbarHostState.showSnackbar(res.message)
+                                                    cartScope.launch {
+                                                        snackbarHostState.showSnackbar(res.message)
+                                                    }
                                                 }
                                             }
                                         },

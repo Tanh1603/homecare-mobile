@@ -40,4 +40,26 @@ class BookingTimeSlotTest {
             Instant.parse(custom90.start), Instant.parse(custom90.end)
         ))
     }
+
+    @Test
+    fun quoteBookingSupports30DayHorizonAndTwoHourSurveyWindowFromHalfHourSlot() {
+        val nowMillis = Instant.parse("2026-12-04T02:10:00Z").toEpochMilli() // 09:10 VN
+        val futureSlots = availableHourSlotsForDay(nowMillis, dayOffset = 20, isWindowRange = true)
+        assertEquals(29, futureSlots.size)
+        assertEquals("07:00", futureSlots.first().label)
+        assertEquals("21:00", futureSlots.last().label)
+
+        val slot = futureSlots.first { it.label == "15:30" }
+        val surveyWindow = computeCustomBookingWindow(
+            nowMillis = nowMillis,
+            dayOffset = 20,
+            hourSlot = slot,
+            isWindowRange = true,
+            durationMinutes = 60
+        )
+        assertEquals(Instant.parse("2026-12-24T08:30:00Z"), Instant.parse(surveyWindow.start))
+        assertEquals(Duration.ofMinutes(120), Duration.between(
+            Instant.parse(surveyWindow.start), Instant.parse(surveyWindow.end)
+        ))
+    }
 }

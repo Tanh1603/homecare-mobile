@@ -1,5 +1,6 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -74,7 +75,10 @@ import com.tanh.homecare_mobile.ui.components.HcDiscardChangesDialog
 import com.tanh.homecare_mobile.ui.components.HcSearchableDropdownField
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
 import com.tanh.homecare_mobile.ui.theme.hcSemanticColors
+import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -471,6 +475,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (useCustomSchedule) {
+                    val isBeyondQuickDays = customDayOffset >= upcomingDays.size
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(upcomingDays, key = { it.dayOffset }) { day ->
                             FilterChip(
@@ -489,6 +494,57 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                                 label = { Text(day.label) }
                             )
                         }
+                        item(key = "pick-any-date") {
+                            FilterChip(
+                                selected = isBeyondQuickDays,
+                                onClick = {
+                                    val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+                                    val todayCal = Calendar.getInstance(tz).apply {
+                                        timeInMillis = bookingWindowAnchorMillis
+                                        set(Calendar.HOUR_OF_DAY, 0)
+                                        set(Calendar.MINUTE, 0)
+                                        set(Calendar.SECOND, 0)
+                                        set(Calendar.MILLISECOND, 0)
+                                    }
+                                    val currentCal = (todayCal.clone() as Calendar).apply {
+                                        add(Calendar.DAY_OF_MONTH, customDayOffset.coerceIn(0, MAX_BOOKING_HORIZON_DAYS - 1))
+                                    }
+                                    val dialog = DatePickerDialog(
+                                        context,
+                                        { _, year, month, dayOfMonth ->
+                                            val pickedCal = Calendar.getInstance(tz).apply {
+                                                clear()
+                                                set(year, month, dayOfMonth, 0, 0, 0)
+                                            }
+                                            val diffDays = TimeUnit.MILLISECONDS.toDays(
+                                                pickedCal.timeInMillis - todayCal.timeInMillis
+                                            ).toInt().coerceIn(0, MAX_BOOKING_HORIZON_DAYS - 1)
+                                            customDayOffset = diffDays
+                                            val validSlots = availableHourSlotsForDay(
+                                                bookingWindowAnchorMillis, diffDays, isWindowRange = isWindowRange
+                                            )
+                                            if (validSlots.none { it.startHour * 60 + it.startMinute == customStartTotalMinutes }) {
+                                                validSlots.firstOrNull()?.let {
+                                                    customStartTotalMinutes = it.startHour * 60 + it.startMinute
+                                                }
+                                            }
+                                        },
+                                        currentCal.get(Calendar.YEAR),
+                                        currentCal.get(Calendar.MONTH),
+                                        currentCal.get(Calendar.DAY_OF_MONTH)
+                                    )
+                                    dialog.datePicker.minDate = todayCal.timeInMillis
+                                    dialog.datePicker.maxDate = todayCal.timeInMillis + TimeUnit.DAYS.toMillis((MAX_BOOKING_HORIZON_DAYS - 1).toLong())
+                                    dialog.show()
+                                },
+                                label = {
+                                    Text(
+                                        if (isBeyondQuickDays) formatCustomBookingDayLabel(bookingWindowAnchorMillis, customDayOffset)
+                                        else "Chọn ngày khác..."
+                                    )
+                                }
+                            )
+                        }
                     }
                     if (availableCustomSlots.isEmpty()) {
                         Text(
@@ -497,7 +553,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                             color = MaterialTheme.colorScheme.error
                         )
                     } else {
-                        val columns = if (isWindowRange) 2 else 3
+                        val columns = 4
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             availableCustomSlots.chunked(columns).forEach { rowSlots ->
                                 Row(
