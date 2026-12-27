@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.EventRepeat
@@ -59,8 +60,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +75,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
+import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
+import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
+import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
@@ -110,6 +116,17 @@ private val DEFAULT_SUGGESTIONS = listOf(
     )
 )
 
+data class AiInChatBookingResult(
+    val id: String,
+    val cardKey: String = id,
+    val isQuoteRequest: Boolean,
+    val title: String,
+    val status: String = "PENDING"
+)
+
+private val CONFIRM_SHORTCUT_REGEX =
+    Regex("^(ok|oke|okay|đồng ý|đặt luôn|đặt luôn đi|xác nhận|chốt)$", RegexOption.IGNORE_CASE)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAssistantScreen(
@@ -117,6 +134,11 @@ fun AiAssistantScreen(
     onNavigateBack: () -> Unit,
     onOpenHistory: () -> Unit,
     onExecuteMaintenanceAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
+    bookingRepository: BookingRepository? = null,
+    savedAddresses: List<UserAddressDto> = emptyList(),
+    availableDevices: List<DeviceDto> = emptyList(),
+    onEnsureHouseholdData: () -> Unit = {},
+    onInlineBookingCompleted: (AiInChatBookingResult) -> Unit = {},
     onNavigateNative: (AiNativeDestination) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -124,6 +146,35 @@ fun AiAssistantScreen(
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val convKey = uiState.conversationId ?: "__draft__"
+    var openFormsByConv by remember { mutableStateOf<Map<String, Map<String, AiNativeDestination.ServiceBooking>>>(emptyMap()) }
+    var resultsByConv by remember { mutableStateOf<Map<String, Map<String, AiInChatBookingResult>>>(emptyMap()) }
+    var expandedServicesByConv by remember { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
+    var clarificationHint by remember(convKey) { mutableStateOf<String?>(null) }
+
+    val activeForms = openFormsByConv[convKey].orEmpty()
+    val activeResults = resultsByConv[convKey].orEmpty()
+    val expandedServices = expandedServicesByConv[convKey].orEmpty()
+
+    fun openInlineBooking(cardKey: String, dest: AiNativeDestination.ServiceBooking) {
+        if (activeResults.containsKey(cardKey)) return
+        clarificationHint = null
+        onEnsureHouseholdData()
+        val updated = activeForms.toMutableMap().apply { put(cardKey, dest) }
+        openFormsByConv = openFormsByConv.toMutableMap().apply { put(convKey, updated) }
+    }
+
+    fun closeInlineBooking(cardKey: String) {
+        val updated = activeForms.toMutableMap().apply { remove(cardKey) }
+        openFormsByConv = openFormsByConv.toMutableMap().apply { put(convKey, updated) }
+    }
+
+    fun toggleInlineServiceDetail(serviceId: String) {
+        val updated = expandedServices.toMutableSet().apply {
+            if (!add(serviceId)) remove(serviceId)
+        }
+        expandedServicesByConv = expandedServicesByConv.toMutableMap().apply { put(convKey, updated) }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -339,13 +390,106 @@ fun AiAssistantScreen(
                                     onConfirmAction = onExecuteMaintenanceAction,
                                     onNavigateNative = { destination ->
                                         viewModel.onNativeHandoffOpened(destination)
-                                        onNavigateNative(destination)
+                                        when {
+                                            destination is AiNativeDestination.ServiceBooking && bookingRepository != null -> {
+                                                val cardKey = "${turn.id}:svc:${destination.serviceId}"
+                                                openInlineBooking(cardKey, destination)
+                                            }
+                                            destination is AiNativeDestination.ServiceDetail && bookingRepository != null -> {
+                                                toggleInlineServiceDetail(destination.serviceId)
+                                            }
+                                            else -> onNavigateNative(destination)
+                                        }
                                     },
                                     onOpenAddressBook = {
                                         viewModel.onNativeHandoffOpened(AiNativeDestination.AddressBook)
                                         onNavigateNative(AiNativeDestination.AddressBook)
                                     }
                                 )
+
+                                // Inline expanded service details, inline booking forms, and read-only result cards
+                                if (bookingRepository != null) {
+                                    turn.uiBlocks
+                                        .filter { it.type == "service_card" && !it.resourceId.isNullOrBlank() }
+                                        .forEach { block ->
+                                            val sid = block.resourceId!!
+                                            val cardKey = "${turn.id}:svc:$sid"
+                                            if (expandedServices.contains(sid)) {
+                                                Spacer(Modifier.height(HcSpacing.xs))
+                                                AiInlineServiceDetailCard(
+                                                    serviceId = sid,
+                                                    bookingRepository = bookingRepository,
+                                                    onCollapse = { toggleInlineServiceDetail(sid) },
+                                                    onStartBooking = {
+                                                        openInlineBooking(
+                                                            cardKey,
+                                                            AiNativeDestination.ServiceBooking(
+                                                                serviceId = sid,
+                                                                providerId = block.providerId,
+                                                                deviceId = uiState.confirmedDeviceId
+                                                            )
+                                                        )
+                                                    },
+                                                    onOpenFullPage = {
+                                                        onNavigateNative(AiNativeDestination.ServiceDetail(sid))
+                                                    }
+                                                )
+                                            }
+                                            val completed = activeResults[cardKey]
+                                            val formDest = activeForms[cardKey]
+                                            if (formDest != null && completed == null) {
+                                                Spacer(Modifier.height(HcSpacing.xs))
+                                                AiInlineBookingFormCard(
+                                                    cardKey = cardKey,
+                                                    serviceId = formDest.serviceId,
+                                                    initialDeviceId = formDest.deviceId,
+                                                    initialPrompt = turn.prompt,
+                                                    bookingRepository = bookingRepository,
+                                                    savedAddresses = savedAddresses,
+                                                    availableDevices = availableDevices,
+                                                    onCancel = { closeInlineBooking(cardKey) },
+                                                    onSuccess = { res ->
+                                                        closeInlineBooking(cardKey)
+                                                        val updatedRes = activeResults.toMutableMap().apply { put(cardKey, res) }
+                                                        resultsByConv = resultsByConv.toMutableMap().apply { put(convKey, updatedRes) }
+                                                        onInlineBookingCompleted(res)
+                                                    }
+                                                )
+                                            }
+                                            if (completed != null) {
+                                                Spacer(Modifier.height(HcSpacing.xs))
+                                                AiInlineBookingResultCard(
+                                                    result = completed,
+                                                    bookingRepository = bookingRepository,
+                                                    onOpenFullPage = {
+                                                        val dest = if (completed.isQuoteRequest) {
+                                                            AiNativeDestination.QuotationReview(completed.id)
+                                                        } else {
+                                                            AiNativeDestination.BookingDetail(completed.id)
+                                                        }
+                                                        onNavigateNative(dest)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                }
+                            }
+                            if (!clarificationHint.isNullOrBlank()) {
+                                item(key = "clarification_hint") {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(HcRadius.md),
+                                        color = scheme.surfaceVariant.copy(alpha = 0.6f),
+                                        border = BorderStroke(1.dp, scheme.outlineVariant)
+                                    ) {
+                                        Text(
+                                            text = clarificationHint!!,
+                                            modifier = Modifier.padding(HcSpacing.base),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = scheme.onSurface
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -404,7 +548,37 @@ fun AiAssistantScreen(
                     )
                 },
                 onClearImage = viewModel::clearPendingImage,
-                onSend = { viewModel.sendTextMessage() },
+                onSend = {
+                    val trimmed = uiState.draftText.trim()
+                    val latestProposals = uiState.messages.asReversed().firstNotNullOfOrNull { turn ->
+                        val cards = turn.uiBlocks
+                            .filter { it.type == "service_card" && !it.resourceId.isNullOrBlank() }
+                            .map { blk -> ("${turn.id}:svc:${blk.resourceId!!}") to blk }
+                            .filter { (k, _) -> !activeResults.containsKey(k) }
+                        cards.takeIf { it.isNotEmpty() }
+                    }.orEmpty()
+
+                    if (CONFIRM_SHORTCUT_REGEX.matches(trimmed) && latestProposals.isNotEmpty() && bookingRepository != null) {
+                        viewModel.onDraftChanged("")
+                        if (latestProposals.size == 1) {
+                            val (cardKey, blk) = latestProposals.first()
+                            openInlineBooking(
+                                cardKey,
+                                AiNativeDestination.ServiceBooking(
+                                    serviceId = blk.resourceId!!,
+                                    providerId = blk.providerId,
+                                    deviceId = uiState.confirmedDeviceId
+                                )
+                            )
+                        } else {
+                            clarificationHint =
+                                "Hiện có ${latestProposals.size} dịch vụ đang được gợi ý. Vui lòng bấm \"Đặt lịch ngay\" trên đúng thẻ dịch vụ bạn muốn đặt."
+                        }
+                    } else {
+                        clarificationHint = null
+                        viewModel.sendTextMessage()
+                    }
+                },
                 onStop = { viewModel.stopActiveRun() }
             )
         }

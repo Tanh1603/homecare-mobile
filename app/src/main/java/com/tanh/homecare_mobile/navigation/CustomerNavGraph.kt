@@ -42,6 +42,7 @@ import com.tanh.homecare_mobile.feature.customer.activity.OrderReturnRequestScre
 import com.tanh.homecare_mobile.feature.customer.activity.ReviewSubmitScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiAssistantScreen
 import com.tanh.homecare_mobile.feature.customer.ai.AiConversationHistoryScreen
+import com.tanh.homecare_mobile.feature.customer.ai.AiInChatBookingResult
 import com.tanh.homecare_mobile.feature.customer.ai.AiNativeDestination
 import com.tanh.homecare_mobile.feature.customer.commerce.CartCheckoutScreen
 import com.tanh.homecare_mobile.feature.customer.commerce.CartManager
@@ -982,10 +983,33 @@ internal fun NavGraphBuilder.customerNavGraph(
 
     roleDestination(navController, session, AppRoutes.CUSTOMER_AI_ASSISTANT) {
         val aiViewModel = model(CustomerDependencies::provideAiChatViewModel)
+        val householdViewModel = model(CustomerDependencies::provideHouseholdViewModel)
+        val activityViewModel = model(CustomerDependencies::provideActivityViewModel)
+        val hhState by householdViewModel.uiState.collectAsState()
+
         AiAssistantScreen(
             viewModel = aiViewModel,
             onNavigateBack = { navController.safePopBackStack(AppRoutes.CUSTOMER_HOME) },
             onOpenHistory = { navController.navigate(AppRoutes.CUSTOMER_AI_HISTORY) },
+            bookingRepository = CustomerDependencies.bookingRepository,
+            savedAddresses = hhState.addresses,
+            availableDevices = hhState.allDevices,
+            onEnsureHouseholdData = {
+                householdViewModel.loadAddresses()
+                householdViewModel.loadAllOwnerDevices()
+            },
+            onInlineBookingCompleted = { res ->
+                if (!res.isQuoteRequest) {
+                    aiViewModel.emitStudyEvent(
+                        eventType = "booking_submitted",
+                        screenName = "AiInlineBookingCard",
+                        actionName = "submit_booking",
+                        success = true
+                    )
+                    aiViewModel.markHandoffBookingCompleted(res.id)
+                }
+                activityViewModel.loadAll()
+            },
             onExecuteMaintenanceAction = { actionKey, block, draft ->
                 val actionType = block.action ?: return@AiAssistantScreen
                 val hhRepo = CustomerDependencies.householdRepository
