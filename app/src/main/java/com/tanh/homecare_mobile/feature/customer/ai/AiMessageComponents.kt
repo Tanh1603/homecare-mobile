@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -831,6 +832,54 @@ private fun AiUiBlockCard(
                             fontWeight = FontWeight.Medium,
                             color = if (isHazard) scheme.error else scheme.primary
                         )
+                    }
+                    val validSources = block.sources.filter {
+                        it.url.startsWith("https://", ignoreCase = true) ||
+                            it.url.startsWith("http://", ignoreCase = true)
+                    }
+                    if (validSources.isNotEmpty()) {
+                        var showSources by remember(block.title, validSources.size) { mutableStateOf(false) }
+                        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                        OutlinedButton(
+                            onClick = { showSources = !showSources },
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Text(if (showSources) "Ẩn nguồn tham khảo" else "Nguồn tham khảo (${validSources.size})")
+                        }
+                        if (showSources) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                validSources.forEach { src ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { runCatching { uriHandler.openUri(src.url) } }
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = src.title.ifBlank { src.url },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = scheme.primary
+                                        )
+                                        src.publisher?.takeIf { it.isNotBlank() }?.let { pub ->
+                                            Text(
+                                                text = "Nguồn: $pub",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = scheme.onSurfaceVariant
+                                            )
+                                        }
+                                        src.excerpt?.takeIf { it.isNotBlank() }?.let { ex ->
+                                            Text(
+                                                text = ex,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = scheme.onSurfaceVariant,
+                                                maxLines = 3
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     Text(
                         text = "Đây là đánh giá sơ bộ, không thay thế kiểm tra trực tiếp của kỹ thuật viên.",

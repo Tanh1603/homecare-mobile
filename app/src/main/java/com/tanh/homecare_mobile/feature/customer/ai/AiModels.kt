@@ -19,6 +19,17 @@ data class AiTurnInputDto(
 )
 
 @Serializable
+data class AiDiagnosticSourceDto(
+    val title: String = "",
+    val url: String = "",
+    val publisher: String? = null,
+    val excerpt: String? = null,
+    @SerialName("retrieved_at") val retrievedAt: String? = null,
+    @SerialName("applicable_models") val applicableModels: String? = null,
+    @SerialName("official_source") val officialSource: Boolean = false
+)
+
+@Serializable
 data class AiUiBlockDto(
     val type: String,
     @SerialName("selection_ref") val selectionRef: String? = null,
@@ -38,6 +49,7 @@ data class AiUiBlockDto(
     @SerialName("safety_status") val safetyStatus: String? = null,
     @SerialName("missing_information") val missingInformation: List<String> = emptyList(),
     @SerialName("recommended_next_step") val recommendedNextStep: String? = null,
+    val sources: List<AiDiagnosticSourceDto> = emptyList(),
     val title: String = "",
     val subtitle: String? = null,
     val category: String? = null,
