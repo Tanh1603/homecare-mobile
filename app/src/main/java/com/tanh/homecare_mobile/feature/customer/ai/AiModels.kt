@@ -4,6 +4,14 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class AiTurnAttachmentDto(
+    val url: String,
+    @SerialName("media_id") val mediaId: String? = null,
+    val name: String? = null,
+    @SerialName("mime_type") val mimeType: String? = null
+)
+
+@Serializable
 data class AiTurnInputDto(
     @SerialName("message_id") val messageId: String,
     @SerialName("expected_version") val expectedVersion: Int,
@@ -15,7 +23,8 @@ data class AiTurnInputDto(
     @SerialName("selected_ref") val selectedRef: String? = null,
     @SerialName("control_action") val controlAction: String? = null,
     @SerialName("image_base64") val imageBase64: String? = null,
-    @SerialName("image_mime_type") val imageMimeType: String? = null
+    @SerialName("image_mime_type") val imageMimeType: String? = null,
+    val attachments: List<AiTurnAttachmentDto> = emptyList()
 )
 
 @Serializable
@@ -73,10 +82,18 @@ data class AiConversationDto(
     val id: String,
     val version: Int = 0,
     val busy: Boolean = false,
+    val title: String? = null,
+    val pinned: Boolean = false,
     val preview: String? = null,
     @SerialName("active_run_id") val activeRunId: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
+)
+
+@Serializable
+data class AiConversationUpdateDto(
+    val title: String? = null,
+    val pinned: Boolean? = null
 )
 
 @Serializable
@@ -98,6 +115,7 @@ data class AiMessageTurnDto(
     @SerialName("message_id") val messageId: String,
     val version: Int,
     val prompt: String,
+    val attachments: List<AiTurnAttachmentDto> = emptyList(),
     val reply: String? = null,
     @SerialName("reply_kind") val replyKind: String? = null,
     @SerialName("requested_fields") val requestedFields: List<String> = emptyList(),
@@ -177,6 +195,8 @@ data class AiChatMessageItem(
     val runId: String? = null,
     val version: Int = 0,
     val prompt: String,
+    val attachments: List<AiTurnAttachmentDto> = emptyList(),
+    val localPreviewBytes: List<ByteArray> = emptyList(),
     val reply: String = "",
     val replyKind: String? = null,
     val requestedFields: List<String> = emptyList(),
@@ -192,11 +212,12 @@ data class AiPendingImageAttachment(
     val base64: String,
     val mimeType: String,
     val displayName: String,
-    val sizeBytes: Int
+    val sizeBytes: Int,
+    val rawBytes: ByteArray = ByteArray(0)
 )
 
 data class AiPendingSubmission(
-    val conversationId: String,
+    val conversationId: String?,
     val input: AiTurnInputDto,
     val pendingConfirmedDeviceId: String? = null
 )
@@ -210,7 +231,7 @@ data class AiChatUiState(
     val isLoadingOlderHistory: Boolean = false,
     val historyError: String? = null,
     val draftText: String = "",
-    val pendingImage: AiPendingImageAttachment? = null,
+    val pendingImages: List<AiPendingImageAttachment> = emptyList(),
     val runPhase: AiRunPhase = AiRunPhase.IDLE,
     val runStatusLabel: String? = null,
     val activeRunId: String? = null,
@@ -218,6 +239,7 @@ data class AiChatUiState(
     val errorMessage: String? = null,
     val canReconnect: Boolean = false,
     val conversations: List<AiConversationDto> = emptyList(),
+    val conversationSearchQuery: String = "",
     val isLoadingConversations: Boolean = false,
     val conversationsError: String? = null,
     val confirmedDeviceId: String? = null,
@@ -225,6 +247,9 @@ data class AiChatUiState(
     val pendingHandoffTarget: String? = null,
     val handoffOutcomeNote: String? = null
 ) {
+    val pendingImage: AiPendingImageAttachment?
+        get() = pendingImages.firstOrNull()
+
     val isBusy: Boolean
         get() = runPhase != AiRunPhase.IDLE || isLoadingHistory || activeRunId != null
 

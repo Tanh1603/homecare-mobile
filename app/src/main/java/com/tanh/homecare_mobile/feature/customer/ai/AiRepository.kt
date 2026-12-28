@@ -18,7 +18,16 @@ sealed interface AiResult<out T> {
 
 interface AiRepository {
     suspend fun createConversation(): AiResult<AiConversationDto>
+    suspend fun listConversations(limit: Int = 20, query: String? = null): AiResult<List<AiConversationDto>> =
+        listConversations(limit)
     suspend fun listConversations(limit: Int = 20): AiResult<List<AiConversationDto>>
+    suspend fun updateConversation(
+        conversationId: String,
+        title: String? = null,
+        pinned: Boolean? = null
+    ): AiResult<AiConversationDto> = AiResult.Failure(messageVi = "Chưa hỗ trợ cập nhật cuộc trò chuyện.")
+    suspend fun deleteConversation(conversationId: String): AiResult<Unit> =
+        AiResult.Failure(messageVi = "Chưa hỗ trợ xóa cuộc trò chuyện.")
     suspend fun getConversation(conversationId: String): AiResult<AiConversationDto>
     suspend fun listMessages(
         conversationId: String,
@@ -44,8 +53,25 @@ class DefaultAiRepository(
         env.data ?: error(env.message?.takeIf { it.isNotBlank() } ?: "Không thể tạo cuộc trò chuyện mới.")
     }
 
-    override suspend fun listConversations(limit: Int): AiResult<List<AiConversationDto>> = safeCall {
-        api.listConversations(limit).data.orEmpty()
+    override suspend fun listConversations(limit: Int, query: String?): AiResult<List<AiConversationDto>> = safeCall {
+        api.listConversations(limit = limit, query = query?.trim()?.takeIf { it.isNotEmpty() }).data.orEmpty()
+    }
+
+    override suspend fun listConversations(limit: Int): AiResult<List<AiConversationDto>> =
+        listConversations(limit, null)
+
+    override suspend fun updateConversation(
+        conversationId: String,
+        title: String?,
+        pinned: Boolean?
+    ): AiResult<AiConversationDto> = safeCall {
+        val env = api.updateConversation(conversationId, AiConversationUpdateDto(title = title, pinned = pinned))
+        env.data ?: error("Không thể cập nhật cuộc trò chuyện.")
+    }
+
+    override suspend fun deleteConversation(conversationId: String): AiResult<Unit> = safeCall {
+        api.deleteConversation(conversationId)
+        Unit
     }
 
     override suspend fun getConversation(conversationId: String): AiResult<AiConversationDto> = safeCall {

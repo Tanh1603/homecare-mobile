@@ -2,7 +2,12 @@ package com.tanh.homecare_mobile.feature.customer.ai
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanh.homecare_mobile.core.media.MediaContentSource
+import com.tanh.homecare_mobile.core.media.MediaPurpose
+import com.tanh.homecare_mobile.core.media.MediaUploadRepository
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -12,9 +17,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AiChatViewModel(
-    private val repository: AiRepository
+    private val repository: AiRepository,
+    private val mediaUploadRepository: MediaUploadRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AiChatUiState())
@@ -22,6 +29,8 @@ class AiChatViewModel(
 
     private var streamJob: Job? = null
     private var submitJob: Job? = null
+    private var searchConversationsJob: Job? = null
+    private val draftsByConversation = mutableMapOf<String, Pair<String, List<AiPendingImageAttachment>>>()
     private var lastAppliedEventId: String? = null
     private var activeMessageId: String? = null
     private var activeStudySessionId: String? = null
@@ -299,10 +308,12 @@ class AiChatViewModel(
     }
 
     fun startNewConversation() {
+        saveCurrentDraft()
         cancelLocalJobs()
         lastAppliedEventId = null
         activeMessageId = null
         completedTelemetryRunIds.clear()
+        val restored = draftsByConversation["__new__"]
         _uiState.update {
             it.copy(
                 conversationId = null,
@@ -311,6 +322,8 @@ class AiChatViewModel(
                 hasMoreHistory = false,
                 isLoadingHistory = false,
                 historyError = null,
+                draftText = restored?.first ?: "",
+                pendingImages = restored?.second ?: emptyList(),
                 runPhase = AiRunPhase.IDLE,
                 runStatusLabel = null,
                 activeRunId = null,
@@ -319,16 +332,31 @@ class AiChatViewModel(
                 canReconnect = false,
                 confirmedDeviceId = null,
                 actionStates = emptyMap(),
-                pendingHandoffTarget = null,
-                pendingImage = null
+                pendingHandoffTarget = null
             )
         }
     }
 
-    fun loadConversations() {
+    private fun saveCurrentDraft() {
+        val state = _uiState.value
+        val key = state.conversationId ?: "__new__"
+        draftsByConversation[key] = state.draftText to state.pendingImages
+    }
+
+    fun onConversationSearchChanged(query: String) {
+        _uiState.update { it.copy(conversationSearchQuery = query) }
+        searchConversationsJob?.cancel()
+        searchConversationsJob = viewModelScope.launch {
+            delay(250L)
+            loadConversations(query = query)
+        }
+    }
+
+    fun loadConversations(query: String? = null) {
+        val effectiveQuery = (query ?: _uiState.value.conversationSearchQuery).trim().takeIf { it.isNotEmpty() }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingConversations = true, conversationsError = null) }
-            when (val res = repository.listConversations(limit = 30)) {
+            when (val res = repository.listConversations(limit = 50, query = effectiveQuery)) {
                 is AiResult.Success -> _uiState.update {
                     it.copy(
                         conversations = res.data,
@@ -346,11 +374,74 @@ class AiChatViewModel(
         }
     }
 
+    fun togglePinConversation(conversationId: String, pinned: Boolean) {
+        viewModelScope.launch {
+            when (val res = repository.updateConversation(conversationId, pinned = pinned)) {
+                is AiResult.Success -> {
+                    val updated = res.data
+                    _uiState.update { state ->
+                        val replaced = state.conversations.map { if (it.id == conversationId) updated else it }
+                        val sorted = replaced.sortedWith(
+                            compareByDescending<AiConversationDto> { it.pinned }
+                                .thenByDescending { it.updatedAt ?: "" }
+                        )
+                        state.copy(conversations = sorted, conversationsError = null)
+                    }
+                }
+                is AiResult.Failure -> _uiState.update { it.copy(conversationsError = res.messageVi) }
+            }
+        }
+    }
+
+    fun renameConversation(conversationId: String, newTitle: String) {
+        val trimmed = newTitle.trim().take(120)
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            when (val res = repository.updateConversation(conversationId, title = trimmed)) {
+                is AiResult.Success -> {
+                    val updated = res.data
+                    _uiState.update { state ->
+                        state.copy(
+                            conversations = state.conversations.map { if (it.id == conversationId) updated else it },
+                            conversationsError = null
+                        )
+                    }
+                }
+                is AiResult.Failure -> _uiState.update { it.copy(conversationsError = res.messageVi) }
+            }
+        }
+    }
+
+    fun deleteConversation(conversationId: String) {
+        viewModelScope.launch {
+            when (val res = repository.deleteConversation(conversationId)) {
+                is AiResult.Success -> {
+                    draftsByConversation.remove(conversationId)
+                    val wasActive = _uiState.value.conversationId == conversationId
+                    _uiState.update { state ->
+                        state.copy(
+                            conversations = state.conversations.filterNot { it.id == conversationId },
+                            conversationsError = null
+                        )
+                    }
+                    if (wasActive) {
+                        startNewConversation()
+                    }
+                }
+                is AiResult.Failure -> _uiState.update { it.copy(conversationsError = res.messageVi) }
+            }
+        }
+    }
+
     fun openConversation(conversationId: String, preserveError: Boolean = false) {
+        if (_uiState.value.conversationId != conversationId) {
+            saveCurrentDraft()
+        }
         cancelLocalJobs()
         lastAppliedEventId = null
         activeMessageId = null
         completedTelemetryRunIds.clear()
+        val restored = draftsByConversation[conversationId]
         _uiState.update {
             it.copy(
                 conversationId = conversationId,
@@ -359,6 +450,8 @@ class AiChatViewModel(
                 isLoadingHistory = true,
                 isLoadingOlderHistory = false,
                 historyError = null,
+                draftText = restored?.first ?: "",
+                pendingImages = restored?.second ?: emptyList(),
                 runPhase = AiRunPhase.IDLE,
                 runStatusLabel = null,
                 activeRunId = null,
@@ -367,8 +460,7 @@ class AiChatViewModel(
                 canReconnect = false,
                 confirmedDeviceId = null,
                 actionStates = emptyMap(),
-                pendingHandoffTarget = null,
-                pendingImage = null
+                pendingHandoffTarget = null
             )
         }
         viewModelScope.launch {
@@ -445,7 +537,13 @@ class AiChatViewModel(
         }
     }
 
-    fun attachImage(base64: String, mimeType: String, displayName: String, sizeBytes: Int) {
+    fun attachImage(
+        base64: String,
+        mimeType: String,
+        displayName: String,
+        sizeBytes: Int,
+        rawBytes: ByteArray = ByteArray(0)
+    ) {
         if (mimeType !in SUPPORTED_IMAGE_MIME_TYPES) {
             onImageAttachError("Chỉ hỗ trợ ảnh định dạng JPEG, PNG hoặc WEBP.")
             return
@@ -454,21 +552,34 @@ class AiChatViewModel(
             onImageAttachError("Ảnh vượt quá giới hạn 5 MB hoặc không hợp lệ.")
             return
         }
+        val current = _uiState.value.pendingImages
+        if (current.size >= MAX_IMAGES_PER_TURN) {
+            onImageAttachError("Mỗi lượt chỉ đính kèm tối đa $MAX_IMAGES_PER_TURN ảnh.")
+            return
+        }
         _uiState.update {
             it.copy(
-                pendingImage = AiPendingImageAttachment(
+                pendingImages = (it.pendingImages + AiPendingImageAttachment(
                     base64 = base64,
                     mimeType = mimeType,
                     displayName = displayName.ifBlank { "anh-chan-doan" },
-                    sizeBytes = sizeBytes
-                ),
+                    sizeBytes = sizeBytes,
+                    rawBytes = rawBytes
+                )).take(MAX_IMAGES_PER_TURN),
                 errorMessage = null
             )
         }
     }
 
+    fun removePendingImage(index: Int) {
+        _uiState.update { state ->
+            if (index !in state.pendingImages.indices) state
+            else state.copy(pendingImages = state.pendingImages.filterIndexed { i, _ -> i != index })
+        }
+    }
+
     fun clearPendingImage() {
-        _uiState.update { it.copy(pendingImage = null) }
+        _uiState.update { it.copy(pendingImages = emptyList()) }
     }
 
     fun onImageAttachError(message: String) {
@@ -478,17 +589,17 @@ class AiChatViewModel(
     fun sendTextMessage(overrideText: String? = null, newTask: Boolean = false) {
         val state = _uiState.value
         if (state.isBusy) return
-        val attachment = if (overrideText == null) state.pendingImage else null
+        val images = if (overrideText == null) state.pendingImages.take(MAX_IMAGES_PER_TURN) else emptyList()
         val rawContent = (overrideText ?: state.draftText).trim()
         val content = rawContent.ifEmpty {
-            if (attachment != null) DEFAULT_IMAGE_PROMPT else ""
+            if (images.isNotEmpty()) DEFAULT_IMAGE_PROMPT else ""
         }
         if (content.isEmpty() || content.length > MAX_INPUT_CHARS) return
         turnStartedAtMs = System.currentTimeMillis()
         emitStudyEvent(
             eventType = "ai_message_sent",
             actionName = when {
-                attachment != null -> "send_image"
+                images.isNotEmpty() -> "send_image"
                 overrideText != null -> "send_suggestion"
                 else -> "send_text"
             }
@@ -496,8 +607,7 @@ class AiChatViewModel(
         submitTurn(
             prompt = content,
             turnType = "text",
-            imageBase64 = attachment?.base64,
-            imageMimeType = attachment?.mimeType,
+            pendingImages = images,
             newTask = newTask,
             clearDraft = overrideText == null
         )
@@ -538,11 +648,61 @@ class AiChatViewModel(
     fun retryPendingSubmission() {
         val pending = _uiState.value.pendingRetrySubmission ?: return
         if (_uiState.value.isBusy) return
-        executeSubmission(
-            pending.conversationId,
-            pending.input,
-            pendingConfirmedDeviceId = pending.pendingConfirmedDeviceId
-        )
+        val existingConvId = pending.conversationId ?: _uiState.value.conversationId
+        if (existingConvId != null) {
+            executeSubmission(
+                existingConvId,
+                pending.input,
+                pendingConfirmedDeviceId = pending.pendingConfirmedDeviceId
+            )
+            return
+        }
+        submitJob?.cancel()
+        updateTurnByMessageId(pending.input.messageId) {
+            it.copy(status = "QUEUED", errorMessage = null)
+        }
+        _uiState.update {
+            it.copy(
+                runPhase = AiRunPhase.SUBMITTING,
+                errorMessage = null,
+                pendingRetrySubmission = null
+            )
+        }
+        submitJob = viewModelScope.launch {
+            when (val created = repository.createConversation()) {
+                is AiResult.Success -> {
+                    val convId = created.data.id
+                    val version = created.data.version
+                    _uiState.update {
+                        it.copy(
+                            conversationId = convId,
+                            conversationVersion = version
+                        )
+                    }
+                    executeSubmission(
+                        convId,
+                        pending.input.copy(expectedVersion = version),
+                        pendingConfirmedDeviceId = pending.pendingConfirmedDeviceId
+                    )
+                }
+                is AiResult.Failure -> {
+                    if (created.isNetworkError) {
+                        updateTurnByMessageId(pending.input.messageId) {
+                            it.copy(status = "FAILED", errorMessage = created.messageVi)
+                        }
+                        _uiState.update {
+                            it.copy(
+                                runPhase = AiRunPhase.IDLE,
+                                errorMessage = created.messageVi,
+                                pendingRetrySubmission = pending
+                            )
+                        }
+                    } else {
+                        failOptimisticTurn(pending.input.messageId, created.messageVi, restoreDraft = null)
+                    }
+                }
+            }
+        }
     }
 
     fun reconnectActiveRun() {
@@ -580,20 +740,22 @@ class AiChatViewModel(
         selectionKind: String? = null,
         selectedRef: String? = null,
         addressId: String? = null,
-        imageBase64: String? = null,
-        imageMimeType: String? = null,
+        pendingImages: List<AiPendingImageAttachment> = emptyList(),
         pendingConfirmedDeviceId: String? = null,
         newTask: Boolean = false,
         clearDraft: Boolean
     ) {
         submitJob?.cancel()
         val messageId = UUID.randomUUID().toString()
+        val primaryImage = pendingImages.firstOrNull()
+        val localPreviews = pendingImages.mapNotNull { it.rawBytes.takeIf { b -> b.isNotEmpty() } }
         val optimistic = AiChatMessageItem(
             id = messageId,
             messageId = messageId,
             prompt = prompt,
+            localPreviewBytes = localPreviews,
             status = "QUEUED",
-            hasImageAttachment = imageBase64 != null
+            hasImageAttachment = pendingImages.isNotEmpty()
         )
         activeMessageId = messageId
         lastAppliedEventId = null
@@ -601,7 +763,7 @@ class AiChatViewModel(
         _uiState.update {
             it.copy(
                 draftText = if (clearDraft) "" else it.draftText,
-                pendingImage = if (clearDraft) null else it.pendingImage,
+                pendingImages = if (clearDraft) emptyList() else it.pendingImages,
                 messages = it.messages + optimistic,
                 runPhase = AiRunPhase.SUBMITTING,
                 runStatusLabel = null,
@@ -612,6 +774,13 @@ class AiChatViewModel(
         }
 
         submitJob = viewModelScope.launch {
+            val uploadedAttachments = uploadPendingAttachments(pendingImages)
+            if (uploadedAttachments.isNotEmpty()) {
+                updateTurnByMessageId(messageId) {
+                    it.copy(attachments = uploadedAttachments)
+                }
+            }
+
             val existingConvId = _uiState.value.conversationId
             val convId: String
             val expectedVersion: Int
@@ -628,7 +797,37 @@ class AiChatViewModel(
                         }
                     }
                     is AiResult.Failure -> {
-                        failOptimisticTurn(messageId, created.messageVi, restoreDraft = if (clearDraft) prompt else null)
+                        if (created.isNetworkError) {
+                            val retryInput = AiTurnInputDto(
+                                messageId = messageId,
+                                expectedVersion = 0,
+                                message = prompt,
+                                addressId = addressId,
+                                newTask = newTask,
+                                turnType = turnType,
+                                selectionKind = selectionKind,
+                                selectedRef = selectedRef,
+                                imageBase64 = primaryImage?.base64,
+                                imageMimeType = primaryImage?.mimeType,
+                                attachments = uploadedAttachments
+                            )
+                            updateTurnByMessageId(messageId) {
+                                it.copy(status = "FAILED", errorMessage = created.messageVi)
+                            }
+                            _uiState.update {
+                                it.copy(
+                                    runPhase = AiRunPhase.IDLE,
+                                    errorMessage = created.messageVi,
+                                    pendingRetrySubmission = AiPendingSubmission(
+                                        conversationId = null,
+                                        input = retryInput,
+                                        pendingConfirmedDeviceId = pendingConfirmedDeviceId
+                                    )
+                                )
+                            }
+                        } else {
+                            failOptimisticTurn(messageId, created.messageVi, restoreDraft = if (clearDraft) prompt else null)
+                        }
                         return@launch
                     }
                 }
@@ -646,11 +845,50 @@ class AiChatViewModel(
                 turnType = turnType,
                 selectionKind = selectionKind,
                 selectedRef = selectedRef,
-                imageBase64 = imageBase64,
-                imageMimeType = imageMimeType
+                imageBase64 = primaryImage?.base64,
+                imageMimeType = primaryImage?.mimeType,
+                attachments = uploadedAttachments
             )
             executeSubmission(convId, frozenInput, pendingConfirmedDeviceId = pendingConfirmedDeviceId)
         }
+    }
+
+    private suspend fun uploadPendingAttachments(
+        images: List<AiPendingImageAttachment>
+    ): List<AiTurnAttachmentDto> {
+        val uploader = mediaUploadRepository ?: return emptyList()
+        if (images.isEmpty()) return emptyList()
+        val uploaded = mutableListOf<AiTurnAttachmentDto>()
+        for (img in images.take(MAX_IMAGES_PER_TURN)) {
+            val bytes = img.rawBytes
+            if (bytes.isEmpty()) continue
+            val source = object : MediaContentSource {
+                override val fileName: String = img.displayName.ifBlank { "ai-image.jpg" }
+                override val contentType: String = img.mimeType
+                override val sizeBytes: Long = bytes.size.toLong()
+                override fun openInputStream(): InputStream = ByteArrayInputStream(bytes)
+            }
+            val result = withTimeoutOrNull(12_000L) {
+                runCatching {
+                    uploader.uploadMedia(
+                        purpose = MediaPurpose.PUBLIC_IMAGE,
+                        source = source,
+                        maxSizeBytes = MAX_IMAGE_BYTES.toLong()
+                    )
+                }.getOrNull()
+            }
+            result?.onSuccess { media ->
+                val url = media.publicUrl?.takeIf { it.isNotBlank() }
+                    ?: "/api/v1/media/${media.mediaId}/public"
+                uploaded += AiTurnAttachmentDto(
+                    url = url,
+                    mediaId = media.mediaId,
+                    name = img.displayName.take(160),
+                    mimeType = img.mimeType
+                )
+            }
+        }
+        return uploaded
     }
 
     private fun executeSubmission(
@@ -659,6 +897,9 @@ class AiChatViewModel(
         pendingConfirmedDeviceId: String? = null
     ) {
         submitJob = viewModelScope.launch {
+            updateTurnByMessageId(frozenInput.messageId) {
+                it.copy(status = "QUEUED", errorMessage = null)
+            }
             _uiState.update {
                 it.copy(
                     runPhase = AiRunPhase.SUBMITTING,
@@ -1034,6 +1275,7 @@ class AiChatViewModel(
     companion object {
         const val MAX_INPUT_CHARS = 4000
         const val MAX_IMAGE_BYTES = 5 * 1024 * 1024
+        const val MAX_IMAGES_PER_TURN = 3
         val SUPPORTED_IMAGE_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         const val DEFAULT_IMAGE_PROMPT = "Hãy giúp tôi chẩn đoán sự cố qua hình ảnh này."
         private const val MAX_AUTO_RECONNECTS = 2
@@ -1047,11 +1289,13 @@ private fun AiMessageTurnDto.toChatItem(): AiChatMessageItem = AiChatMessageItem
     runId = runId,
     version = version,
     prompt = prompt,
+    attachments = attachments,
     reply = reply.orEmpty(),
     replyKind = replyKind,
     requestedFields = requestedFields,
     uiBlocks = uiBlocks,
     status = status,
     isPartial = status != "COMPLETED" && !reply.isNullOrBlank(),
-    errorMessage = if (status == "FAILED") "Không thể hoàn tất phản hồi." else null
+    errorMessage = if (status == "FAILED") "Không thể hoàn tất phản hồi." else null,
+    hasImageAttachment = attachments.isNotEmpty()
 )

@@ -8,7 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +23,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,15 +48,17 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -66,7 +72,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
@@ -177,51 +187,58 @@ fun AiAssistantScreen(
     }
 
     val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        contract = ActivityResultContracts.PickMultipleVisualMedia(AiChatViewModel.MAX_IMAGES_PER_TURN)
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         coroutineScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val maxRead = AiChatViewModel.MAX_IMAGE_BYTES + 1
-                        val buf = ByteArrayOutputStream()
-                        val chunk = ByteArray(8192)
-                        var total = 0
-                        while (total < maxRead) {
-                            val read = stream.read(chunk, 0, minOf(chunk.size, maxRead - total))
-                            if (read <= 0) break
-                            buf.write(chunk, 0, read)
-                            total += read
-                        }
-                        buf.toByteArray()
-                    } ?: return@runCatching Result.failure<AiPendingImageAttachment>(
-                        IllegalArgumentException("Không thể đọc tệp ảnh đã chọn.")
-                    )
-                    if (bytes.isEmpty() || bytes.size > AiChatViewModel.MAX_IMAGE_BYTES) {
-                        return@runCatching Result.failure<AiPendingImageAttachment>(
-                            IllegalArgumentException("Ảnh vượt quá giới hạn 5 MB hoặc trống.")
-                        )
-                    }
-                    val mime = detectSupportedImageMime(bytes)
-                        ?: return@runCatching Result.failure<AiPendingImageAttachment>(
-                            IllegalArgumentException("Chỉ hỗ trợ ảnh định dạng JPEG, PNG hoặc WEBP.")
-                        )
-                    val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                    val displayName = resolveDisplayName(context.contentResolver, uri)
-                        ?: "Ảnh đính kèm"
-                    Result.success(AiPendingImageAttachment(encoded, mime, displayName, bytes.size))
-                }.getOrElse { Result.failure(it) }
+            val remaining = (AiChatViewModel.MAX_IMAGES_PER_TURN - uiState.pendingImages.size).coerceAtLeast(0)
+            if (remaining == 0) {
+                viewModel.onImageAttachError("Mỗi lượt chỉ đính kèm tối đa ${AiChatViewModel.MAX_IMAGES_PER_TURN} ảnh.")
+                return@launch
             }
-            loaded.onSuccess { att ->
-                viewModel.attachImage(att.base64, att.mimeType, att.displayName, att.sizeBytes)
-            }.onFailure { err ->
-                viewModel.onImageAttachError(
-                    ErrorCodeMapper.toUserMessage(
-                        err,
-                        "Không thể đính kèm ảnh. Vui lòng thử lại."
+            for (uri in uris.take(remaining)) {
+                val loaded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val maxRead = AiChatViewModel.MAX_IMAGE_BYTES + 1
+                            val buf = ByteArrayOutputStream()
+                            val chunk = ByteArray(8192)
+                            var total = 0
+                            while (total < maxRead) {
+                                val read = stream.read(chunk, 0, minOf(chunk.size, maxRead - total))
+                                if (read <= 0) break
+                                buf.write(chunk, 0, read)
+                                total += read
+                            }
+                            buf.toByteArray()
+                        } ?: return@runCatching Result.failure<AiPendingImageAttachment>(
+                            IllegalArgumentException("Không thể đọc tệp ảnh đã chọn.")
+                        )
+                        if (bytes.isEmpty() || bytes.size > AiChatViewModel.MAX_IMAGE_BYTES) {
+                            return@runCatching Result.failure<AiPendingImageAttachment>(
+                                IllegalArgumentException("Ảnh vượt quá giới hạn 5 MB hoặc trống.")
+                            )
+                        }
+                        val mime = detectSupportedImageMime(bytes)
+                            ?: return@runCatching Result.failure<AiPendingImageAttachment>(
+                                IllegalArgumentException("Chỉ hỗ trợ ảnh định dạng JPEG, PNG hoặc WEBP.")
+                            )
+                        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                        val displayName = resolveDisplayName(context.contentResolver, uri)
+                            ?: "Ảnh đính kèm"
+                        Result.success(AiPendingImageAttachment(encoded, mime, displayName, bytes.size, bytes))
+                    }.getOrElse { Result.failure(it) }
+                }
+                loaded.onSuccess { att ->
+                    viewModel.attachImage(att.base64, att.mimeType, att.displayName, att.sizeBytes, att.rawBytes)
+                }.onFailure { err ->
+                    viewModel.onImageAttachError(
+                        ErrorCodeMapper.toUserMessage(
+                            err,
+                            "Không thể đính kèm ảnh. Vui lòng thử lại."
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -238,9 +255,17 @@ fun AiAssistantScreen(
         }
     }
 
-    // Auto-scroll only when user is already near the latest message
+    // Force scroll to the newly sent user turn even if user was scrolled up reading older messages.
+    val lastMessageId = uiState.messages.lastOrNull()?.id
+    LaunchedEffect(lastMessageId) {
+        if (uiState.messages.isNotEmpty()) {
+            listState.animateScrollToItem(uiState.messages.lastIndex)
+        }
+    }
+
+    // While streaming tokens, auto-scroll only when user is already near the latest message.
     val lastReplyLength = uiState.messages.lastOrNull()?.reply?.length ?: 0
-    LaunchedEffect(uiState.messages.size, lastReplyLength) {
+    LaunchedEffect(lastReplyLength) {
         if (uiState.messages.isNotEmpty() && isNearBottom) {
             listState.animateScrollToItem(uiState.messages.lastIndex)
         }
@@ -404,6 +429,14 @@ fun AiAssistantScreen(
                                     onOpenAddressBook = {
                                         viewModel.onNativeHandoffOpened(AiNativeDestination.AddressBook)
                                         onNavigateNative(AiNativeDestination.AddressBook)
+                                    },
+                                    onRetryFailedTurn = if (
+                                        uiState.pendingRetrySubmission?.input?.messageId == turn.messageId &&
+                                        !uiState.isBusy
+                                    ) {
+                                        { viewModel.retryPendingSubmission() }
+                                    } else {
+                                        null
                                     }
                                 )
 
@@ -496,8 +529,10 @@ fun AiAssistantScreen(
                 }
             }
 
-            // Contextual recovery & error banners (idempotent retry / manual reconnect / 409)
-            if (uiState.pendingRetrySubmission != null || uiState.canReconnect || uiState.errorMessage != null) {
+            // Contextual recovery & error banners (skip duplicate banner when inline turn retry is visible)
+            val hasInlineRetry = uiState.pendingRetrySubmission != null &&
+                uiState.messages.any { it.messageId == uiState.pendingRetrySubmission?.input?.messageId }
+            if ((uiState.pendingRetrySubmission != null && !hasInlineRetry) || uiState.canReconnect || (uiState.errorMessage != null && !hasInlineRetry)) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -538,7 +573,7 @@ fun AiAssistantScreen(
 
             AiMessageComposer(
                 draft = uiState.draftText,
-                pendingImage = uiState.pendingImage,
+                pendingImages = uiState.pendingImages,
                 isBusy = uiState.isBusy,
                 canStop = uiState.canStop,
                 onDraftChanged = viewModel::onDraftChanged,
@@ -547,7 +582,7 @@ fun AiAssistantScreen(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 },
-                onClearImage = viewModel::clearPendingImage,
+                onRemoveImage = viewModel::removePendingImage,
                 onSend = {
                     val trimmed = uiState.draftText.trim()
                     val latestProposals = uiState.messages.asReversed().firstNotNullOfOrNull { turn ->
@@ -661,129 +696,172 @@ private fun AiWelcomeContent(
 @Composable
 private fun AiMessageComposer(
     draft: String,
-    pendingImage: AiPendingImageAttachment?,
+    pendingImages: List<AiPendingImageAttachment>,
     isBusy: Boolean,
     canStop: Boolean,
     onDraftChanged: (String) -> Unit,
     onPickImage: () -> Unit,
-    onClearImage: () -> Unit,
+    onRemoveImage: (Int) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
+    val maxImages = AiChatViewModel.MAX_IMAGES_PER_TURN
+    val showStop = canStop
+    val sendEnabled = !isBusy && (draft.trim().isNotEmpty() || pendingImages.isNotEmpty())
+    val canAttachMore = !isBusy && pendingImages.size < maxImages
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HcSpacing.base, vertical = HcSpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (pendingImage != null) {
-            val sizeKb = ((pendingImage.sizeBytes + 1023) / 1024).coerceAtLeast(1)
-            Surface(
-                shape = RoundedCornerShape(HcRadius.md),
-                color = scheme.secondaryContainer.copy(alpha = 0.6f),
-                border = BorderStroke(1.dp, scheme.outlineVariant)
-            ) {
+        // Floating ChatGPT/Web-style unified composer card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = scheme.surface,
+            border = BorderStroke(1.dp, scheme.outlineVariant),
+            shadowElevation = 2.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (pendingImages.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pendingImages.forEachIndexed { idx, img ->
+                            Box(modifier = Modifier.size(62.dp)) {
+                                AsyncImage(
+                                    model = img.rawBytes.takeIf { it.isNotEmpty() },
+                                    contentDescription = img.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .align(Alignment.BottomStart)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(scheme.surfaceVariant)
+                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .align(Alignment.TopEnd)
+                                        .clickable { onRemoveImage(idx) },
+                                    shape = CircleShape,
+                                    color = scheme.onSurface,
+                                    shadowElevation = 2.dp
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Gỡ ảnh ${img.displayName}",
+                                            tint = scheme.surface,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = "${pendingImages.size}/$maxImages ảnh sẵn sàng gửi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+                }
+
+                TextField(
+                    value = draft,
+                    onValueChange = onDraftChanged,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy,
+                    placeholder = {
+                        Text(
+                            text = "Mô tả thiết bị, mã lỗi hoặc đính kèm ảnh...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface),
+                    minLines = 1,
+                    maxLines = 5,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent
+                    )
+                )
+
                 Row(
-                    modifier = Modifier.padding(start = HcSpacing.md, end = HcSpacing.xs, top = 4.dp, bottom = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 10.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AddPhotoAlternate,
-                        contentDescription = null,
-                        tint = scheme.onSecondaryContainer,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "${pendingImage.displayName} · $sizeKb KB",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = scheme.onSecondaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    IconButton(
-                        onClick = onClearImage,
-                        modifier = Modifier.size(28.dp)
+                    TextButton(
+                        onClick = onPickImage,
+                        enabled = canAttachMore,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Gỡ ảnh đính kèm",
-                            tint = scheme.onSecondaryContainer,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Default.AddPhotoAlternate,
+                            contentDescription = "Đính kèm ảnh chẩn đoán",
+                            tint = if (canAttachMore) scheme.onSurfaceVariant else scheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = if (pendingImages.isEmpty()) "Đính kèm ảnh" else "Ảnh (${pendingImages.size}/$maxImages)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (canAttachMore) scheme.onSurfaceVariant else scheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        )
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .semantics {
+                                contentDescription = if (showStop) "Dừng phản hồi" else "Gửi câu hỏi"
+                            },
+                        shape = RoundedCornerShape(12.dp),
+                        color = when {
+                            showStop -> scheme.errorContainer
+                            sendEnabled -> scheme.primary
+                            else -> scheme.surfaceVariant
+                        }
+                    ) {
+                        IconButton(
+                            onClick = { if (showStop) onStop() else if (sendEnabled) onSend() },
+                            enabled = showStop || sendEnabled
+                        ) {
+                            Icon(
+                                imageVector = if (showStop) Icons.Default.Stop else Icons.Default.ArrowUpward,
+                                contentDescription = if (showStop) "Dừng phản hồi" else "Gửi câu hỏi",
+                                tint = when {
+                                    showStop -> scheme.onErrorContainer
+                                    sendEnabled -> scheme.onPrimary
+                                    else -> scheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
-        ) {
-            IconButton(
-                onClick = onPickImage,
-                enabled = !isBusy,
-                modifier = Modifier.size(HcTouchTarget.minSize)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AddPhotoAlternate,
-                    contentDescription = "Đính kèm ảnh chẩn đoán",
-                    tint = if (isBusy) scheme.onSurfaceVariant.copy(alpha = 0.5f) else scheme.primary
-                )
-            }
-
-            OutlinedTextField(
-                value = draft,
-                onValueChange = onDraftChanged,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Nhập câu hỏi...") },
-                maxLines = 4,
-                shape = RoundedCornerShape(HcRadius.xl),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = scheme.surface,
-                    unfocusedContainerColor = scheme.surface,
-                    focusedBorderColor = scheme.primary,
-                    unfocusedBorderColor = scheme.outlineVariant
-                )
-            )
-
-            val showStop = canStop
-            val sendEnabled = !isBusy && (draft.trim().isNotEmpty() || pendingImage != null)
-            Surface(
-                modifier = Modifier
-                    .size(HcTouchTarget.minSize)
-                    .semantics {
-                        contentDescription = if (showStop) "Dừng phản hồi" else "Gửi câu hỏi"
-                    },
-                shape = CircleShape,
-                color = when {
-                    showStop -> scheme.errorContainer
-                    sendEnabled -> scheme.primary
-                    else -> scheme.surfaceVariant
-                }
-            ) {
-                IconButton(
-                    onClick = { if (showStop) onStop() else if (sendEnabled) onSend() },
-                    enabled = showStop || sendEnabled
-                ) {
-                    Icon(
-                        imageVector = if (showStop) Icons.Default.Stop else Icons.Default.ArrowUpward,
-                        contentDescription = if (showStop) "Dừng phản hồi" else "Gửi câu hỏi",
-                        tint = when {
-                            showStop -> scheme.onErrorContainer
-                            sendEnabled -> scheme.onPrimary
-                            else -> scheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
-        }
-
         Text(
-            text = "AI có thể mắc lỗi.",
+            text = "Trợ lý AI chỉ hỗ trợ tra cứu và tư vấn — mọi yêu cầu đặt lịch đều cần bạn xác nhận.",
             style = MaterialTheme.typography.labelSmall,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

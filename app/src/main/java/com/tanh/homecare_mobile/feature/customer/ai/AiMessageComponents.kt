@@ -58,11 +58,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.tanh.homecare_mobile.BuildConfig
+import com.tanh.homecare_mobile.core.media.resolveMediaUrl
+import com.tanh.homecare_mobile.ui.components.HcImagePreviewDialog
 import com.tanh.homecare_mobile.ui.components.HcInlineRatingBadge
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
@@ -75,6 +80,11 @@ private val vndFormatter: NumberFormat = NumberFormat.getNumberInstance(Locale.f
 internal fun formatAiVnd(amount: Long?): String? {
     if (amount == null || amount < 0L) return null
     return "${vndFormatter.format(amount)} đ"
+}
+
+internal fun resolveAiAttachmentUrl(rawUrl: String): String {
+    val normalized = rawUrl.trim().replaceFirst("/api/gateway/media/", "/api/v1/media/")
+    return resolveMediaUrl(normalized, BuildConfig.API_BASE_URL)
 }
 
 data class MaintenanceActionDraft(
@@ -103,6 +113,7 @@ fun AiTurnItem(
     onConfirmAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit,
     onOpenAddressBook: () -> Unit,
+    onRetryFailedTurn: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -110,11 +121,53 @@ fun AiTurnItem(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(HcSpacing.md)
     ) {
-        // User message bubble aligned to end
-        Row(
+        // User message aligned to end: image thumbnails separate above text bubble
+        var previewModel by remember { mutableStateOf<Any?>(null) }
+        val resolvedImageModels: List<Any> = remember(item.attachments, item.localPreviewBytes) {
+            if (item.attachments.isNotEmpty()) {
+                item.attachments.map { resolveAiAttachmentUrl(it.url) }
+            } else {
+                item.localPreviewBytes
+            }
+        }
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (resolvedImageModels.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    resolvedImageModels.take(AiChatViewModel.MAX_IMAGES_PER_TURN).forEachIndexed { idx, imgModel ->
+                        val thumbSize = if (resolvedImageModels.size == 1) 148.dp else 88.dp
+                        Surface(
+                            shape = RoundedCornerShape(HcRadius.md),
+                            border = BorderStroke(1.dp, scheme.outlineVariant),
+                            shadowElevation = 1.dp
+                        ) {
+                            AsyncImage(
+                                model = imgModel,
+                                contentDescription = "Ảnh đính kèm ${idx + 1}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(thumbSize)
+                                    .clip(RoundedCornerShape(HcRadius.md))
+                                    .background(scheme.surfaceVariant)
+                                    .clickable { previewModel = imgModel }
+                            )
+                        }
+                    }
+                }
+            } else if (item.hasImageAttachment) {
+                Text(
+                    text = "Đã đính kèm ảnh",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurfaceVariant
+                )
+            }
             Surface(
                 modifier = Modifier.widthIn(max = 300.dp),
                 shape = RoundedCornerShape(
@@ -125,25 +178,20 @@ fun AiTurnItem(
                 ),
                 color = scheme.primaryContainer
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (item.hasImageAttachment) {
-                        Text(
-                            text = "Đã đính kèm 1 ảnh",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = scheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                    }
-                    Text(
-                        text = item.prompt,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onPrimaryContainer
-                    )
-                }
+                Text(
+                    text = item.prompt,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = HcSpacing.base, vertical = HcSpacing.md)
+                )
             }
+        }
+        if (previewModel != null) {
+            HcImagePreviewDialog(
+                model = previewModel!!,
+                contentDescription = "Ảnh đính kèm",
+                onDismiss = { previewModel = null }
+            )
         }
 
         // Assistant response header + full-width readable content
@@ -232,12 +280,25 @@ fun AiTurnItem(
                     color = scheme.errorContainer.copy(alpha = 0.5f),
                     border = BorderStroke(1.dp, scheme.error.copy(alpha = 0.4f))
                 ) {
-                    Text(
-                        text = item.errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onErrorContainer,
-                        modifier = Modifier.padding(HcSpacing.md)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HcSpacing.md, vertical = HcSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                    ) {
+                        Text(
+                            text = item.errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (onRetryFailedTurn != null) {
+                            OutlinedButton(onClick = onRetryFailedTurn) {
+                                Text("Thử lại")
+                            }
+                        }
+                    }
                 }
             }
 
