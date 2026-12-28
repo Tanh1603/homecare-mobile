@@ -696,4 +696,227 @@ class AiAssistantUnitTest {
         assertEquals("iVBORw0KGgo=", submitted?.imageBase64)
         assertTrue(vm.uiState.value.messages.last().hasImageAttachment)
     }
+
+    @Test
+    fun optimisticFirstTurnOfflineFailureSupportsInlineRetryWithoutDuplicate() = runTest {
+        var failCreateConversation = true
+        val submittedInputs = mutableListOf<AiTurnInputDto>()
+        val repo = object : AiRepository {
+            override suspend fun createConversation(): AiResult<AiConversationDto> {
+                if (failCreateConversation) {
+                    failCreateConversation = false
+                    return AiResult.Failure(isNetworkError = true, messageVi = "Không có kết nối mạng.")
+                }
+                return AiResult.Success(AiConversationDto(id = "conv-first", version = 0))
+            }
+            override suspend fun listConversations(limit: Int) = AiResult.Success(emptyList<AiConversationDto>())
+            override suspend fun getConversation(conversationId: String) =
+                AiResult.Success(AiConversationDto(id = conversationId, version = 0))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?) =
+                AiResult.Success(AiConversationMessagesDto(conversationId = conversationId, version = 0, busy = false))
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto): AiResult<AiTurnViewDto> {
+                submittedInputs += input
+                return AiResult.Success(
+                    AiTurnViewDto(
+                        runId = "run-first",
+                        messageId = input.messageId,
+                        version = 1,
+                        reply = "Đã kết nối và xử lý xong.",
+                        status = "COMPLETED"
+                    )
+                )
+            }
+            override suspend fun getRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = submittedInputs.last().messageId, version = 1, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = submittedInputs.last().messageId, version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?) = flow<AiStreamEvent> {}
+        }
+
+        val vm = AiChatViewModel(repo)
+        vm.onDraftChanged("Máy lạnh nhà tôi không mát")
+        vm.sendTextMessage()
+
+        // Immediately optimistic before coroutines finish: draft cleared, bubble shown, SUBMITTING
+        assertEquals("", vm.uiState.value.draftText)
+        assertEquals(1, vm.uiState.value.messages.size)
+        assertEquals("Máy lạnh nhà tôi không mát", vm.uiState.value.messages.single().prompt)
+        assertEquals(AiRunPhase.SUBMITTING, vm.uiState.value.runPhase)
+
+        advanceUntilIdle()
+
+        // First-turn offline failure keeps bubble, does NOT restore draft, exposes retry with null conversationId
+        assertEquals("", vm.uiState.value.draftText)
+        assertEquals(1, vm.uiState.value.messages.size)
+        val failedTurn = vm.uiState.value.messages.single()
+        assertEquals("FAILED", failedTurn.status)
+        assertEquals("Không có kết nối mạng.", failedTurn.errorMessage)
+        assertNotNull(vm.uiState.value.pendingRetrySubmission)
+        assertNull(vm.uiState.value.pendingRetrySubmission?.conversationId)
+
+        // Retry creates conversation and submits with the EXACT same messageId without duplicating bubble
+        vm.retryPendingSubmission()
+        assertEquals("QUEUED", vm.uiState.value.messages.single().status)
+        assertNull(vm.uiState.value.messages.single().errorMessage)
+
+        advanceUntilIdle()
+
+        assertEquals(1, submittedInputs.size)
+        assertEquals(failedTurn.messageId, submittedInputs.single().messageId)
+        assertEquals("conv-first", vm.uiState.value.conversationId)
+        assertEquals(1, vm.uiState.value.messages.size)
+        assertEquals("COMPLETED", vm.uiState.value.messages.single().status)
+        assertEquals("Đã kết nối và xử lý xong.", vm.uiState.value.messages.single().reply)
+        assertNull(vm.uiState.value.pendingRetrySubmission)
+    }
+
+    @Test
+    fun multiImageAttachmentsEnforceLimitAndSurviveHistoryReload() = runTest {
+        val persistedAttachment = AiTurnAttachmentDto(
+            url = "/api/gateway/media/media-42/public",
+            mediaId = "media-42",
+            name = "ac-filter.jpg",
+            mimeType = "image/jpeg"
+        )
+        val repo = object : AiRepository {
+            override suspend fun createConversation() = AiResult.Success(AiConversationDto(id = "c-att", version = 0))
+            override suspend fun listConversations(limit: Int) = AiResult.Success(emptyList<AiConversationDto>())
+            override suspend fun getConversation(conversationId: String) = AiResult.Success(AiConversationDto(id = "c-att", version = 1))
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?) =
+                AiResult.Success(
+                    AiConversationMessagesDto(
+                        conversationId = "c-att",
+                        version = 1,
+                        busy = false,
+                        items = listOf(
+                            AiMessageTurnDto(
+                                runId = "r-att",
+                                messageId = "m-att",
+                                version = 1,
+                                prompt = "Kiểm tra ảnh máy lạnh",
+                                attachments = listOf(persistedAttachment),
+                                reply = "Đã xem ảnh.",
+                                status = "COMPLETED"
+                            )
+                        )
+                    )
+                )
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto) =
+                AiResult.Success(AiTurnViewDto(runId = "r-att", messageId = input.messageId, version = 1, status = "COMPLETED"))
+            override suspend fun getRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m-att", version = 1, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m-att", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?) = flow<AiStreamEvent> {}
+        }
+
+        val vm = AiChatViewModel(repo)
+        val sampleBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+        repeat(3) { i ->
+            vm.attachImage("AAAA", "image/jpeg", "img-$i.jpg", 128, sampleBytes)
+        }
+        assertEquals(3, vm.uiState.value.pendingImages.size)
+        assertNull(vm.uiState.value.errorMessage)
+
+        // 4th image rejected
+        vm.attachImage("AAAA", "image/jpeg", "img-4.jpg", 128, sampleBytes)
+        assertEquals(3, vm.uiState.value.pendingImages.size)
+        assertNotNull(vm.uiState.value.errorMessage)
+
+        // Remove middle image and send -> optimistic localPreviewBytes populated immediately
+        vm.removePendingImage(1)
+        assertEquals(2, vm.uiState.value.pendingImages.size)
+        vm.sendTextMessage()
+        assertEquals(2, vm.uiState.value.messages.single().localPreviewBytes.size)
+        assertTrue(vm.uiState.value.pendingImages.isEmpty())
+        advanceUntilIdle()
+
+        // Reloading history retains persisted attachments and normalizes /api/gateway/media/ -> /api/v1/media/
+        vm.openConversation("c-att")
+        advanceUntilIdle()
+        val reloaded = vm.uiState.value.messages.single()
+        assertEquals(1, reloaded.attachments.size)
+        assertEquals("media-42", reloaded.attachments.single().mediaId)
+        assertTrue(reloaded.hasImageAttachment)
+        assertTrue(resolveAiAttachmentUrl(reloaded.attachments.single().url).contains("/api/v1/media/media-42/public"))
+    }
+
+    @Test
+    fun conversationCrudSearchPinRenameDeleteAndDraftIsolationWork() = runTest {
+        var lastQuery: String? = null
+        val store = mutableListOf(
+            AiConversationDto(id = "c-1", version = 1, title = "Máy lạnh", pinned = false, updatedAt = "2026-12-28T10:00:00Z"),
+            AiConversationDto(id = "c-2", version = 2, title = "Tủ lạnh", pinned = false, updatedAt = "2026-12-28T11:00:00Z")
+        )
+        val repo = object : AiRepository {
+            override suspend fun createConversation() = AiResult.Success(AiConversationDto(id = "c-new", version = 0))
+            override suspend fun listConversations(limit: Int) = listConversations(limit, null)
+            override suspend fun listConversations(limit: Int, query: String?): AiResult<List<AiConversationDto>> {
+                lastQuery = query
+                val filtered = if (query.isNullOrBlank()) store.toList() else store.filter {
+                    it.title?.contains(query, ignoreCase = true) == true
+                }
+                return AiResult.Success(filtered)
+            }
+            override suspend fun updateConversation(conversationId: String, title: String?, pinned: Boolean?): AiResult<AiConversationDto> {
+                val idx = store.indexOfFirst { it.id == conversationId }
+                val cur = store[idx]
+                val next = cur.copy(title = title ?: cur.title, pinned = pinned ?: cur.pinned)
+                store[idx] = next
+                return AiResult.Success(next)
+            }
+            override suspend fun deleteConversation(conversationId: String): AiResult<Unit> {
+                store.removeAll { it.id == conversationId }
+                return AiResult.Success(Unit)
+            }
+            override suspend fun getConversation(conversationId: String) = AiResult.Success(store.first { it.id == conversationId })
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?) =
+                AiResult.Success(AiConversationMessagesDto(conversationId = conversationId, version = 1, busy = false))
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = input.messageId, version = 1, status = "COMPLETED"))
+            override suspend fun getRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?) = flow<AiStreamEvent> {}
+        }
+
+        val vm = AiChatViewModel(repo)
+        vm.loadConversations()
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.conversations.size)
+
+        // Pin c-1 -> moves to top
+        vm.togglePinConversation("c-1", true)
+        advanceUntilIdle()
+        assertEquals("c-1", vm.uiState.value.conversations.first().id)
+        assertTrue(vm.uiState.value.conversations.first().pinned)
+
+        // Rename c-1
+        vm.renameConversation("c-1", "Sửa máy lạnh phòng ngủ")
+        advanceUntilIdle()
+        assertEquals("Sửa máy lạnh phòng ngủ", vm.uiState.value.conversations.first().title)
+
+        // Search query filters via repository
+        vm.onConversationSearchChanged("Tủ lạnh")
+        advanceUntilIdle()
+        assertEquals("Tủ lạnh", lastQuery)
+        assertEquals(listOf("c-2"), vm.uiState.value.conversations.map { it.id })
+
+        // Draft isolation per conversation
+        vm.openConversation("c-1")
+        advanceUntilIdle()
+        vm.onDraftChanged("Nháp cho c-1")
+        vm.openConversation("c-2")
+        advanceUntilIdle()
+        assertEquals("", vm.uiState.value.draftText)
+        vm.openConversation("c-1")
+        advanceUntilIdle()
+        assertEquals("Nháp cho c-1", vm.uiState.value.draftText)
+
+        // Deleting active conversation resets to new conversation
+        vm.deleteConversation("c-1")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.conversationId)
+    }
 }

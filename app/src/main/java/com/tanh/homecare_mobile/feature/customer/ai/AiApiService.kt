@@ -2,7 +2,9 @@ package com.tanh.homecare_mobile.feature.customer.ai
 
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -14,8 +16,20 @@ interface AiApiService {
 
     @GET("ai/conversations")
     suspend fun listConversations(
-        @Query("limit") limit: Int = 20
+        @Query("limit") limit: Int = 20,
+        @Query("q") query: String? = null
     ): ApiEnvelope<List<AiConversationDto>>
+
+    @PATCH("ai/conversations/{conversationId}")
+    suspend fun updateConversation(
+        @Path("conversationId") conversationId: String,
+        @Body body: AiConversationUpdateDto
+    ): ApiEnvelope<AiConversationDto>
+
+    @DELETE("ai/conversations/{conversationId}")
+    suspend fun deleteConversation(
+        @Path("conversationId") conversationId: String
+    ): ApiEnvelope<Unit>
 
     @GET("ai/conversations/{conversationId}")
     suspend fun getConversation(

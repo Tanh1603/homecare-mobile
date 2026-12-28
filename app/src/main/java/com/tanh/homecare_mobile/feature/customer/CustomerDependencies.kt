@@ -84,5 +84,5 @@ object CustomerDependencies {
     fun provideBookingViewModel(): BookingViewModel =
         BookingViewModel(bookingRepository, householdRepository = householdRepository)
     fun provideActivityViewModel(): CustomerActivityViewModel = CustomerActivityViewModel(commerceRepository, bookingRepository)
-    fun provideAiChatViewModel(): AiChatViewModel = AiChatViewModel(aiRepository)
+    fun provideAiChatViewModel(): AiChatViewModel = AiChatViewModel(aiRepository, mediaUploadRepository)
 }

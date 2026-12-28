@@ -2,6 +2,7 @@ package com.tanh.homecare_mobile.ui.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ fun HcOfflineBanner(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.offline_banner_message),
             modifier = Modifier
+                .statusBarsPadding()
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
             style = MaterialTheme.typography.bodyMedium,
