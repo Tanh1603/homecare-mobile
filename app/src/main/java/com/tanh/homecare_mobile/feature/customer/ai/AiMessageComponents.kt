@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,9 +124,30 @@ fun AiTurnItem(
     ) {
         // User message aligned to end: image thumbnails separate above text bubble
         var previewModel by remember { mutableStateOf<Any?>(null) }
-        val resolvedImageModels: List<Any> = remember(item.attachments, item.localPreviewBytes) {
+        var signedUrlByMediaId by remember(item.attachments) { mutableStateOf<Map<String, String>>(emptyMap()) }
+        LaunchedEffect(item.attachments) {
+            val mediaIds = item.attachments.mapNotNull { it.mediaId?.takeIf { id -> id.isNotBlank() } }.distinct()
+            if (mediaIds.isNotEmpty()) {
+                val repo = com.tanh.homecare_mobile.feature.customer.CustomerDependencies.mediaUploadRepository
+                val resolved = buildMap {
+                    for (id in mediaIds) {
+                        repo.getReadUrl(id).getOrNull()?.let { put(id, it) }
+                    }
+                }
+                signedUrlByMediaId = resolved
+            }
+        }
+        val resolvedImageModels: List<Any> = remember(item.attachments, item.localPreviewBytes, signedUrlByMediaId) {
             if (item.attachments.isNotEmpty()) {
-                item.attachments.map { resolveAiAttachmentUrl(it.url) }
+                item.attachments.mapIndexedNotNull { idx, att ->
+                    val signed = att.mediaId?.let { signedUrlByMediaId[it] }
+                    when {
+                        !signed.isNullOrBlank() -> signed
+                        idx < item.localPreviewBytes.size -> item.localPreviewBytes[idx]
+                        !att.url.endsWith("/read-url") -> resolveAiAttachmentUrl(att.url)
+                        else -> null
+                    }
+                }
             } else {
                 item.localPreviewBytes
             }

@@ -124,10 +124,15 @@ fun ProductDetailScreen(
             onSuccess = { loaded ->
                 product = loaded
                 isLoading = false
-                if (loaded.installable) {
-                    repository.getAffiliatedServices(loaded.merchantId).onSuccess { list ->
+                if (loaded.installable && !loaded.defaultInstallCategory.isNullOrBlank()) {
+                    repository.getAffiliatedServices(
+                        merchantOrgId = loaded.merchantId,
+                        category = loaded.defaultInstallCategory
+                    ).onSuccess { list ->
                         installOfferings = list
                     }
+                } else {
+                    installOfferings = emptyList()
                 }
             },
             onFailure = {

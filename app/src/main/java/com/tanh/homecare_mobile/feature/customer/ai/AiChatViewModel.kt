@@ -836,6 +836,7 @@ class AiChatViewModel(
                 expectedVersion = _uiState.value.conversationVersion
             }
 
+            val fallbackImage = if (uploadedAttachments.isEmpty()) primaryImage else null
             val frozenInput = AiTurnInputDto(
                 messageId = messageId,
                 expectedVersion = expectedVersion,
@@ -845,8 +846,8 @@ class AiChatViewModel(
                 turnType = turnType,
                 selectionKind = selectionKind,
                 selectedRef = selectedRef,
-                imageBase64 = primaryImage?.base64,
-                imageMimeType = primaryImage?.mimeType,
+                imageBase64 = fallbackImage?.base64,
+                imageMimeType = fallbackImage?.mimeType,
                 attachments = uploadedAttachments
             )
             executeSubmission(convId, frozenInput, pendingConfirmedDeviceId = pendingConfirmedDeviceId)
@@ -871,15 +872,14 @@ class AiChatViewModel(
             val result = withTimeoutOrNull(12_000L) {
                 runCatching {
                     uploader.uploadMedia(
-                        purpose = MediaPurpose.PUBLIC_IMAGE,
+                        purpose = MediaPurpose.PRIVATE_IMAGE,
                         source = source,
                         maxSizeBytes = MAX_IMAGE_BYTES.toLong()
                     )
                 }.getOrNull()
             }
             result?.onSuccess { media ->
-                val url = media.publicUrl?.takeIf { it.isNotBlank() }
-                    ?: "/api/v1/media/${media.mediaId}/public"
+                val url = "/api/v1/media/${media.mediaId}/read-url"
                 uploaded += AiTurnAttachmentDto(
                     url = url,
                     mediaId = media.mediaId,

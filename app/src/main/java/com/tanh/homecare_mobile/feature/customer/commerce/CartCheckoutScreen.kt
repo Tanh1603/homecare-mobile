@@ -123,10 +123,16 @@ fun CartCheckoutScreen(
             installOfferingError = "Không xác định được nhà cung cấp dịch vụ lắp đặt."
             return@LaunchedEffect
         }
+        val targetInstallCategory = cartItems.firstOrNull { it.product.installable }?.product?.defaultInstallCategory
+        if (targetInstallCategory.isNullOrBlank()) {
+            installOfferingLoading = false
+            installOfferingError = "Sản phẩm chưa cấu hình danh mục dịch vụ lắp đặt phù hợp."
+            return@LaunchedEffect
+        }
         installOfferingLoading = true
         installOfferingError = null
         val result = com.tanh.homecare_mobile.feature.customer.CustomerDependencies.commerceRepository
-            .getAffiliatedServices(merchantId)
+            .getAffiliatedServices(merchantId, targetInstallCategory)
         val found = result.getOrNull()?.firstOrNull { it.id == targetId }
         if (found != null) {
             resolvedInstallationOffering = found
@@ -585,7 +591,32 @@ fun CartCheckoutScreen(
                 // Địa chỉ giao hàng & Ghi chú
                 item {
                     Spacer(Modifier.height(8.dp))
-                    if (installationOfferingId != null) {
+                    if (totalInstallableQty >= 2) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Dịch vụ lắp đặt kèm theo",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = "Dịch vụ lắp đặt kèm theo hiện chỉ hỗ trợ tối đa 1 thiết bị/đơn hàng. Vui lòng tách riêng từng thiết bị nếu bạn cần đặt kèm lắp đặt.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    } else if (installationOfferingId != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = installationSelected && canAttachInstall,
