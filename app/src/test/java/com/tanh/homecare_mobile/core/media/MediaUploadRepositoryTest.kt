@@ -97,6 +97,19 @@ private class FakeMediaUploadApiService(
         cancelledIds += mediaId
         return RetrofitResponse.success(204, Unit)
     }
+
+    override suspend fun getReadUrl(mediaId: String): RetrofitResponse<ApiEnvelope<MediaReadUrlResponse>> {
+        return RetrofitResponse.success(
+            ApiEnvelope(
+                success = true,
+                code = 200,
+                data = MediaReadUrlResponse(
+                    mediaId = mediaId,
+                    readUrl = "https://storage.example.com/signed-read/$mediaId"
+                )
+            )
+        )
+    }
 }
 
 class MediaUploadRepositoryTest {

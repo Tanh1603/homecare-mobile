@@ -116,6 +116,27 @@ class MediaUploadRepository(
         }
     }
 
+    suspend fun getReadUrl(mediaId: String): Result<String> = withContext(ioDispatcher) {
+        if (mediaId.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("mediaId is blank"))
+        }
+        try {
+            val response = apiService.getReadUrl(mediaId)
+            val data = response.body()?.data
+            val raw = data?.readUrl?.takeIf { it.isNotBlank() }
+                ?: data?.url?.takeIf { it.isNotBlank() }
+            if (response.isSuccessful && raw != null) {
+                Result.success(resolveUploadUrl(raw))
+            } else {
+                Result.failure(IllegalStateException("Không thể lấy đường dẫn ảnh (${response.code()})."))
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun cancelUploadBestEffort(mediaId: String) {
         if (mediaId.isBlank()) return
         runCatching { apiService.cancelUpload(mediaId) }

@@ -126,7 +126,8 @@ class CartManager(
                     price = PriceDto(dto.unitPrice.toString(), "VND"),
                     availableQty = dto.availableQty,
                     inStock = dto.availableQty > 0 && dto.active,
-                    installable = dto.installable
+                    installable = dto.installable,
+                    defaultInstallCategory = dto.defaultInstallCategory
                 ),
                 quantity = dto.quantity,
                 targetDeviceId = dto.targetDeviceId,
