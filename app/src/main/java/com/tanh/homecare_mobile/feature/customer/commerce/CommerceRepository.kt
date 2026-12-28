@@ -45,8 +45,17 @@ interface CommerceRepository {
 
     suspend fun getFeaturedServices(): Result<List<ServiceOfferingItemDto>>
 
-    suspend fun getAffiliatedServices(merchantOrgId: String): Result<List<ServiceOfferingItemDto>> =
-        getFeaturedServices().map { list -> list.filter { it.providerId == merchantOrgId } }
+    suspend fun getAffiliatedServices(
+        merchantOrgId: String,
+        category: String? = null
+    ): Result<List<ServiceOfferingItemDto>> =
+        getFeaturedServices().map { list ->
+            val targetCat = category?.trim()?.takeIf { it.isNotEmpty() }
+            list.filter {
+                it.providerId == merchantOrgId &&
+                    (targetCat == null || it.category.equals(targetCat, ignoreCase = true))
+            }
+        }
 
     suspend fun getProductDetail(productId: String): Result<ProductDto>
 
@@ -179,9 +188,15 @@ class DefaultCommerceRepository(
         }
     }
 
-    override suspend fun getAffiliatedServices(merchantOrgId: String): Result<List<ServiceOfferingItemDto>> {
+    override suspend fun getAffiliatedServices(
+        merchantOrgId: String,
+        category: String?
+    ): Result<List<ServiceOfferingItemDto>> {
         return try {
-            val response = apiService.getAffiliatedServices(merchantOrgId)
+            val response = apiService.getAffiliatedServices(
+                merchantOrgId = merchantOrgId,
+                category = category?.trim()?.takeIf { it.isNotEmpty() }
+            )
             if (response.isSuccessful && response.body()?.data != null) {
                 Result.success(response.body()!!.data!!)
             } else {

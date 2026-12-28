@@ -45,7 +45,8 @@ interface CommerceApiService {
 
     @GET("services/affiliated")
     suspend fun getAffiliatedServices(
-        @Query("merchantOrgId") merchantOrgId: String
+        @Query("merchantOrgId") merchantOrgId: String,
+        @Query("category") category: String? = null
     ): Response<ApiEnvelope<List<ServiceOfferingItemDto>>>
 
     @GET("orders/capabilities")

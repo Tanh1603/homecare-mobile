@@ -532,7 +532,9 @@ fun AiAssistantScreen(
             // Contextual recovery & error banners (skip duplicate banner when inline turn retry is visible)
             val hasInlineRetry = uiState.pendingRetrySubmission != null &&
                 uiState.messages.any { it.messageId == uiState.pendingRetrySubmission?.input?.messageId }
-            if ((uiState.pendingRetrySubmission != null && !hasInlineRetry) || uiState.canReconnect || (uiState.errorMessage != null && !hasInlineRetry)) {
+            val shownInLastMessage = uiState.errorMessage != null &&
+                uiState.messages.lastOrNull()?.errorMessage == uiState.errorMessage
+            if ((uiState.pendingRetrySubmission != null && !hasInlineRetry) || uiState.canReconnect || (uiState.errorMessage != null && !hasInlineRetry && !shownInLastMessage)) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()

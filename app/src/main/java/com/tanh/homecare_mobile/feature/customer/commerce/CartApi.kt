@@ -48,6 +48,7 @@ data class CartItemResponseDto(
     val availableQty: Int = 0,
     val active: Boolean = true,
     val installable: Boolean = false,
+    val defaultInstallCategory: String? = null,
     val targetDeviceId: String? = null,
     val lineSubtotal: Long = 0L,
     val issues: List<String> = emptyList()

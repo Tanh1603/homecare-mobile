@@ -48,6 +48,14 @@ data class MediaAssetResponse(
     val publicUrl: String? = null
 )
 
+@Serializable
+data class MediaReadUrlResponse(
+    val mediaId: String? = null,
+    val readUrl: String? = null,
+    val url: String? = null,
+    val expiresInSeconds: Int? = null
+)
+
 data class UploadedMediaResult(
     val mediaId: String,
     val objectKey: String,
