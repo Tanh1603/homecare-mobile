@@ -76,6 +76,10 @@ data class AiUiBlockDto(
     @SerialName("ends_on") val endsOn: String? = null,
     @SerialName("cadence_months") val cadenceMonths: Int? = null,
     @SerialName("scheduled_start") val scheduledStart: String? = null,
+    @SerialName("coverage_matched") val coverageMatched: Boolean? = null,
+    val bookable: Boolean? = null,
+    @SerialName("slot_verified") val slotVerified: Boolean? = null,
+    @SerialName("badge_variant") val badgeVariant: String? = null,
     val items: List<String> = emptyList()
 )
 
@@ -104,6 +108,7 @@ data class AiTurnViewDto(
     @SerialName("message_id") val messageId: String,
     val version: Int,
     val reply: String? = null,
+    @SerialName("lead_text") val leadText: String? = null,
     @SerialName("reply_kind") val replyKind: String? = null,
     @SerialName("requested_fields") val requestedFields: List<String> = emptyList(),
     @SerialName("evidence_refs") val evidenceRefs: List<String> = emptyList(),
@@ -119,6 +124,7 @@ data class AiMessageTurnDto(
     val prompt: String,
     val attachments: List<AiTurnAttachmentDto> = emptyList(),
     val reply: String? = null,
+    @SerialName("lead_text") val leadText: String? = null,
     @SerialName("reply_kind") val replyKind: String? = null,
     @SerialName("requested_fields") val requestedFields: List<String> = emptyList(),
     @SerialName("ui_blocks") val uiBlocks: List<AiUiBlockDto> = emptyList(),
@@ -200,6 +206,7 @@ data class AiChatMessageItem(
     val attachments: List<AiTurnAttachmentDto> = emptyList(),
     val localPreviewBytes: List<ByteArray> = emptyList(),
     val reply: String = "",
+    val leadText: String? = null,
     val replyKind: String? = null,
     val requestedFields: List<String> = emptyList(),
     val uiBlocks: List<AiUiBlockDto> = emptyList(),

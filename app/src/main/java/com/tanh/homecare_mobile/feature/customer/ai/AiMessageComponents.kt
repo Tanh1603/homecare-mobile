@@ -257,9 +257,14 @@ fun AiTurnItem(
                 var showFullRawText by rememberSaveable(item.messageId) { mutableStateOf(false) }
                 val hasRichCards = item.status == "COMPLETED" &&
                     item.uiBlocks.any { it.type in RICH_DATA_CARD_TYPES }
-                val (conciseLead, hasExtraDetail) = remember(item.reply, hasRichCards, item.uiBlocks) {
-                    if (!hasRichCards) item.reply to false
-                    else extractScannableAiLead(item.reply, item.uiBlocks)
+                val (conciseLead, hasExtraDetail) = remember(item.reply, item.leadText, hasRichCards, item.uiBlocks) {
+                    val serverLead = item.leadText?.trim()
+                    when {
+                        !serverLead.isNullOrBlank() ->
+                            serverLead to (hasRichCards && item.reply.trim().length > serverLead.length + 40)
+                        !hasRichCards -> item.reply to false
+                        else -> extractScannableAiLead(item.reply, item.uiBlocks)
+                    }
                 }
                 val baseReply = if (!hasExtraDetail || showFullRawText) item.reply else conciseLead
                 val displayReply = if (isStreaming) {
@@ -609,28 +614,73 @@ private fun AiUiBlockCard(
                             )
                         }
                     }
+                    val isBookable = block.bookable != false && block.coverageMatched != false
+                    when (block.coverageMatched) {
+                        true -> {
+                            Surface(
+                                shape = RoundedCornerShape(HcRadius.sm),
+                                color = scheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "Phục vụ khu vực bạn",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        false -> {
+                            Surface(
+                                shape = RoundedCornerShape(HcRadius.sm),
+                                color = scheme.tertiaryContainer
+                            ) {
+                                Text(
+                                    text = "Ngoài khu vực phục vụ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        null -> Unit
+                    }
+                    if (block.slotVerified == false) {
+                        Text(
+                            text = "Chưa xác nhận lịch trống theo giờ cụ thể — vui lòng chọn khung giờ phù hợp khi đặt.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
                     if (!block.resourceId.isNullOrBlank()) {
                         Spacer(Modifier.height(HcSpacing.xs))
-                        Button(
-                            onClick = {
-                                onNavigateNative(
-                                    AiNativeDestination.ServiceBooking(
-                                        serviceId = block.resourceId,
-                                        providerId = block.providerId,
-                                        deviceId = confirmedDeviceId
+                        if (isBookable) {
+                            Button(
+                                onClick = {
+                                    onNavigateNative(
+                                        AiNativeDestination.ServiceBooking(
+                                            serviceId = block.resourceId,
+                                            providerId = block.providerId,
+                                            deviceId = confirmedDeviceId
+                                        )
                                     )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(HcTouchTarget.buttonHeight),
+                                shape = RoundedCornerShape(HcRadius.md),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = scheme.primary,
+                                    contentColor = scheme.onPrimary
                                 )
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(HcTouchTarget.buttonHeight),
-                            shape = RoundedCornerShape(HcRadius.md),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = scheme.primary,
-                                contentColor = scheme.onPrimary
+                            ) {
+                                Text("Đặt lịch ngay")
+                            }
+                        } else {
+                            Text(
+                                text = "Ngoài khu vực phục vụ — chỉ hiển thị tham khảo",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = scheme.onSurfaceVariant
                             )
-                        ) {
-                            Text("Đặt lịch ngay")
                         }
                         OutlinedButton(
                             onClick = { onNavigateNative(AiNativeDestination.ServiceDetail(block.resourceId)) },

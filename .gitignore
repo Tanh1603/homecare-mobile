@@ -24,3 +24,5 @@ google-services.json
 .settings/
 .project
 .classpath
+
+.kotlin/
