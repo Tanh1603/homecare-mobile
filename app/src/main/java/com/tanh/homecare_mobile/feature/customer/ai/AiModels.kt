@@ -18,6 +18,7 @@ data class AiTurnInputDto(
     val message: String,
     @SerialName("address_id") val addressId: String? = null,
     @SerialName("new_task") val newTask: Boolean = false,
+    @SerialName("retry_failed") val retryFailed: Boolean = false,
     @SerialName("turn_type") val turnType: String = "text",
     @SerialName("selection_kind") val selectionKind: String? = null,
     @SerialName("selected_ref") val selectedRef: String? = null,
@@ -74,7 +75,8 @@ data class AiUiBlockDto(
     @SerialName("due_on") val dueOn: String? = null,
     @SerialName("ends_on") val endsOn: String? = null,
     @SerialName("cadence_months") val cadenceMonths: Int? = null,
-    @SerialName("scheduled_start") val scheduledStart: String? = null
+    @SerialName("scheduled_start") val scheduledStart: String? = null,
+    val items: List<String> = emptyList()
 )
 
 @Serializable
