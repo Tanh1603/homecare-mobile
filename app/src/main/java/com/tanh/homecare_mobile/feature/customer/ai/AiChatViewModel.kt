@@ -705,6 +705,36 @@ class AiChatViewModel(
         }
     }
 
+    fun retryFailedTurn(turn: AiChatMessageItem) {
+        val state = _uiState.value
+        if (state.isBusy) return
+        val convId = state.conversationId ?: return
+        val input = AiTurnInputDto(
+            messageId = turn.messageId,
+            expectedVersion = state.conversationVersion,
+            message = turn.prompt,
+            retryFailed = true,
+            attachments = turn.attachments
+        )
+        updateTurnByMessageId(turn.messageId) {
+            it.copy(
+                status = "QUEUED",
+                reply = "",
+                uiBlocks = emptyList(),
+                isPartial = false,
+                errorMessage = null
+            )
+        }
+        _uiState.update {
+            it.copy(
+                runPhase = AiRunPhase.SUBMITTING,
+                errorMessage = null,
+                pendingRetrySubmission = null
+            )
+        }
+        executeSubmission(convId, input)
+    }
+
     fun reconnectActiveRun() {
         val state = _uiState.value
         val convId = state.conversationId ?: return
@@ -1170,7 +1200,11 @@ class AiChatViewModel(
                     uiBlocks = run.uiBlocks.ifEmpty { turn.uiBlocks },
                     status = run.status,
                     isPartial = run.status != "COMPLETED" && durableReply.isNotBlank(),
-                    errorMessage = if (run.status == "FAILED") "Không thể hoàn tất phản hồi." else null
+                    errorMessage = when (run.status) {
+                        "FAILED" -> run.reply?.takeIf { it.isNotBlank() } ?: "Không thể hoàn tất phản hồi."
+                        "TIMED_OUT" -> run.reply?.takeIf { it.isNotBlank() } ?: "Lượt xử lý đã quá thời gian chờ. Bạn có thể thử gửi lại."
+                        else -> null
+                    }
                 )
             }
             _uiState.update {
@@ -1279,7 +1313,7 @@ class AiChatViewModel(
         val SUPPORTED_IMAGE_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         const val DEFAULT_IMAGE_PROMPT = "Hãy giúp tôi chẩn đoán sự cố qua hình ảnh này."
         private const val MAX_AUTO_RECONNECTS = 2
-        private val TERMINAL_STATUSES = setOf("COMPLETED", "FAILED", "CANCELLED")
+        private val TERMINAL_STATUSES = setOf("COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT")
     }
 }
 
@@ -1296,6 +1330,10 @@ private fun AiMessageTurnDto.toChatItem(): AiChatMessageItem = AiChatMessageItem
     uiBlocks = uiBlocks,
     status = status,
     isPartial = status != "COMPLETED" && !reply.isNullOrBlank(),
-    errorMessage = if (status == "FAILED") "Không thể hoàn tất phản hồi." else null,
+    errorMessage = when (status) {
+        "FAILED" -> reply?.takeIf { it.isNotBlank() } ?: "Không thể hoàn tất phản hồi."
+        "TIMED_OUT" -> reply?.takeIf { it.isNotBlank() } ?: "Lượt xử lý đã quá thời gian chờ. Bạn có thể thử gửi lại."
+        else -> null
+    },
     hasImageAttachment = attachments.isNotEmpty()
 )

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -114,6 +117,7 @@ fun AiTurnItem(
     onConfirmAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
     onNavigateNative: (AiNativeDestination) -> Unit,
     onOpenAddressBook: () -> Unit,
+    onQuickPrompt: (String) -> Unit = {},
     onRetryFailedTurn: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -248,19 +252,16 @@ fun AiTurnItem(
                 )
             }
 
-            if (item.reply.isNotBlank()) {
+            if (item.reply.isNotBlank() && item.status != "FAILED" && item.status != "TIMED_OUT") {
                 val isStreaming = isActiveTurn && runPhase == AiRunPhase.STREAMING
-                val hasDiagnosticCard = item.status == "COMPLETED" &&
-                    item.uiBlocks.any { it.type == "diagnostic_card" }
-                val hasPlanCards = item.status == "COMPLETED" &&
-                    item.uiBlocks.any { it.type == "maintenance_plan" }
-                val baseReply = when {
-                    hasDiagnosticCard && item.reply.trimStart().startsWith("Đánh giá sơ bộ thiết bị") ->
-                        "Mình đã phân tích sơ bộ từ thông tin và hình ảnh bạn gửi:"
-                    hasPlanCards && item.reply.contains("Kế hoạch bảo dưỡng") ->
-                        "Dưới đây là kế hoạch bảo dưỡng đề xuất cho các thiết bị của bạn:"
-                    else -> item.reply
+                var showFullRawText by rememberSaveable(item.messageId) { mutableStateOf(false) }
+                val hasRichCards = item.status == "COMPLETED" &&
+                    item.uiBlocks.any { it.type in RICH_DATA_CARD_TYPES }
+                val (conciseLead, hasExtraDetail) = remember(item.reply, hasRichCards, item.uiBlocks) {
+                    if (!hasRichCards) item.reply to false
+                    else extractScannableAiLead(item.reply, item.uiBlocks)
                 }
+                val baseReply = if (!hasExtraDetail || showFullRawText) item.reply else conciseLead
                 val displayReply = if (isStreaming) {
                     val blink = rememberInfiniteTransition(label = "stream_cursor")
                     val cursorAlpha by blink.animateFloat(
@@ -278,6 +279,14 @@ fun AiTurnItem(
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurface
                 )
+                if (!isStreaming && hasExtraDetail) {
+                    Text(
+                        text = if (showFullRawText) "Thu gọn về dạng thẻ" else "Xem chi tiết dạng văn bản",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.primary,
+                        modifier = Modifier.clickable { showFullRawText = !showFullRawText }
+                    )
+                }
             }
 
             if (isActiveTurn && item.reply.isNotBlank() && runPhase != AiRunPhase.IDLE) {
@@ -354,7 +363,8 @@ fun AiTurnItem(
                             onEditAction = onEditAction,
                             onCancelAction = onCancelAction,
                             onConfirmAction = onConfirmAction,
-                            onNavigateNative = onNavigateNative
+                            onNavigateNative = onNavigateNative,
+                            onQuickPrompt = onQuickPrompt
                         )
                     }
                 }
@@ -470,7 +480,8 @@ private fun AiUiBlockCard(
     onEditAction: (actionKey: String, editing: Boolean) -> Unit = { _, _ -> },
     onCancelAction: (actionKey: String) -> Unit = {},
     onConfirmAction: (actionKey: String, block: AiUiBlockDto, draft: MaintenanceActionDraft?) -> Unit = { _, _, _ -> },
-    onNavigateNative: (AiNativeDestination) -> Unit
+    onNavigateNative: (AiNativeDestination) -> Unit,
+    onQuickPrompt: (String) -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
     when (block.type) {
@@ -767,7 +778,10 @@ private fun AiUiBlockCard(
 
         "order_card", "quotation_card" -> {
             val icon = if (block.type == "order_card") Icons.AutoMirrored.Filled.ReceiptLong else Icons.Default.RequestQuote
-            val metaLine = listOfNotNull(block.subtitle, block.status).joinToString(" · ")
+            val metaLine = listOfNotNull(
+                humanizeAiStatus(block.subtitle),
+                humanizeAiStatus(block.status)
+            ).joinToString(" · ")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(HcRadius.md),
@@ -841,7 +855,7 @@ private fun AiUiBlockCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(HcRadius.md),
                 color = if (isHazard) scheme.errorContainer.copy(alpha = 0.4f) else scheme.surface,
-                border = BorderStroke(1.dp, if (isHazard) scheme.error else scheme.outlineVariant)
+                border = BorderStroke(if (isHazard) 2.dp else 1.dp, if (isHazard) scheme.error else scheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(HcSpacing.base),
@@ -877,13 +891,13 @@ private fun AiUiBlockCard(
                         }
                     }
                     if (block.observations.isNotEmpty()) {
-                        Text("Quan sát:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Triệu chứng ghi nhận:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         block.observations.forEach { obs ->
                             Text("• $obs", style = MaterialTheme.typography.bodySmall, color = scheme.onSurface)
                         }
                     }
                     if (block.possibleCauses.isNotEmpty()) {
-                        Text("Nguyên nhân có thể (chưa kết luận):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Nguyên nhân giả định:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         block.possibleCauses.forEach { cause ->
                             Text("• $cause", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                         }
@@ -1361,12 +1375,12 @@ private fun AiUiBlockCard(
                 else -> Icons.Default.Build
             }
             val metaLine = listOfNotNull(
-                block.subtitle,
+                humanizeAiStatus(block.subtitle),
                 block.endsOn?.let { "Hạn đến: $it" },
                 block.dueOn?.let { "Hạn bảo dưỡng: $it" },
                 block.cadenceMonths?.let { "Chu kỳ $it tháng" },
                 block.scheduledStart?.let { "Lịch hẹn: $it" },
-                block.status
+                humanizeAiStatus(block.status)
             ).joinToString(" · ")
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -1387,7 +1401,7 @@ private fun AiUiBlockCard(
                         )
                         Spacer(Modifier.width(HcSpacing.sm))
                         Text(
-                            text = block.title,
+                            text = humanizeAiStatus(block.title).orEmpty(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface
@@ -1412,5 +1426,115 @@ private fun AiUiBlockCard(
                 }
             }
         }
+
+        "quick_replies" -> {
+            if (block.items.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
+                    if (block.title.isNotBlank()) {
+                        Text(
+                            text = "${block.title}:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)) {
+                        items(block.items) { suggestion ->
+                            AssistChip(
+                                onClick = { onQuickPrompt(suggestion) },
+                                label = {
+                                    Text(
+                                        text = suggestion,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
+}
+
+private val RICH_DATA_CARD_TYPES = setOf(
+    "service_card",
+    "product_card",
+    "warranty_card",
+    "maintenance_card",
+    "booking_card",
+    "order_card",
+    "quotation_card",
+    "diagnostic_card",
+    "maintenance_plan"
+)
+
+private val AI_VI_STATUS_LABELS = mapOf(
+    "PENDING" to "Chờ xử lý",
+    "PENDING_CONFIRMATION" to "Chờ xác nhận",
+    "CONFIRMED" to "Đã xác nhận",
+    "PROCESSING" to "Đang xử lý",
+    "SHIPPING" to "Đang giao hàng",
+    "SHIPPED" to "Đã xuất kho",
+    "DELIVERED" to "Đã giao hàng",
+    "FULFILLED" to "Đã hoàn tất giao hàng",
+    "COMPLETED" to "Hoàn tất",
+    "CANCELLED" to "Đã hủy",
+    "REFUNDED" to "Đã hoàn tiền",
+    "RETURN_REQUESTED" to "Đang yêu cầu trả hàng",
+    "ASSIGNED" to "Đã điều phối",
+    "IN_PROGRESS" to "Đang thực hiện",
+    "ACTIVE" to "Đang hoạt động",
+    "INACTIVE" to "Ngừng hoạt động",
+    "EXPIRED" to "Đã hết hạn",
+    "VALID" to "Còn hiệu lực",
+    "PRODUCT_MANUFACTURER" to "Bảo hành nhà sản xuất",
+    "SERVICE_WARRANTY" to "Bảo hành dịch vụ",
+    "MANUFACTURER" to "Nhà sản xuất",
+    "PROVIDER" to "Đơn vị dịch vụ",
+    "VERIFIED" to "Đã xác minh",
+    "UNVERIFIED" to "Chưa xác minh"
+)
+
+private fun humanizeAiStatus(raw: String?): String? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return AI_VI_STATUS_LABELS[trimmed] ?: trimmed
+}
+
+private fun extractScannableAiLead(
+    rawReply: String,
+    blocks: List<AiUiBlockDto>
+): Pair<String, Boolean> {
+    val paragraphs = rawReply.trim().split(Regex("\\n{2,}")).map { it.trim() }.filter { it.isNotEmpty() }
+    val bulletPrefixes = listOf(
+        "Dịch vụ", "Đơn hàng", "Chi tiết đơn hàng", "Lịch hẹn", "Báo giá",
+        "Hồ sơ bảo hành", "Lịch bảo dưỡng", "Sản phẩm", "Thiết bị", "Đánh giá sơ bộ thiết bị"
+    )
+    val leadParagraphs = mutableListOf<String>()
+    for (para in paragraphs) {
+        val isBulletDump = para.contains("\n• ") ||
+            para.startsWith("• ") ||
+            para.startsWith("- ") ||
+            para.matches(Regex("^Trang\\s+\\d+/\\d+\\.?$", RegexOption.IGNORE_CASE)) ||
+            bulletPrefixes.any { para.startsWith(it, ignoreCase = true) } ||
+            para.startsWith("Bạn có thể mở thẻ bên dưới", ignoreCase = true)
+        if (isBulletDump) {
+            if (leadParagraphs.isNotEmpty()) break
+            continue
+        }
+        leadParagraphs.add(para)
+        if (leadParagraphs.size >= 2) break
+    }
+    if (leadParagraphs.isEmpty()) {
+        val isHazard = blocks.any { it.type == "diagnostic_card" && it.safetyStatus == "hazard" }
+        val fallback = if (isHazard) {
+            "Cảnh báo an toàn: vui lòng thực hiện ngay các bước bảo vệ bên dưới trước khi tiếp tục."
+        } else {
+            "Dưới đây là thông tin chi tiết được truy xuất từ hệ thống HomeCare:"
+        }
+        return fallback to (rawReply.length > 80)
+    }
+    val lead = leadParagraphs.joinToString("\n\n")
+    return lead to (rawReply.length > lead.length + 40)
 }

@@ -430,11 +430,21 @@ fun AiAssistantScreen(
                                         viewModel.onNativeHandoffOpened(AiNativeDestination.AddressBook)
                                         onNavigateNative(AiNativeDestination.AddressBook)
                                     },
-                                    onRetryFailedTurn = if (
-                                        uiState.pendingRetrySubmission?.input?.messageId == turn.messageId &&
-                                        !uiState.isBusy
-                                    ) {
-                                        { viewModel.retryPendingSubmission() }
+                                    onQuickPrompt = { quickText ->
+                                        if (!uiState.isBusy) {
+                                            viewModel.sendTextMessage(overrideText = quickText)
+                                        }
+                                    },
+                                    onRetryFailedTurn = if (!uiState.isBusy) {
+                                        when {
+                                            uiState.pendingRetrySubmission?.input?.messageId == turn.messageId -> {
+                                                { viewModel.retryPendingSubmission() }
+                                            }
+                                            turn.status in setOf("FAILED", "TIMED_OUT", "CANCELLED") -> {
+                                                { viewModel.retryFailedTurn(turn) }
+                                            }
+                                            else -> null
+                                        }
                                     } else {
                                         null
                                     }
