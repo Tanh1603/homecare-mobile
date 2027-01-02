@@ -242,7 +242,11 @@ internal fun slotsFromSuggestedWindows(
         val startCal = Calendar.getInstance(tz).apply { timeInMillis = startMs }
         val winIsoDate = dateFmt.format(startCal.time)
         if (winIsoDate != isoDate) {
-            if (winIsoDate > isoDate && (nextAvailableIsoDate == null || winIsoDate < nextAvailableIsoDate)) {
+            if (
+                winIsoDate > isoDate &&
+                endMs - startMs >= safeDuration * 60_000L &&
+                (nextAvailableIsoDate == null || winIsoDate < nextAvailableIsoDate)
+            ) {
                 nextAvailableIsoDate = winIsoDate
             }
             continue

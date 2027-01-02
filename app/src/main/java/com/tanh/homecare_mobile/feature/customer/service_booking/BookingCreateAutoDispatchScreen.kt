@@ -182,10 +182,18 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 it.wardCode == normalizedSelectedWard
         }
         ?.availability
+    val isMatchingError = (serviceAvailabilityState as? ServiceAvailabilityUiState.Error)?.let { err ->
+        err.serviceId.isEmpty() || (
+            err.serviceId == selectedServiceId &&
+                err.dateIso == customIsoDate &&
+                err.provinceCode == normalizedSelectedProvince &&
+                err.wardCode == normalizedSelectedWard
+            )
+    } == true
     val isDayAvailabilityLoading = useCustomSchedule &&
         BookingViewModel.isValidUuid(selectedServiceId) &&
         loadedDayAvailability == null &&
-        serviceAvailabilityState !is ServiceAvailabilityUiState.Error
+        !isMatchingError
     val derivedDayAvailability = remember(
         loadedDayAvailability, customIsoDate, selectedService?.estimatedDurationMinutes, isWindowRange
     ) {
@@ -205,8 +213,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     }
     val availableCustomSlots = when {
         derivedDayAvailability != null -> derivedDayAvailability.slots
-        serviceAvailabilityState is ServiceAvailabilityUiState.Error ||
-            !BookingViewModel.isValidUuid(selectedServiceId) -> fallbackCustomSlots
+        isMatchingError || !BookingViewModel.isValidUuid(selectedServiceId) -> fallbackCustomSlots
         else -> emptyList()
     }
     val selectedCustomHourSlot = availableCustomSlots.firstOrNull {

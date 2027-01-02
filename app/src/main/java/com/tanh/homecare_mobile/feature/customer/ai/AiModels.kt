@@ -97,12 +97,6 @@ data class AiConversationDto(
 )
 
 @Serializable
-data class AiConversationUpdateDto(
-    val title: String? = null,
-    val pinned: Boolean? = null
-)
-
-@Serializable
 data class AiDeleteConversationResponseDto(
     val deleted: Boolean = true
 )

@@ -1029,4 +1029,80 @@ class AiAssistantUnitTest {
         val delRes = repo.deleteConversation("c-1")
         assertTrue(delRes is AiResult.Success)
     }
+
+    @Test
+    fun deleteRacesWithLoadAndConcurrentDeleteRollbackNeverResurrectsSucceededDelete() = runTest {
+        val listGate = kotlinx.coroutines.CompletableDeferred<AiResult<List<AiConversationDto>>>()
+        val delC1Gate = kotlinx.coroutines.CompletableDeferred<AiResult<Unit>>()
+        val delC2Gate = kotlinx.coroutines.CompletableDeferred<AiResult<Unit>>()
+        val store = listOf(
+            AiConversationDto(id = "c-1", version = 1, title = "Một", updatedAt = "2026-12-28T10:00:00Z"),
+            AiConversationDto(id = "c-2", version = 1, title = "Hai", updatedAt = "2026-12-28T09:00:00Z")
+        )
+        var listCalls = 0
+        val repo = object : AiRepository {
+            override suspend fun createConversation() = AiResult.Success(AiConversationDto(id = "c-new", version = 0))
+            override suspend fun listConversations(limit: Int) = listConversations(limit, null)
+            override suspend fun listConversations(limit: Int, query: String?): AiResult<List<AiConversationDto>> {
+                listCalls++
+                return if (listCalls == 1) AiResult.Success(store) else listGate.await()
+            }
+            override suspend fun deleteConversation(conversationId: String): AiResult<Unit> = when (conversationId) {
+                "c-1" -> delC1Gate.await()
+                "c-2" -> delC2Gate.await()
+                else -> AiResult.Success(Unit)
+            }
+            override suspend fun getConversation(conversationId: String) = AiResult.Success(store.first())
+            override suspend fun listMessages(conversationId: String, limit: Int, beforeVersion: Int?) =
+                AiResult.Success(
+                    AiConversationMessagesDto(
+                        conversationId = conversationId,
+                        version = 1,
+                        busy = false,
+                        items = listOf(
+                            AiMessageTurnDto(
+                                runId = "r1",
+                                messageId = "m1",
+                                version = 1,
+                                prompt = "Hỏi c-1",
+                                reply = "Đáp c-1",
+                                status = "COMPLETED"
+                            )
+                        )
+                    )
+                )
+            override suspend fun createRun(conversationId: String, input: AiTurnInputDto) =
+                AiResult.Success(AiTurnViewDto(runId = "r", messageId = input.messageId, version = 1, status = "COMPLETED"))
+            override suspend fun getRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, status = "COMPLETED"))
+            override suspend fun cancelRun(conversationId: String, runId: String) =
+                AiResult.Success(AiTurnViewDto(runId = runId, messageId = "m", version = 1, status = "CANCELLED"))
+            override fun streamRun(conversationId: String, runId: String, lastEventId: String?) = flow<AiStreamEvent> {}
+        }
+
+        val vm = AiChatViewModel(repo)
+        vm.loadConversations()
+        advanceUntilIdle()
+        vm.openConversation("c-1")
+        advanceUntilIdle()
+        vm.onDraftChanged("Nháp c-1")
+
+        // Start stale background loadConversations(), then immediately delete c-1 (will fail) and c-2 (will succeed)
+        vm.loadConversations()
+        vm.deleteConversation("c-1")
+        vm.deleteConversation("c-2")
+        // Resolve c-2 delete OK first, then stale listGate, then fail c-1 delete
+        delC2Gate.complete(AiResult.Success(Unit))
+        listGate.complete(AiResult.Success(store))
+        delC1Gate.complete(AiResult.Failure(messageVi = "Không thể xóa c-1"))
+        advanceUntilIdle()
+
+        // c-2 MUST stay permanently deleted (never resurrected by c-1 rollback or stale loadConversations)
+        assertEquals(listOf("c-1"), vm.uiState.value.conversations.map { it.id })
+        // Active c-1 chat + draft MUST be restored since user stayed on the blank new chat
+        assertEquals("c-1", vm.uiState.value.conversationId)
+        assertEquals("Nháp c-1", vm.uiState.value.draftText)
+        assertEquals(1, vm.uiState.value.messages.size)
+        assertEquals("Không thể xóa c-1", vm.uiState.value.conversationActionError)
+    }
 }

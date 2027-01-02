@@ -35,7 +35,13 @@ sealed interface ServiceAvailabilityUiState {
         val provinceCode: String? = null,
         val wardCode: String? = null
     ) : ServiceAvailabilityUiState
-    data class Error(val message: String) : ServiceAvailabilityUiState
+    data class Error(
+        val message: String,
+        val serviceId: String = "",
+        val dateIso: String = "",
+        val provinceCode: String? = null,
+        val wardCode: String? = null
+    ) : ServiceAvailabilityUiState
 }
 
 sealed interface BookingCreateUiState {
@@ -519,7 +525,15 @@ class BookingViewModel(
                         wardCode = normalizedWard
                     )
                 },
-                onFailure = { ServiceAvailabilityUiState.Error(it.message ?: "Không thể tải lịch trống") }
+                onFailure = {
+                    ServiceAvailabilityUiState.Error(
+                        message = it.message ?: "Không thể tải lịch trống",
+                        serviceId = serviceId,
+                        dateIso = dateIso,
+                        provinceCode = normalizedProvince,
+                        wardCode = normalizedWard
+                    )
+                }
             )
         }
     }
