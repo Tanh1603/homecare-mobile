@@ -1,10 +1,12 @@
 package com.tanh.homecare_mobile.feature.customer.service_booking
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -287,6 +289,68 @@ class BookingViewModelTest {
         assertEquals("AWAITING_PROVIDER", viewModel.fallbackSelectionState.value?.getOrNull()?.status)
     }
 
+    @Test
+    fun loadServiceAvailabilityTracksProvinceWardCancelsStaleRequestAndHandlesErrors() = runTest {
+        advanceUntilIdle()
+        val svcUuid = "11111111-1111-1111-1111-111111111111"
+        val firstGate = CompletableDeferred<Result<ServiceAvailabilityDto>>()
+        val secondGate = CompletableDeferred<Result<ServiceAvailabilityDto>>()
+        fakeRepo.availabilityByDate["2027-01-03"] = firstGate
+        fakeRepo.availabilityByDate["2027-01-04"] = secondGate
+
+        // Start first request for 2027-01-03, province 79 and let it suspend in-flight
+        viewModel.loadServiceAvailability(svcUuid, "2027-01-03", provinceCode = "79", wardCode = "26734")
+        runCurrent()
+        assertTrue(viewModel.serviceAvailabilityState.value is ServiceAvailabilityUiState.Loading)
+
+        // Supersede with 2027-01-04, province 01 while first request is still in-flight
+        viewModel.loadServiceAvailability(svcUuid, "2027-01-04", provinceCode = "01", wardCode = " ")
+        runCurrent()
+
+        // Complete the newer request, then resolve the cancelled stale request
+        secondGate.complete(
+            Result.success(
+                ServiceAvailabilityDto(
+                    serviceId = svcUuid,
+                    providerId = "prv-10",
+                    date = "2027-01-04",
+                    coverageMatched = true,
+                    durationMinutes = 60
+                )
+            )
+        )
+        firstGate.complete(
+            Result.success(
+                ServiceAvailabilityDto(
+                    serviceId = svcUuid,
+                    providerId = "prv-10",
+                    date = "2027-01-03",
+                    coverageMatched = false,
+                    durationMinutes = 60
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        val loaded = viewModel.serviceAvailabilityState.value as ServiceAvailabilityUiState.Loaded
+        assertEquals("2027-01-04", loaded.availability.date)
+        assertEquals("01", loaded.provinceCode)
+        assertEquals(null, loaded.wardCode)
+
+        // Failure transitions cleanly to Error
+        val errGate = CompletableDeferred<Result<ServiceAvailabilityDto>>()
+        errGate.complete(Result.failure(IllegalStateException("Mạng chập chờn")))
+        fakeRepo.availabilityByDate["2027-01-05"] = errGate
+        viewModel.loadServiceAvailability(svcUuid, "2027-01-05", provinceCode = "79")
+        advanceUntilIdle()
+        val errState = viewModel.serviceAvailabilityState.value as ServiceAvailabilityUiState.Error
+        assertEquals("Mạng chập chờn", errState.message)
+
+        // clearServiceAvailability resets to Idle
+        viewModel.clearServiceAvailability()
+        assertTrue(viewModel.serviceAvailabilityState.value is ServiceAvailabilityUiState.Idle)
+    }
+
     private class FakeBookingRepository(
         private val services: List<ServiceOfferingDto>
     ) : BookingRepository {
@@ -296,6 +360,19 @@ class BookingViewModelTest {
         val bookingsByIdempotencyKey = mutableMapOf<String, BookingDto>()
         val quoteRequests = mutableListOf<Pair<CreateServiceRequestInput, String>>()
         var quoteResponse: ServiceRequestDto? = null
+        val availabilityByDate = mutableMapOf<String, CompletableDeferred<Result<ServiceAvailabilityDto>>>()
+
+        override suspend fun getServiceAvailability(
+            serviceId: String,
+            date: String?,
+            startsAt: String?,
+            endsAt: String?,
+            provinceCode: String?,
+            wardCode: String?
+        ): Result<ServiceAvailabilityDto> {
+            val gate = date?.let { availabilityByDate[it] }
+            return gate?.await() ?: Result.failure(UnsupportedOperationException())
+        }
 
         override suspend fun createServiceRequest(
             request: CreateServiceRequestInput,

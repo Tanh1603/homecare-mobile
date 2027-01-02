@@ -30,6 +30,9 @@ class AiChatViewModel(
     private var streamJob: Job? = null
     private var submitJob: Job? = null
     private var searchConversationsJob: Job? = null
+    private var loadConversationsJob: Job? = null
+    private var initialLoadJob: Job? = null
+    private var initialLoadAttempted = false
     private val draftsByConversation = mutableMapOf<String, Pair<String, List<AiPendingImageAttachment>>>()
     private var lastAppliedEventId: String? = null
     private var activeMessageId: String? = null
@@ -307,8 +310,59 @@ class AiChatViewModel(
         _uiState.update { it.copy(errorMessage = null) }
     }
 
-    fun startNewConversation() {
-        saveCurrentDraft()
+    fun clearConversationActionError() {
+        _uiState.update { it.copy(conversationActionError = null) }
+    }
+
+    /**
+     * Auto-resume the active/running or most recent conversation on first AI screen open.
+     * Shows chat shimmer skeleton instead of flashing Welcome -> jumping to history.
+     */
+    fun ensureInitialConversationLoaded() {
+        val current = _uiState.value
+        if (initialLoadAttempted || current.conversationId != null || current.messages.isNotEmpty()) {
+            return
+        }
+        initialLoadAttempted = true
+        _uiState.update { it.copy(isInitializing = true) }
+        initialLoadJob?.cancel()
+        initialLoadJob = viewModelScope.launch {
+            when (val res = repository.listConversations(limit = 50, query = null)) {
+                is AiResult.Success -> {
+                    val list = res.data
+                    // Guard BEFORE touching conversations so a slow boot never clobbers History search/CRUD.
+                    val latest = _uiState.value
+                    if (!latest.isInitializing || latest.conversationId != null || latest.messages.isNotEmpty()) {
+                        return@launch
+                    }
+                    _uiState.update {
+                        it.copy(
+                            conversations = list,
+                            conversationsError = null
+                        )
+                    }
+                    val target = list.firstOrNull { it.busy || !it.activeRunId.isNullOrBlank() }
+                        ?: list.firstOrNull()
+                    if (target != null) {
+                        openConversation(target.id)
+                    } else {
+                        _uiState.update { it.copy(isInitializing = false) }
+                    }
+                }
+                is AiResult.Failure -> {
+                    _uiState.update { it.copy(isInitializing = false) }
+                }
+            }
+        }
+    }
+
+    fun startNewConversation(saveDraft: Boolean = true) {
+        initialLoadAttempted = true
+        initialLoadJob?.cancel()
+        initialLoadJob = null
+        if (saveDraft) {
+            saveCurrentDraft()
+        }
         cancelLocalJobs()
         lastAppliedEventId = null
         activeMessageId = null
@@ -317,9 +371,11 @@ class AiChatViewModel(
         _uiState.update {
             it.copy(
                 conversationId = null,
+                conversationTitle = null,
                 conversationVersion = 0,
                 messages = emptyList(),
                 hasMoreHistory = false,
+                isInitializing = false,
                 isLoadingHistory = false,
                 historyError = null,
                 draftText = restored?.first ?: "",
@@ -343,8 +399,17 @@ class AiChatViewModel(
         draftsByConversation[key] = state.draftText to state.pendingImages
     }
 
+    private fun sortConversations(list: List<AiConversationDto>): List<AiConversationDto> =
+        list.sortedWith(
+            compareByDescending<AiConversationDto> { it.pinned }
+                .thenByDescending { it.updatedAt ?: "" }
+        )
+
     fun onConversationSearchChanged(query: String) {
-        _uiState.update { it.copy(conversationSearchQuery = query) }
+        initialLoadAttempted = true
+        initialLoadJob?.cancel()
+        initialLoadJob = null
+        _uiState.update { it.copy(conversationSearchQuery = query, isInitializing = false) }
         searchConversationsJob?.cancel()
         searchConversationsJob = viewModelScope.launch {
             delay(250L)
@@ -353,9 +418,19 @@ class AiChatViewModel(
     }
 
     fun loadConversations(query: String? = null) {
+        initialLoadAttempted = true
+        initialLoadJob?.cancel()
+        initialLoadJob = null
         val effectiveQuery = (query ?: _uiState.value.conversationSearchQuery).trim().takeIf { it.isNotEmpty() }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingConversations = true, conversationsError = null) }
+        loadConversationsJob?.cancel()
+        loadConversationsJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isInitializing = false,
+                    isLoadingConversations = true,
+                    conversationsError = null
+                )
+            }
             when (val res = repository.listConversations(limit = 50, query = effectiveQuery)) {
                 is AiResult.Success -> _uiState.update {
                     it.copy(
@@ -367,7 +442,8 @@ class AiChatViewModel(
                 is AiResult.Failure -> _uiState.update {
                     it.copy(
                         isLoadingConversations = false,
-                        conversationsError = res.messageVi
+                        conversationsError = if (it.conversations.isEmpty()) res.messageVi else null,
+                        conversationActionError = if (it.conversations.isNotEmpty()) res.messageVi else it.conversationActionError
                     )
                 }
             }
@@ -375,20 +451,48 @@ class AiChatViewModel(
     }
 
     fun togglePinConversation(conversationId: String, pinned: Boolean) {
+        val currentState = _uiState.value
+        if (conversationId in currentState.pendingConversationIds) return
+        val previousItem = currentState.conversations.firstOrNull { it.id == conversationId }
+        searchConversationsJob?.cancel()
+        loadConversationsJob?.cancel()
+        _uiState.update { state ->
+            val replaced = state.conversations.map {
+                if (it.id == conversationId) it.copy(pinned = pinned) else it
+            }
+            state.copy(
+                conversations = sortConversations(replaced),
+                isLoadingConversations = false,
+                pendingConversationIds = state.pendingConversationIds + conversationId,
+                conversationActionError = null
+            )
+        }
         viewModelScope.launch {
             when (val res = repository.updateConversation(conversationId, pinned = pinned)) {
                 is AiResult.Success -> {
                     val updated = res.data
                     _uiState.update { state ->
                         val replaced = state.conversations.map { if (it.id == conversationId) updated else it }
-                        val sorted = replaced.sortedWith(
-                            compareByDescending<AiConversationDto> { it.pinned }
-                                .thenByDescending { it.updatedAt ?: "" }
+                        state.copy(
+                            conversations = sortConversations(replaced),
+                            pendingConversationIds = state.pendingConversationIds - conversationId
                         )
-                        state.copy(conversations = sorted, conversationsError = null)
                     }
                 }
-                is AiResult.Failure -> _uiState.update { it.copy(conversationsError = res.messageVi) }
+                is AiResult.Failure -> _uiState.update { state ->
+                    val rolledBack = if (previousItem != null) {
+                        sortConversations(
+                            state.conversations.map { if (it.id == conversationId) previousItem else it }
+                        )
+                    } else {
+                        state.conversations
+                    }
+                    state.copy(
+                        conversations = rolledBack,
+                        pendingConversationIds = state.pendingConversationIds - conversationId,
+                        conversationActionError = res.messageVi
+                    )
+                }
             }
         }
     }
@@ -396,6 +500,25 @@ class AiChatViewModel(
     fun renameConversation(conversationId: String, newTitle: String) {
         val trimmed = newTitle.trim().take(120)
         if (trimmed.isEmpty()) return
+        val currentState = _uiState.value
+        if (conversationId in currentState.pendingConversationIds) return
+        val previousItem = currentState.conversations.firstOrNull { it.id == conversationId }
+        if (previousItem?.title?.trim() == trimmed) return
+        val previousTitle = currentState.conversationTitle
+        val isActive = currentState.conversationId == conversationId
+        searchConversationsJob?.cancel()
+        loadConversationsJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                conversations = state.conversations.map {
+                    if (it.id == conversationId) it.copy(title = trimmed) else it
+                },
+                conversationTitle = if (isActive) trimmed else state.conversationTitle,
+                isLoadingConversations = false,
+                pendingConversationIds = state.pendingConversationIds + conversationId,
+                conversationActionError = null
+            )
+        }
         viewModelScope.launch {
             when (val res = repository.updateConversation(conversationId, title = trimmed)) {
                 is AiResult.Success -> {
@@ -403,37 +526,115 @@ class AiChatViewModel(
                     _uiState.update { state ->
                         state.copy(
                             conversations = state.conversations.map { if (it.id == conversationId) updated else it },
-                            conversationsError = null
+                            conversationTitle = if (state.conversationId == conversationId) {
+                                updated.title?.takeIf { t -> t.isNotBlank() } ?: trimmed
+                            } else {
+                                state.conversationTitle
+                            },
+                            pendingConversationIds = state.pendingConversationIds - conversationId
                         )
                     }
                 }
-                is AiResult.Failure -> _uiState.update { it.copy(conversationsError = res.messageVi) }
+                is AiResult.Failure -> _uiState.update { state ->
+                    val rolledBack = if (previousItem != null) {
+                        state.conversations.map { if (it.id == conversationId) previousItem else it }
+                    } else {
+                        state.conversations
+                    }
+                    state.copy(
+                        conversations = rolledBack,
+                        conversationTitle = if (state.conversationId == conversationId) previousTitle else state.conversationTitle,
+                        pendingConversationIds = state.pendingConversationIds - conversationId,
+                        conversationActionError = res.messageVi
+                    )
+                }
             }
         }
     }
 
     fun deleteConversation(conversationId: String) {
+        val currentState = _uiState.value
+        if (conversationId in currentState.pendingConversationIds) return
+        val deletedItem = currentState.conversations.firstOrNull { it.id == conversationId }
+        val wasActive = currentState.conversationId == conversationId
+        val previousDraft = if (wasActive) {
+            currentState.draftText to currentState.pendingImages
+        } else {
+            draftsByConversation[conversationId]
+        }
+        val activeSnapshot = if (wasActive) currentState else null
+        searchConversationsJob?.cancel()
+        loadConversationsJob?.cancel()
+        draftsByConversation.remove(conversationId)
+        _uiState.update { state ->
+            state.copy(
+                conversations = state.conversations.filterNot { it.id == conversationId },
+                isLoadingConversations = false,
+                pendingConversationIds = state.pendingConversationIds + conversationId,
+                conversationActionError = null
+            )
+        }
+        if (wasActive) {
+            // Pass saveDraft = false so deleted active draft/image bytes never re-enter draftsByConversation.
+            startNewConversation(saveDraft = false)
+        }
         viewModelScope.launch {
             when (val res = repository.deleteConversation(conversationId)) {
                 is AiResult.Success -> {
-                    draftsByConversation.remove(conversationId)
-                    val wasActive = _uiState.value.conversationId == conversationId
                     _uiState.update { state ->
                         state.copy(
                             conversations = state.conversations.filterNot { it.id == conversationId },
-                            conversationsError = null
+                            pendingConversationIds = state.pendingConversationIds - conversationId
                         )
                     }
-                    if (wasActive) {
-                        startNewConversation()
+                }
+                is AiResult.Failure -> {
+                    _uiState.update { state ->
+                        val restoredList = if (deletedItem != null && state.conversations.none { it.id == conversationId }) {
+                            sortConversations(state.conversations + deletedItem)
+                        } else {
+                            state.conversations
+                        }
+                        val canRestoreActive = activeSnapshot != null &&
+                            state.conversationId == null &&
+                            state.messages.isEmpty() &&
+                            state.draftText.isEmpty() &&
+                            state.pendingImages.isEmpty()
+                        if (!canRestoreActive && previousDraft != null &&
+                            (previousDraft.first.isNotEmpty() || previousDraft.second.isNotEmpty())
+                        ) {
+                            draftsByConversation[conversationId] = previousDraft
+                        }
+                        if (canRestoreActive) {
+                            state.copy(
+                                conversations = restoredList,
+                                conversationId = activeSnapshot.conversationId,
+                                conversationTitle = activeSnapshot.conversationTitle,
+                                conversationVersion = activeSnapshot.conversationVersion,
+                                messages = activeSnapshot.messages,
+                                hasMoreHistory = activeSnapshot.hasMoreHistory,
+                                draftText = activeSnapshot.draftText,
+                                pendingImages = activeSnapshot.pendingImages,
+                                pendingConversationIds = state.pendingConversationIds - conversationId,
+                                conversationActionError = res.messageVi
+                            )
+                        } else {
+                            state.copy(
+                                conversations = restoredList,
+                                pendingConversationIds = state.pendingConversationIds - conversationId,
+                                conversationActionError = res.messageVi
+                            )
+                        }
                     }
                 }
-                is AiResult.Failure -> _uiState.update { it.copy(conversationsError = res.messageVi) }
             }
         }
     }
 
     fun openConversation(conversationId: String, preserveError: Boolean = false) {
+        initialLoadAttempted = true
+        initialLoadJob?.cancel()
+        initialLoadJob = null
         if (_uiState.value.conversationId != conversationId) {
             saveCurrentDraft()
         }
@@ -442,11 +643,18 @@ class AiChatViewModel(
         activeMessageId = null
         completedTelemetryRunIds.clear()
         val restored = draftsByConversation[conversationId]
+        val knownTitle = _uiState.value.conversations
+            .firstOrNull { it.id == conversationId }
+            ?.let { conv ->
+                conv.title?.takeIf { it.isNotBlank() } ?: conv.preview?.takeIf { it.isNotBlank() }
+            }
         _uiState.update {
             it.copy(
                 conversationId = conversationId,
+                conversationTitle = knownTitle ?: it.conversationTitle?.takeIf { _ -> it.conversationId == conversationId },
                 messages = emptyList(),
                 hasMoreHistory = false,
+                isInitializing = false,
                 isLoadingHistory = true,
                 isLoadingOlderHistory = false,
                 historyError = null,
@@ -470,12 +678,15 @@ class AiChatViewModel(
                     // Ignore stale response if user switched conversations while loading
                     if (_uiState.value.conversationId != conversationId) return@launch
                     val mapped = data.items.map { it.toChatItem() }
+                    val derivedTitle = mapped.firstOrNull()?.prompt?.trim()?.take(80)?.takeIf { it.isNotBlank() }
                     _uiState.update {
                         it.copy(
                             conversationId = data.conversationId,
+                            conversationTitle = it.conversationTitle?.takeIf { t -> t.isNotBlank() } ?: derivedTitle,
                             conversationVersion = data.version,
                             messages = mapped,
                             hasMoreHistory = data.hasMore,
+                            isInitializing = false,
                             isLoadingHistory = false,
                             historyError = null
                         )
@@ -676,6 +887,7 @@ class AiChatViewModel(
                     _uiState.update {
                         it.copy(
                             conversationId = convId,
+                            conversationTitle = it.conversationTitle ?: pending.input.message.trim().take(80),
                             conversationVersion = version
                         )
                     }
@@ -822,6 +1034,7 @@ class AiChatViewModel(
                         _uiState.update {
                             it.copy(
                                 conversationId = convId,
+                                conversationTitle = it.conversationTitle ?: prompt.trim().take(80),
                                 conversationVersion = expectedVersion
                             )
                         }
@@ -1303,6 +1516,9 @@ class AiChatViewModel(
     }
 
     override fun onCleared() {
+        initialLoadJob?.cancel()
+        loadConversationsJob?.cancel()
+        searchConversationsJob?.cancel()
         cancelLocalJobs()
         super.onCleared()
     }

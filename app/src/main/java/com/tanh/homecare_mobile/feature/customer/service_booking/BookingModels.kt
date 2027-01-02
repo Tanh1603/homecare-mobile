@@ -224,6 +224,39 @@ data class AvailabilityPreviewDto(
 )
 
 @Serializable
+data class ServiceOperatingBoundsDto(
+    val earliestStart: String? = null,
+    val latestEnd: String? = null
+)
+
+@Serializable
+data class ServiceRequestedWindowDto(
+    val startsAt: String? = null,
+    val endsAt: String? = null,
+    val available: Boolean = false,
+    val reason: String? = null
+)
+
+@Serializable
+data class ServiceSuggestedWindowDto(
+    val startsAt: String = "",
+    val endsAt: String = ""
+)
+
+@Serializable
+data class ServiceAvailabilityDto(
+    val serviceId: String = "",
+    val providerId: String = "",
+    val timezone: String = "Asia/Ho_Chi_Minh",
+    val date: String = "",
+    val coverageMatched: Boolean = true,
+    val durationMinutes: Int = 60,
+    val operatingBounds: ServiceOperatingBoundsDto? = null,
+    val requestedWindow: ServiceRequestedWindowDto? = null,
+    val suggestedWindows: List<ServiceSuggestedWindowDto> = emptyList()
+)
+
+@Serializable
 data class IssueMediaUrlDto(
     val mediaId: String,
     val url: String

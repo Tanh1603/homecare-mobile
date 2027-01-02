@@ -47,6 +47,16 @@ interface BookingApiService {
         @Path("serviceId") serviceId: String
     ): Response<ApiEnvelope<ServiceOfferingDto>>
 
+    @GET("services/{serviceId}/availability")
+    suspend fun getServiceAvailability(
+        @Path("serviceId") serviceId: String,
+        @Query("date") date: String? = null,
+        @Query("startsAt") startsAt: String? = null,
+        @Query("endsAt") endsAt: String? = null,
+        @Query("provinceCode") provinceCode: String? = null,
+        @Query("wardCode") wardCode: String? = null
+    ): Response<ApiEnvelope<ServiceAvailabilityDto>>
+
     @GET("providers")
     suspend fun listProviders(
         @Query("page") page: Int = 1,

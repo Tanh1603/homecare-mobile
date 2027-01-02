@@ -40,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -47,6 +48,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -111,6 +113,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     val createState by viewModel.createState.collectAsState()
     val catalogState by viewModel.catalogState.collectAsState()
     val availabilityState by viewModel.availabilityPreviewState.collectAsState()
+    val serviceAvailabilityState by viewModel.serviceAvailabilityState.collectAsState()
 
     val hasValidInitialService = remember(serviceId) { BookingViewModel.isValidUuid(serviceId) }
     var selectedServiceId by remember(serviceId, catalogState.services) {
@@ -162,8 +165,56 @@ fun Modifier.BookingCreateAutoDispatchScreen(
     val upcomingDays = remember(bookingWindowAnchorMillis) {
         buildUpcomingBookingDays(bookingWindowAnchorMillis)
     }
-    val availableCustomSlots = remember(bookingWindowAnchorMillis, customDayOffset, isWindowRange) {
+    val customIsoDate = remember(bookingWindowAnchorMillis, customDayOffset) {
+        isoDateForDayOffset(bookingWindowAnchorMillis, customDayOffset)
+    }
+    val selectedAddressObj = savedAddresses.firstOrNull { it.id == selectedAddressId }
+    val normalizedSelectedProvince = selectedAddressObj?.provinceCode?.takeIf { it.isNotBlank() }
+    val normalizedSelectedWard = selectedAddressObj?.wardCode?.takeIf { it.isNotBlank() }
+    val fallbackCustomSlots = remember(bookingWindowAnchorMillis, customDayOffset, isWindowRange) {
         availableHourSlotsForDay(bookingWindowAnchorMillis, customDayOffset, isWindowRange = isWindowRange)
+    }
+    val loadedDayAvailability = (serviceAvailabilityState as? ServiceAvailabilityUiState.Loaded)
+        ?.takeIf {
+            it.availability.date == customIsoDate &&
+                it.availability.serviceId == selectedServiceId &&
+                it.provinceCode == normalizedSelectedProvince &&
+                it.wardCode == normalizedSelectedWard
+        }
+        ?.availability
+    val isMatchingError = (serviceAvailabilityState as? ServiceAvailabilityUiState.Error)?.let { err ->
+        err.serviceId.isEmpty() || (
+            err.serviceId == selectedServiceId &&
+                err.dateIso == customIsoDate &&
+                err.provinceCode == normalizedSelectedProvince &&
+                err.wardCode == normalizedSelectedWard
+            )
+    } == true
+    val isDayAvailabilityLoading = useCustomSchedule &&
+        BookingViewModel.isValidUuid(selectedServiceId) &&
+        loadedDayAvailability == null &&
+        !isMatchingError
+    val derivedDayAvailability = remember(
+        loadedDayAvailability, customIsoDate, selectedService?.estimatedDurationMinutes, isWindowRange
+    ) {
+        loadedDayAvailability?.let { avail ->
+            if (!avail.coverageMatched) {
+                DerivedAvailabilitySlots(slots = emptyList(), nextAvailableIsoDate = null)
+            } else {
+                slotsFromSuggestedWindows(
+                    isoDate = customIsoDate,
+                    suggestedWindows = avail.suggestedWindows,
+                    durationMinutes = avail.durationMinutes.takeIf { it > 0 }
+                        ?: (selectedService?.estimatedDurationMinutes ?: 60),
+                    isWindowRange = isWindowRange
+                )
+            }
+        }
+    }
+    val availableCustomSlots = when {
+        derivedDayAvailability != null -> derivedDayAvailability.slots
+        isMatchingError || !BookingViewModel.isValidUuid(selectedServiceId) -> fallbackCustomSlots
+        else -> emptyList()
     }
     val selectedCustomHourSlot = availableCustomSlots.firstOrNull {
         it.startHour * 60 + it.startMinute == customStartTotalMinutes
@@ -210,6 +261,31 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 isUploadingIssueMedia = false
                 issueMediaUploadProgress = 0
             }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.clearServiceAvailability()
+        }
+    }
+
+    LaunchedEffect(
+        useCustomSchedule,
+        selectedServiceId,
+        customIsoDate,
+        selectedAddressObj?.provinceCode,
+        selectedAddressObj?.wardCode
+    ) {
+        if (useCustomSchedule && BookingViewModel.isValidUuid(selectedServiceId)) {
+            viewModel.loadServiceAvailability(
+                serviceId = selectedServiceId,
+                dateIso = customIsoDate,
+                provinceCode = selectedAddressObj?.provinceCode,
+                wardCode = selectedAddressObj?.wardCode
+            )
+        } else {
+            viewModel.clearServiceAvailability()
         }
     }
 
@@ -546,12 +622,55 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                             )
                         }
                     }
-                    if (availableCustomSlots.isEmpty()) {
+                    loadedDayAvailability?.operatingBounds?.let { bounds ->
+                        val startStr = bounds.earliestStart
+                        val endStr = bounds.latestEnd
+                        if (!startStr.isNullOrBlank() && !endStr.isNullOrBlank()) {
+                            Text(
+                                text = "Giờ phục vụ thực tế trong ngày: $startStr–$endStr",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (isDayAvailabilityLoading) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = "Đang kiểm tra khung giờ trống…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else if (loadedDayAvailability != null && !loadedDayAvailability.coverageMatched) {
                         Text(
-                            text = "Hôm nay đã hết khung giờ nhận lịch, vui lòng chọn ngày mai hoặc ngày khác.",
+                            text = "Địa chỉ đã chọn hiện nằm ngoài khu vực phục vụ của dịch vụ này.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
+                    } else if (availableCustomSlots.isEmpty()) {
+                        Text(
+                            text = if (loadedDayAvailability != null && loadedDayAvailability.operatingBounds == null) {
+                                "Đơn vị chưa có ca làm việc khả dụng trong ngày đã chọn."
+                            } else {
+                                "Ngày đã chọn hiện đã hết khung giờ trống, vui lòng chọn ngày khác."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        val nextIso = derivedDayAvailability?.nextAvailableIsoDate
+                        val nextOffset = nextIso?.let { dayOffsetForIsoDate(bookingWindowAnchorMillis, it) }
+                        if (nextIso != null && nextOffset != null && nextOffset in 0 until MAX_BOOKING_HORIZON_DAYS) {
+                            OutlinedButton(
+                                onClick = { customDayOffset = nextOffset }
+                            ) {
+                                val display = nextIso.split("-").reversed().joinToString("/")
+                                Text("Chuyển sang ngày gần nhất còn trống ($display)")
+                            }
+                        }
                     } else {
                         val columns = 4
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
