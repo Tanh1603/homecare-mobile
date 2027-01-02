@@ -48,6 +48,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -168,12 +169,23 @@ fun Modifier.BookingCreateAutoDispatchScreen(
         isoDateForDayOffset(bookingWindowAnchorMillis, customDayOffset)
     }
     val selectedAddressObj = savedAddresses.firstOrNull { it.id == selectedAddressId }
+    val normalizedSelectedProvince = selectedAddressObj?.provinceCode?.takeIf { it.isNotBlank() }
+    val normalizedSelectedWard = selectedAddressObj?.wardCode?.takeIf { it.isNotBlank() }
     val fallbackCustomSlots = remember(bookingWindowAnchorMillis, customDayOffset, isWindowRange) {
         availableHourSlotsForDay(bookingWindowAnchorMillis, customDayOffset, isWindowRange = isWindowRange)
     }
     val loadedDayAvailability = (serviceAvailabilityState as? ServiceAvailabilityUiState.Loaded)
+        ?.takeIf {
+            it.availability.date == customIsoDate &&
+                it.availability.serviceId == selectedServiceId &&
+                it.provinceCode == normalizedSelectedProvince &&
+                it.wardCode == normalizedSelectedWard
+        }
         ?.availability
-        ?.takeIf { it.date == customIsoDate && it.serviceId == selectedServiceId }
+    val isDayAvailabilityLoading = useCustomSchedule &&
+        BookingViewModel.isValidUuid(selectedServiceId) &&
+        loadedDayAvailability == null &&
+        serviceAvailabilityState !is ServiceAvailabilityUiState.Error
     val derivedDayAvailability = remember(
         loadedDayAvailability, customIsoDate, selectedService?.estimatedDurationMinutes, isWindowRange
     ) {
@@ -191,7 +203,12 @@ fun Modifier.BookingCreateAutoDispatchScreen(
             }
         }
     }
-    val availableCustomSlots = derivedDayAvailability?.slots ?: fallbackCustomSlots
+    val availableCustomSlots = when {
+        derivedDayAvailability != null -> derivedDayAvailability.slots
+        serviceAvailabilityState is ServiceAvailabilityUiState.Error ||
+            !BookingViewModel.isValidUuid(selectedServiceId) -> fallbackCustomSlots
+        else -> emptyList()
+    }
     val selectedCustomHourSlot = availableCustomSlots.firstOrNull {
         it.startHour * 60 + it.startMinute == customStartTotalMinutes
     } ?: availableCustomSlots.firstOrNull()
@@ -237,6 +254,12 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 isUploadingIssueMedia = false
                 issueMediaUploadProgress = 0
             }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.clearServiceAvailability()
         }
     }
 
@@ -603,7 +626,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                             )
                         }
                     }
-                    if (serviceAvailabilityState is ServiceAvailabilityUiState.Loading) {
+                    if (isDayAvailabilityLoading) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -615,8 +638,7 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                    if (loadedDayAvailability != null && !loadedDayAvailability.coverageMatched) {
+                    } else if (loadedDayAvailability != null && !loadedDayAvailability.coverageMatched) {
                         Text(
                             text = "Địa chỉ đã chọn hiện nằm ngoài khu vực phục vụ của dịch vụ này.",
                             style = MaterialTheme.typography.bodySmall,

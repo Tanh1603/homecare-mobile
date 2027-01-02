@@ -199,6 +199,28 @@ internal fun dayOffsetForIsoDate(nowMillis: Long, targetIsoDate: String): Int? {
     return TimeUnit.MILLISECONDS.toDays(targetCal - todayStart).toInt()
 }
 
+private val ISO_FRACTIONAL_SECONDS_RE = Regex("""\.(\d+)(?=Z|[+-])""")
+
+/**
+ * API-24-safe ISO-8601 timestamp parser (matches BookingTimeFormatter without java.time.OffsetDateTime).
+ * Returns epoch milliseconds paired with whether sub-minute seconds or fractional seconds are non-zero.
+ */
+internal fun parseIsoTimestampWithSubMinute(value: String): Pair<Long, Boolean>? {
+    val trimmed = value.trim()
+    if (trimmed.isEmpty()) return null
+    val fracMatch = ISO_FRACTIONAL_SECONDS_RE.find(trimmed)
+    val hasNonZeroFraction = fracMatch?.groupValues?.getOrNull(1)?.any { it != '0' } == true
+    val normalized = ISO_FRACTIONAL_SECONDS_RE.replace(trimmed, "")
+    val parsed = runCatching {
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT).apply {
+            isLenient = false
+        }.parse(normalized)
+    }.getOrNull() ?: return null
+    val epochMs = parsed.time
+    val hasNonZeroSeconds = ((epochMs % 60_000L) + 60_000L) % 60_000L != 0L
+    return epochMs to (hasNonZeroSeconds || hasNonZeroFraction)
+}
+
 internal fun slotsFromSuggestedWindows(
     isoDate: String,
     suggestedWindows: List<ServiceSuggestedWindowDto>,
@@ -207,16 +229,14 @@ internal fun slotsFromSuggestedWindows(
 ): DerivedAvailabilitySlots {
     val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
     val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
-    val safeDuration = (if (isWindowRange) maxOf(durationMinutes, 60) else durationMinutes).coerceAtLeast(1)
+    val safeDuration = if (isWindowRange) 120 else durationMinutes.coerceAtLeast(1)
     val seenMinutes = linkedSetOf<Int>()
     val slots = mutableListOf<BookingHourSlot>()
     var nextAvailableIsoDate: String? = null
 
     for (win in suggestedWindows) {
-        val startMs = runCatching { java.time.OffsetDateTime.parse(win.startsAt).toInstant().toEpochMilli() }.getOrNull()
-            ?: continue
-        val endMs = runCatching { java.time.OffsetDateTime.parse(win.endsAt).toInstant().toEpochMilli() }.getOrNull()
-            ?: continue
+        val (startMs, startHasSubMinute) = parseIsoTimestampWithSubMinute(win.startsAt) ?: continue
+        val (endMs, _) = parseIsoTimestampWithSubMinute(win.endsAt) ?: continue
         if (endMs <= startMs) continue
 
         val startCal = Calendar.getInstance(tz).apply { timeInMillis = startMs }
@@ -228,7 +248,9 @@ internal fun slotsFromSuggestedWindows(
             continue
         }
         val endCal = Calendar.getInstance(tz).apply { timeInMillis = endMs }
-        val winStartMin = startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE)
+        val winStartMin = startCal.get(Calendar.HOUR_OF_DAY) * 60 +
+            startCal.get(Calendar.MINUTE) +
+            if (startHasSubMinute) 1 else 0
         val sameDay = dateFmt.format(endCal.time) == isoDate
         val winEndMin = if (sameDay) {
             endCal.get(Calendar.HOUR_OF_DAY) * 60 + endCal.get(Calendar.MINUTE)

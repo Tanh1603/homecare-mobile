@@ -30,7 +30,11 @@ sealed interface AvailabilityPreviewUiState {
 sealed interface ServiceAvailabilityUiState {
     data object Idle : ServiceAvailabilityUiState
     data class Loading(val dateIso: String) : ServiceAvailabilityUiState
-    data class Loaded(val availability: ServiceAvailabilityDto) : ServiceAvailabilityUiState
+    data class Loaded(
+        val availability: ServiceAvailabilityDto,
+        val provinceCode: String? = null,
+        val wardCode: String? = null
+    ) : ServiceAvailabilityUiState
     data class Error(val message: String) : ServiceAvailabilityUiState
 }
 
@@ -496,17 +500,25 @@ class BookingViewModel(
             return
         }
         serviceAvailabilityJob?.cancel()
+        val normalizedProvince = provinceCode?.takeIf { it.isNotBlank() }
+        val normalizedWard = wardCode?.takeIf { it.isNotBlank() }
         _serviceAvailabilityState.value = ServiceAvailabilityUiState.Loading(dateIso)
         serviceAvailabilityJob = viewModelScope.launch {
             val result = repository.getServiceAvailability(
                 serviceId = serviceId,
                 date = dateIso,
-                provinceCode = provinceCode?.takeIf { it.isNotBlank() },
-                wardCode = wardCode?.takeIf { it.isNotBlank() }
+                provinceCode = normalizedProvince,
+                wardCode = normalizedWard
             )
             ensureActive()
             _serviceAvailabilityState.value = result.fold(
-                onSuccess = { ServiceAvailabilityUiState.Loaded(it) },
+                onSuccess = {
+                    ServiceAvailabilityUiState.Loaded(
+                        availability = it,
+                        provinceCode = normalizedProvince,
+                        wardCode = normalizedWard
+                    )
+                },
                 onFailure = { ServiceAvailabilityUiState.Error(it.message ?: "Không thể tải lịch trống") }
             )
         }

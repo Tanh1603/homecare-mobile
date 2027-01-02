@@ -86,4 +86,65 @@ class BookingTimeSlotTest {
         assertEquals(emptyList<BookingHourSlot>(), nextDay.slots)
         assertEquals("2027-01-04", nextDay.nextAvailableIsoDate)
     }
+
+    @Test
+    fun enforcesExactTwoHourSurveyWindowForQuoteRequiredRegardlessOfDuration() {
+        val windows = listOf(
+            ServiceSuggestedWindowDto("2027-01-03T08:00:00+07:00", "2027-01-03T10:30:00+07:00")
+        )
+        // QUOTE_REQUIRED always submits a 120-minute window regardless of offering duration (60 or 180)
+        assertEquals(
+            listOf("08:00", "08:30"),
+            slotsFromSuggestedWindows("2027-01-03", windows, durationMinutes = 60, isWindowRange = true)
+                .slots.map { it.label }
+        )
+        assertEquals(
+            listOf("08:00", "08:30"),
+            slotsFromSuggestedWindows("2027-01-03", windows, durationMinutes = 180, isWindowRange = true)
+                .slots.map { it.label }
+        )
+    }
+
+    @Test
+    fun parsesUtcAndFractionalTimestampsCeilingRoundsSubMinuteAndHandlesMidnightEnd() {
+        // 2027-01-03T08:00:15.250Z == 2027-01-03 15:00:15.250 ICT -> rounds UP to 15:30, NOT 15:00
+        val utcSubMin = slotsFromSuggestedWindows(
+            isoDate = "2027-01-03",
+            suggestedWindows = listOf(
+                ServiceSuggestedWindowDto("2027-01-03T08:00:15.250Z", "2027-01-03T10:00:00Z")
+            ),
+            durationMinutes = 60
+        )
+        assertEquals(listOf("15:30", "16:00"), utcSubMin.slots.map { it.label })
+
+        // Fractional seconds alone (08:00:00.500+07:00) also rounds up past 08:00 to 08:30
+        val fracOnly = slotsFromSuggestedWindows(
+            isoDate = "2027-01-03",
+            suggestedWindows = listOf(
+                ServiceSuggestedWindowDto("2027-01-03T08:00:00.500+07:00", "2027-01-03T10:00:00+07:00")
+            ),
+            durationMinutes = 60
+        )
+        assertEquals(listOf("08:30", "09:00"), fracOnly.slots.map { it.label })
+
+        // Window ending at midnight next day (22:00..24:00 ICT)
+        val midnightEnd = slotsFromSuggestedWindows(
+            isoDate = "2027-01-03",
+            suggestedWindows = listOf(
+                ServiceSuggestedWindowDto("2027-01-03T22:00:00+07:00", "2027-01-04T00:00:00+07:00")
+            ),
+            durationMinutes = 60
+        )
+        assertEquals(listOf("22:00", "22:30", "23:00"), midnightEnd.slots.map { it.label })
+    }
+
+    @Test
+    fun convertsDayOffsetAndIsoDateRoundTripInVietnamTimezone() {
+        val nowMillis = Instant.parse("2027-01-02T16:30:00Z").toEpochMilli() // 2027-01-02 23:30 ICT
+        assertEquals("2027-01-02", isoDateForDayOffset(nowMillis, 0))
+        assertEquals("2027-01-03", isoDateForDayOffset(nowMillis, 1))
+        assertEquals(0, dayOffsetForIsoDate(nowMillis, "2027-01-02"))
+        assertEquals(1, dayOffsetForIsoDate(nowMillis, "2027-01-03"))
+        assertEquals(null, dayOffsetForIsoDate(nowMillis, "invalid-date"))
+    }
 }
