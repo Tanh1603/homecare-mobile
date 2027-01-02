@@ -2,6 +2,8 @@ package com.tanh.homecare_mobile.feature.customer.ai
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import retrofit2.HttpException
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -65,7 +67,13 @@ class DefaultAiRepository(
         title: String?,
         pinned: Boolean?
     ): AiResult<AiConversationDto> = safeCall {
-        val env = api.updateConversation(conversationId, AiConversationUpdateDto(title = title, pinned = pinned))
+        // Send ONLY explicitly provided fields so HomeCareApiClient.json's encodeDefaults=true
+        // never serializes `"title": null` and wipes the conversation title when toggling pin.
+        val patchBody = buildJsonObject {
+            if (title != null) put("title", title)
+            if (pinned != null) put("pinned", pinned)
+        }
+        val env = api.updateConversation(conversationId, patchBody)
         env.data ?: error("Không thể cập nhật cuộc trò chuyện.")
     }
 

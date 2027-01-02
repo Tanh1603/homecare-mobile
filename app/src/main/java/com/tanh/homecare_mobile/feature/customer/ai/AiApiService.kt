@@ -1,6 +1,7 @@
 package com.tanh.homecare_mobile.feature.customer.ai
 
 import com.tanh.homecare_mobile.core.network.ApiEnvelope
+import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -23,13 +24,13 @@ interface AiApiService {
     @PATCH("ai/conversations/{conversationId}")
     suspend fun updateConversation(
         @Path("conversationId") conversationId: String,
-        @Body body: AiConversationUpdateDto
+        @Body body: JsonObject
     ): ApiEnvelope<AiConversationDto>
 
     @DELETE("ai/conversations/{conversationId}")
     suspend fun deleteConversation(
         @Path("conversationId") conversationId: String
-    ): ApiEnvelope<Unit>
+    ): ApiEnvelope<AiDeleteConversationResponseDto>
 
     @GET("ai/conversations/{conversationId}")
     suspend fun getConversation(

@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanh.homecare_mobile.ui.components.HcShimmerBox
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
@@ -138,18 +140,86 @@ fun AiConversationHistoryScreen(
                 shape = RoundedCornerShape(HcRadius.lg)
             )
 
+            if (uiState.isLoadingConversations && uiState.conversations.isNotEmpty()) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                )
+            }
+
+            uiState.conversationActionError?.let { actionError ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HcSpacing.base, vertical = HcSpacing.xs),
+                    shape = RoundedCornerShape(HcRadius.md),
+                    color = scheme.errorContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, scheme.error.copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = HcSpacing.md, top = HcSpacing.xs, bottom = HcSpacing.xs, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+                    ) {
+                        Text(
+                            text = actionError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { viewModel.clearConversationActionError() }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Đóng thông báo lỗi",
+                                tint = scheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
                 when {
-                    uiState.isLoadingConversations -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                    uiState.isLoadingConversations && uiState.conversations.isEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(HcSpacing.base),
+                            verticalArrangement = Arrangement.spacedBy(HcSpacing.sm)
+                        ) {
+                            repeat(5) { idx ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(HcRadius.md),
+                                    color = scheme.surface,
+                                    border = BorderStroke(1.dp, scheme.outlineVariant)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(HcSpacing.base),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        HcShimmerBox(
+                                            height = 15.dp,
+                                            modifier = Modifier.fillMaxWidth(if (idx % 2 == 0) 0.72f else 0.58f)
+                                        )
+                                        HcShimmerBox(
+                                            height = 12.dp,
+                                            modifier = Modifier.fillMaxWidth(0.38f)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    uiState.conversationsError != null -> {
+                    uiState.conversationsError != null && uiState.conversations.isEmpty() -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -199,13 +269,14 @@ fun AiConversationHistoryScreen(
                         ) {
                             items(items = uiState.conversations, key = { it.id }) { conv ->
                                 var menuExpanded by remember(conv.id) { mutableStateOf(false) }
+                                val isRowPending = conv.id in uiState.pendingConversationIds
                                 val displayTitle = conv.title?.takeIf { it.isNotBlank() }
                                     ?: conv.preview?.takeIf { it.isNotBlank() }
                                     ?: "Cuộc trò chuyện HomeCare AI"
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onSelectConversation(conv.id) },
+                                        .clickable(enabled = !isRowPending) { onSelectConversation(conv.id) },
                                     shape = RoundedCornerShape(HcRadius.md),
                                     color = scheme.surface,
                                     border = BorderStroke(
@@ -263,12 +334,22 @@ fun AiConversationHistoryScreen(
                                         }
 
                                         Box {
-                                            IconButton(onClick = { menuExpanded = true }) {
-                                                Icon(
-                                                    imageVector = Icons.Default.MoreVert,
-                                                    contentDescription = "Tùy chọn cuộc trò chuyện",
-                                                    tint = scheme.onSurfaceVariant
-                                                )
+                                            IconButton(
+                                                enabled = !isRowPending,
+                                                onClick = { menuExpanded = true }
+                                            ) {
+                                                if (isRowPending) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(16.dp),
+                                                        strokeWidth = 2.dp
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Default.MoreVert,
+                                                        contentDescription = "Tùy chọn cuộc trò chuyện",
+                                                        tint = scheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
                                             DropdownMenu(
                                                 expanded = menuExpanded,
@@ -354,10 +435,19 @@ fun AiConversationHistoryScreen(
     }
 
     deleteTarget?.let { target ->
+        val isBusyConv = target.busy || !target.activeRunId.isNullOrBlank()
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Xóa cuộc trò chuyện?") },
-            text = { Text("Cuộc trò chuyện và toàn bộ tin nhắn bên trong sẽ bị xóa vĩnh viễn.") },
+            text = {
+                Text(
+                    if (isBusyConv) {
+                        "Cuộc trò chuyện này đang có phản hồi AI chạy dở. Xác nhận xóa sẽ dừng lượt xử lý hiện tại và xóa vĩnh viễn toàn bộ tin nhắn."
+                    } else {
+                        "Cuộc trò chuyện và toàn bộ tin nhắn bên trong sẽ bị xóa vĩnh viễn."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

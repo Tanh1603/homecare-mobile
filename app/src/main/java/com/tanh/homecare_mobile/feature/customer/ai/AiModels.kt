@@ -103,6 +103,11 @@ data class AiConversationUpdateDto(
 )
 
 @Serializable
+data class AiDeleteConversationResponseDto(
+    val deleted: Boolean = true
+)
+
+@Serializable
 data class AiTurnViewDto(
     @SerialName("run_id") val runId: String,
     @SerialName("message_id") val messageId: String,
@@ -233,9 +238,11 @@ data class AiPendingSubmission(
 
 data class AiChatUiState(
     val conversationId: String? = null,
+    val conversationTitle: String? = null,
     val conversationVersion: Int = 0,
     val messages: List<AiChatMessageItem> = emptyList(),
     val hasMoreHistory: Boolean = false,
+    val isInitializing: Boolean = false,
     val isLoadingHistory: Boolean = false,
     val isLoadingOlderHistory: Boolean = false,
     val historyError: String? = null,
@@ -251,6 +258,8 @@ data class AiChatUiState(
     val conversationSearchQuery: String = "",
     val isLoadingConversations: Boolean = false,
     val conversationsError: String? = null,
+    val conversationActionError: String? = null,
+    val pendingConversationIds: Set<String> = emptySet(),
     val confirmedDeviceId: String? = null,
     val actionStates: Map<String, AiActionExecutionState> = emptyMap(),
     val pendingHandoffTarget: String? = null,
@@ -260,7 +269,7 @@ data class AiChatUiState(
         get() = pendingImages.firstOrNull()
 
     val isBusy: Boolean
-        get() = runPhase != AiRunPhase.IDLE || isLoadingHistory || activeRunId != null
+        get() = runPhase != AiRunPhase.IDLE || isInitializing || isLoadingHistory || activeRunId != null
 
     val canStop: Boolean
         get() = activeRunId != null && (

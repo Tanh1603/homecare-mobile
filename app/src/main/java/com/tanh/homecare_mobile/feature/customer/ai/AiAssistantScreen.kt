@@ -88,6 +88,7 @@ import com.tanh.homecare_mobile.core.network.ErrorCodeMapper
 import com.tanh.homecare_mobile.feature.customer.household.UserAddressDto
 import com.tanh.homecare_mobile.feature.customer.household.DeviceDto
 import com.tanh.homecare_mobile.feature.customer.service_booking.BookingRepository
+import com.tanh.homecare_mobile.ui.components.HcShimmerBox
 import com.tanh.homecare_mobile.ui.theme.HcRadius
 import com.tanh.homecare_mobile.ui.theme.HcSpacing
 import com.tanh.homecare_mobile.ui.theme.hcPrimaryTopAppBarColors
@@ -244,6 +245,7 @@ fun AiAssistantScreen(
     }
 
     LaunchedEffect(Unit) {
+        viewModel.ensureInitialConversationLoaded()
         viewModel.onNativeHandoffReturned()
     }
 
@@ -277,9 +279,11 @@ fun AiAssistantScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "HomeCare AI",
+                        text = uiState.conversationTitle?.takeIf { it.isNotBlank() } ?: "HomeCare AI",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
@@ -323,13 +327,8 @@ fun AiAssistantScreen(
                     .fillMaxWidth()
             ) {
                 when {
-                    uiState.isLoadingHistory -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                    uiState.isInitializing || uiState.isLoadingHistory -> {
+                        AiChatSkeletonContent()
                     }
                     uiState.historyError != null -> {
                         Column(
@@ -628,6 +627,83 @@ fun AiAssistantScreen(
                 },
                 onStop = { viewModel.stopActiveRun() }
             )
+        }
+    }
+}
+
+@Composable
+private fun AiChatSkeletonContent() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = HcSpacing.base, vertical = HcSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(HcSpacing.lg)
+    ) {
+        // User bubble skeleton (right-aligned)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            HcShimmerBox(
+                height = 42.dp,
+                cornerRadius = HcRadius.lg,
+                modifier = Modifier.fillMaxWidth(0.62f)
+            )
+        }
+        // Assistant turn skeleton (avatar + lines + structured card)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
+            verticalAlignment = Alignment.Top
+        ) {
+            HcShimmerBox(
+                height = 32.dp,
+                cornerRadius = 16.dp,
+                modifier = Modifier.size(32.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+            ) {
+                HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.88f))
+                HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.72f))
+                HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.50f))
+                Spacer(Modifier.height(HcSpacing.xs))
+                HcShimmerBox(
+                    height = 84.dp,
+                    cornerRadius = HcRadius.md,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        // Second turn skeleton
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            HcShimmerBox(
+                height = 38.dp,
+                cornerRadius = HcRadius.lg,
+                modifier = Modifier.fillMaxWidth(0.48f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(HcSpacing.sm),
+            verticalAlignment = Alignment.Top
+        ) {
+            HcShimmerBox(
+                height = 32.dp,
+                cornerRadius = 16.dp,
+                modifier = Modifier.size(32.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(HcSpacing.xs)
+            ) {
+                HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.82f))
+                HcShimmerBox(height = 14.dp, modifier = Modifier.fillMaxWidth(0.60f))
+            }
         }
     }
 }
