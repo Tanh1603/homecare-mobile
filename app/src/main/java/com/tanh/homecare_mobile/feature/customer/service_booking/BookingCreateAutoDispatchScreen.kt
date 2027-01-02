@@ -1004,7 +1004,8 @@ fun Modifier.BookingCreateAutoDispatchScreen(
                 },
                 enabled = (bookingWindow != null || selectedTimeSlot != null) && selectedService != null &&
                     createState !is BookingCreateUiState.Submitting &&
-                    createState !is BookingCreateUiState.QuoteRequestSent && !isUploadingIssueMedia,
+                    createState !is BookingCreateUiState.QuoteRequestSent && !isUploadingIssueMedia &&
+                    !((availabilityState as? AvailabilityPreviewUiState.Loaded)?.preview?.status in setOf("UNAVAILABLE", "MISSING_REQUIRED_INFO")),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary

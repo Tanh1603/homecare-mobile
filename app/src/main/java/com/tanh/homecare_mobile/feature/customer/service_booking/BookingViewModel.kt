@@ -615,8 +615,11 @@ class BookingViewModel(
                     pendingQuote = null
                     _createState.value = BookingCreateUiState.QuoteRequestSent(it.id)
                 },
-                onFailure = {
-                    _createState.value = BookingCreateUiState.Error("Không gửi được yêu cầu báo giá. Vui lòng thử lại.")
+                onFailure = { err ->
+                    _createState.value = BookingCreateUiState.Error(
+                        err.message?.takeIf { it.isNotBlank() }
+                            ?: "Không gửi được yêu cầu báo giá. Vui lòng thử lại."
+                    )
                 }
             )
         }
