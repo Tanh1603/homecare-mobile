@@ -159,3 +159,106 @@ internal fun computeCustomBookingWindow(
         end = format.format(endMillis).replace(".000Z", "Z")
     )
 }
+
+internal data class DerivedAvailabilitySlots(
+    val slots: List<BookingHourSlot>,
+    val nextAvailableIsoDate: String?
+)
+
+internal fun isoDateForDayOffset(nowMillis: Long, dayOffset: Int): String {
+    val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+    val cal = Calendar.getInstance(tz).apply {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_MONTH, dayOffset.coerceAtLeast(0))
+    }
+    return fmt.format(cal.time)
+}
+
+internal fun dayOffsetForIsoDate(nowMillis: Long, targetIsoDate: String): Int? {
+    val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+    val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = tz
+        isLenient = false
+    }
+    val parsedTarget = runCatching { fmt.parse(targetIsoDate.trim()) }.getOrNull() ?: return null
+    val todayStart = Calendar.getInstance(tz).apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val targetCal = Calendar.getInstance(tz).apply {
+        time = parsedTarget
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    return TimeUnit.MILLISECONDS.toDays(targetCal - todayStart).toInt()
+}
+
+internal fun slotsFromSuggestedWindows(
+    isoDate: String,
+    suggestedWindows: List<ServiceSuggestedWindowDto>,
+    durationMinutes: Int,
+    isWindowRange: Boolean = false
+): DerivedAvailabilitySlots {
+    val tz = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
+    val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+    val safeDuration = (if (isWindowRange) maxOf(durationMinutes, 60) else durationMinutes).coerceAtLeast(1)
+    val seenMinutes = linkedSetOf<Int>()
+    val slots = mutableListOf<BookingHourSlot>()
+    var nextAvailableIsoDate: String? = null
+
+    for (win in suggestedWindows) {
+        val startMs = runCatching { java.time.OffsetDateTime.parse(win.startsAt).toInstant().toEpochMilli() }.getOrNull()
+            ?: continue
+        val endMs = runCatching { java.time.OffsetDateTime.parse(win.endsAt).toInstant().toEpochMilli() }.getOrNull()
+            ?: continue
+        if (endMs <= startMs) continue
+
+        val startCal = Calendar.getInstance(tz).apply { timeInMillis = startMs }
+        val winIsoDate = dateFmt.format(startCal.time)
+        if (winIsoDate != isoDate) {
+            if (winIsoDate > isoDate && (nextAvailableIsoDate == null || winIsoDate < nextAvailableIsoDate)) {
+                nextAvailableIsoDate = winIsoDate
+            }
+            continue
+        }
+        val endCal = Calendar.getInstance(tz).apply { timeInMillis = endMs }
+        val winStartMin = startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE)
+        val sameDay = dateFmt.format(endCal.time) == isoDate
+        val winEndMin = if (sameDay) {
+            endCal.get(Calendar.HOUR_OF_DAY) * 60 + endCal.get(Calendar.MINUTE)
+        } else {
+            24 * 60
+        }
+
+        var cursor = ((winStartMin + 29) / 30) * 30
+        if (cursor + safeDuration > winEndMin && winStartMin + safeDuration <= winEndMin) {
+            cursor = winStartMin
+        }
+        while (cursor + safeDuration <= winEndMin) {
+            if (seenMinutes.add(cursor)) {
+                val sh = cursor / 60
+                val sm = cursor % 60
+                val endCursor = cursor + 30
+                slots.add(
+                    BookingHourSlot(
+                        startHour = sh,
+                        endHour = endCursor / 60,
+                        label = String.format(Locale.US, "%02d:%02d", sh, sm),
+                        startMinute = sm,
+                        endMinute = endCursor % 60
+                    )
+                )
+            }
+            cursor += 30
+        }
+    }
+
+    slots.sortBy { it.startHour * 60 + it.startMinute }
+    return DerivedAvailabilitySlots(slots = slots, nextAvailableIsoDate = nextAvailableIsoDate)
+}

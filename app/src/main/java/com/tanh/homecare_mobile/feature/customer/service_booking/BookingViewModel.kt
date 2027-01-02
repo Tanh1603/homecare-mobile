@@ -27,6 +27,13 @@ sealed interface AvailabilityPreviewUiState {
     data class Error(val message: String) : AvailabilityPreviewUiState
 }
 
+sealed interface ServiceAvailabilityUiState {
+    data object Idle : ServiceAvailabilityUiState
+    data class Loading(val dateIso: String) : ServiceAvailabilityUiState
+    data class Loaded(val availability: ServiceAvailabilityDto) : ServiceAvailabilityUiState
+    data class Error(val message: String) : ServiceAvailabilityUiState
+}
+
 sealed interface BookingCreateUiState {
     data object Idle : BookingCreateUiState
     data object Submitting : BookingCreateUiState
@@ -82,9 +89,14 @@ class BookingViewModel(
         MutableStateFlow<AvailabilityPreviewUiState>(AvailabilityPreviewUiState.Idle)
     val availabilityPreviewState: StateFlow<AvailabilityPreviewUiState> =
         _availabilityPreviewState.asStateFlow()
+    private val _serviceAvailabilityState =
+        MutableStateFlow<ServiceAvailabilityUiState>(ServiceAvailabilityUiState.Idle)
+    val serviceAvailabilityState: StateFlow<ServiceAvailabilityUiState> =
+        _serviceAvailabilityState.asStateFlow()
     private var pendingQuote: Pair<CreateServiceRequestInput, String>? = null
     private var pendingBooking: Pair<CreateBookingRequest, String>? = null
     private var availabilityPreviewJob: Job? = null
+    private var serviceAvailabilityJob: Job? = null
     private var catalogSearchJob: Job? = null
     private var categoryFieldsJob: Job? = null
     private var wardsJob: Job? = null
@@ -471,6 +483,39 @@ class BookingViewModel(
         availabilityPreviewJob?.cancel()
         availabilityPreviewJob = null
         _availabilityPreviewState.value = AvailabilityPreviewUiState.Idle
+    }
+
+    fun loadServiceAvailability(
+        serviceId: String,
+        dateIso: String,
+        provinceCode: String? = null,
+        wardCode: String? = null
+    ) {
+        if (!isValidUuid(serviceId) || dateIso.isBlank()) {
+            clearServiceAvailability()
+            return
+        }
+        serviceAvailabilityJob?.cancel()
+        _serviceAvailabilityState.value = ServiceAvailabilityUiState.Loading(dateIso)
+        serviceAvailabilityJob = viewModelScope.launch {
+            val result = repository.getServiceAvailability(
+                serviceId = serviceId,
+                date = dateIso,
+                provinceCode = provinceCode?.takeIf { it.isNotBlank() },
+                wardCode = wardCode?.takeIf { it.isNotBlank() }
+            )
+            ensureActive()
+            _serviceAvailabilityState.value = result.fold(
+                onSuccess = { ServiceAvailabilityUiState.Loaded(it) },
+                onFailure = { ServiceAvailabilityUiState.Error(it.message ?: "Không thể tải lịch trống") }
+            )
+        }
+    }
+
+    fun clearServiceAvailability() {
+        serviceAvailabilityJob?.cancel()
+        serviceAvailabilityJob = null
+        _serviceAvailabilityState.value = ServiceAvailabilityUiState.Idle
     }
 
     internal fun submitServiceOrder(

@@ -132,6 +132,14 @@ interface BookingRepository {
     suspend fun submitWarrantyClaim(
         request: SubmitWarrantyClaimRequest
     ): Result<WarrantyClaimDto> = Result.failure(NotImplementedError())
+    suspend fun getServiceAvailability(
+        serviceId: String,
+        date: String? = null,
+        startsAt: String? = null,
+        endsAt: String? = null,
+        provinceCode: String? = null,
+        wardCode: String? = null
+    ): Result<ServiceAvailabilityDto> = Result.failure(UnsupportedOperationException())
 }
 
 class DefaultBookingRepository(
@@ -293,6 +301,30 @@ class DefaultBookingRepository(
                 throw Exception(res.errorBody()?.string() ?: "Không thể kiểm tra lịch trống (${res.code()})")
             }
         }
+
+    override suspend fun getServiceAvailability(
+        serviceId: String,
+        date: String?,
+        startsAt: String?,
+        endsAt: String?,
+        provinceCode: String?,
+        wardCode: String?
+    ): Result<ServiceAvailabilityDto> = runCatching {
+        val res = apiService.getServiceAvailability(
+            serviceId = serviceId,
+            date = date,
+            startsAt = startsAt,
+            endsAt = endsAt,
+            provinceCode = provinceCode,
+            wardCode = wardCode
+        )
+        val data = res.body()?.data
+        if (res.isSuccessful && data != null) {
+            data
+        } else {
+            throw Exception(res.errorBody()?.string() ?: "Không thể kiểm tra lịch trống (${res.code()})")
+        }
+    }
 
     override suspend fun createBooking(request: CreateBookingRequest): Result<BookingDto> =
         createBooking(request, null)

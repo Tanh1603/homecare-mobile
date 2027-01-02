@@ -62,4 +62,28 @@ class BookingTimeSlotTest {
             Instant.parse(surveyWindow.start), Instant.parse(surveyWindow.end)
         ))
     }
+
+    @Test
+    fun derivesConcreteBookableSlotsFromBackendSuggestedWindowsAndNextDayLookahead() {
+        val derived = slotsFromSuggestedWindows(
+            isoDate = "2027-01-03",
+            suggestedWindows = listOf(
+                ServiceSuggestedWindowDto("2027-01-03T08:30:00+07:00", "2027-01-03T10:30:00+07:00"),
+                ServiceSuggestedWindowDto("2027-01-03T14:00:00+07:00", "2027-01-03T15:00:00+07:00")
+            ),
+            durationMinutes = 60
+        )
+        assertEquals(null, derived.nextAvailableIsoDate)
+        assertEquals(listOf("08:30", "09:00", "09:30", "14:00"), derived.slots.map { it.label })
+
+        val nextDay = slotsFromSuggestedWindows(
+            isoDate = "2027-01-03",
+            suggestedWindows = listOf(
+                ServiceSuggestedWindowDto("2027-01-04T08:30:00+07:00", "2027-01-04T11:30:00+07:00")
+            ),
+            durationMinutes = 60
+        )
+        assertEquals(emptyList<BookingHourSlot>(), nextDay.slots)
+        assertEquals("2027-01-04", nextDay.nextAvailableIsoDate)
+    }
 }
