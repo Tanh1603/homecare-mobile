@@ -105,23 +105,34 @@ fun TechJobDetailScreen(
     )
     val completedStepsForActions = job?.let { TechnicianWorkflowValidator.resolveCompletedStepCount(it) } ?: 0
     val isPendingOffer = job != null && TechnicianWorkflowValidator.hasPendingOffer(job)
+    val isPlannedAssignment = job != null &&
+        job.status == "ASSIGNED" &&
+        job.assignmentStatus.equals("PLANNED", ignoreCase = true)
+    val canReleaseCommittedShift = job != null &&
+        job.status == "ASSIGNED" &&
+        job.assignmentStatus.equals("COMMITTED", ignoreCase = true) &&
+        completedStepsForActions == 0
     val canWork = job != null && TechnicianWorkflowValidator.canWorkOnAssignment(job)
-    val hasSecondaryMenu = job != null && canWork && !uiState.isSubmittingAction &&
+    val hasSecondaryMenu = job != null && !uiState.isSubmittingAction &&
         job.status !in lockedStatuses &&
-        completedStepsForActions >= 1 &&
-        job.purpose != "DIAGNOSTIC"
+        (canReleaseCommittedShift || (canWork && completedStepsForActions >= 1 && job.purpose != "DIAGNOSTIC"))
 
-    if (showDeclineDialog && job != null && isPendingOffer) {
+    if (showDeclineDialog && job != null && (isPendingOffer || canReleaseCommittedShift)) {
         AlertDialog(
             onDismissRequest = { showDeclineDialog = false },
-            title = { Text("Từ chối nhận ca", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    if (canReleaseCommittedShift) "Hủy nhận ca / Trả ca" else "Từ chối nhận ca",
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Hệ thống sẽ tự động điều phối cho kỹ thuật viên phù hợp khác nếu trong thời hạn.")
                     OutlinedTextField(
                         value = declineReason,
                         onValueChange = { declineReason = it },
-                        label = { Text("Lý do từ chối (tùy chọn)") },
+                        label = { Text("Lý do (tùy chọn)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -135,7 +146,12 @@ fun TechJobDetailScreen(
                             job.id, job.assignmentGeneration, declineReason.ifBlank { null }, onNavigateBack
                         )
                     }
-                ) { Text("Xác nhận từ chối", color = MaterialTheme.colorScheme.error) }
+                ) {
+                    Text(
+                        if (canReleaseCommittedShift) "Xác nhận trả ca" else "Xác nhận từ chối",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showDeclineDialog = false }) { Text("Đóng") }
@@ -188,29 +204,45 @@ fun TechJobDetailScreen(
                                 expanded = showMoreActionsMenu,
                                 onDismissRequest = { showMoreActionsMenu = false }
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("Thêm ghi chú hiện trường") },
-                                    onClick = {
-                                        showMoreActionsMenu = false
-                                        onOpenExecutionSheet("NOTE")
-                                    }
-                                )
-                                if (job.status == "IN_PROGRESS") {
+                                if (canReleaseCommittedShift) {
                                     DropdownMenuItem(
-                                        text = { Text("Tạm hoãn · Chờ linh kiện") },
+                                        text = {
+                                            Text(
+                                                "Hủy nhận ca / Trả ca",
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        },
                                         onClick = {
                                             showMoreActionsMenu = false
-                                            onOpenExecutionSheet("WAITING_FOR_PARTS")
+                                            showDeclineDialog = true
                                         }
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("Báo khách vắng mặt") },
-                                    onClick = {
-                                        showMoreActionsMenu = false
-                                        onOpenExecutionSheet("CUSTOMER_NO_SHOW")
+                                if (canWork && completedStepsForActions >= 1 && job.purpose != "DIAGNOSTIC") {
+                                    DropdownMenuItem(
+                                        text = { Text("Thêm ghi chú hiện trường") },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            onOpenExecutionSheet("NOTE")
+                                        }
+                                    )
+                                    if (job.status == "IN_PROGRESS") {
+                                        DropdownMenuItem(
+                                            text = { Text("Tạm hoãn · Chờ linh kiện") },
+                                            onClick = {
+                                                showMoreActionsMenu = false
+                                                onOpenExecutionSheet("WAITING_FOR_PARTS")
+                                            }
+                                        )
                                     }
-                                )
+                                    DropdownMenuItem(
+                                        text = { Text("Báo khách vắng mặt") },
+                                        onClick = {
+                                            showMoreActionsMenu = false
+                                            onOpenExecutionSheet("CUSTOMER_NO_SHOW")
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -219,7 +251,22 @@ fun TechJobDetailScreen(
             )
         },
         bottomBar = {
-            if (isPendingOffer) {
+            if (isPlannedAssignment) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 10.dp,
+                    shadowElevation = 10.dp
+                ) {
+                    Text(
+                        text = "Phân công đang ở trạng thái dự kiến (PLANNED). Nút nhận/từ chối ca sẽ tự động mở trong vòng 24 giờ trước giờ hẹn.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.hcSemanticColors.warning,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(HcSpacing.md)
+                    )
+                }
+            } else if (isPendingOffer) {
                 val pendingJob = checkNotNull(job)
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
